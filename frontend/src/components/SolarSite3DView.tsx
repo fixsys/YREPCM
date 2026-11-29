@@ -540,37 +540,40 @@ export default function SolarSite3DView({
             eastGable.position.set(cx + wX / 2, b.zEave, cz);
             group.add(westGable, eastGable);
 
-            // ★ 修正南北兩坡屋頂浪板傾角正負號 (Three.js 右手系繞 X 軸旋轉：y' = y*cosθ + z*sinθ)：
-            //   - 北坡位於 z = cz - halfW/2 (z 較小)：往屋脊 (local +z 方向) 高度須上升 -> sinθ > 0 -> rotation.x = +slopeAng！
-            //   - 南坡位於 z = cz + halfW/2 (z 較大)：往南簷 (local +z 方向) 高度須下降 -> sinθ < 0 -> rotation.x = -slopeAng！
+            // ★ 嚴格依據 Three.js 右手系繞 X 軸旋轉矩陣 y' = y*cos(θ) - z*sin(θ)：
+            //   - 北坡 (位於 z = cz - halfW/2)：當 local z > 0 (朝向屋脊 cz) 時，高度 y' 必須上升 (+)，故 -z*sin(θ) > 0 => θ = -slopeAng！
+            //   - 南坡 (位於 z = cz + halfW/2)：當 local z > 0 (朝向南簷 cz + halfW) 時，高度 y' 必須下降 (-)，故 -z*sin(θ) < 0 => θ = +slopeAng！
             const northRoof = new THREE.Mesh(new THREE.BoxGeometry(wX + 0.3, 0.1, slopeLen), roofSheetMat);
             northRoof.position.set(cx, (b.zEave + b.zRidge) / 2, cz - halfW / 2);
-            northRoof.rotation.x = slopeAng;
+            northRoof.rotation.x = -slopeAng;
 
             const southRoof = new THREE.Mesh(new THREE.BoxGeometry(wX + 0.3, 0.1, slopeLen), roofSheetMat);
             southRoof.position.set(cx, (b.zEave + b.zRidge) / 2, cz + halfW / 2);
-            southRoof.rotation.x = -slopeAng;
+            southRoof.rotation.x = slopeAng;
 
             northRoof.receiveShadow = true;
             southRoof.receiveShadow = true;
             group.add(northRoof, southRoof);
 
-            // 既有 C 型鋼檁條示意 (對齊 C,D 側視剖面圖：每坡 7 道東西向 C 型鋼緊貼於屋頂浪板下方/波谷)
+            // 既有 C 型鋼檁條示意 (對齊 C,D 側視剖面圖：每坡 7 道東西向 C 型鋼緊貼於屋頂浪板正下方)
             const cPurlinMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.5, roughness: 0.4 });
             for (const side of [-1, 1]) {
+              // side = -1 為南坡 (ypPurlin < ym -> z > cz -> rotX = +slopeAng)
+              // side = +1 為北坡 (ypPurlin > ym -> z < cz -> rotX = -slopeAng)
+              const purlinRotX = side === -1 ? slopeAng : -slopeAng;
               for (let k = 0; k < 7; k++) {
                 const ypPurlin = (b.y1 + b.y2) / 2 + side * (0.65 + k * 0.88);
-                const py = getBldgRoofY(b, (b.x1 + b.x2) / 2, ypPurlin) - 0.04;
-                const purlinBar = new THREE.Mesh(new THREE.BoxGeometry(wX + 0.1, 0.1, 0.06), cPurlinMat);
+                const py = getBldgRoofY(b, (b.x1 + b.x2) / 2, ypPurlin) - 0.06;
+                const purlinBar = new THREE.Mesh(new THREE.BoxGeometry(wX + 0.05, 0.1, 0.06), cPurlinMat);
                 purlinBar.position.set(cx, py, to3DZ(ypPurlin));
-                purlinBar.rotation.x = side === -1 ? -slopeAng : slopeAng;
+                purlinBar.rotation.x = purlinRotX;
                 group.add(purlinBar);
               }
             }
 
             // 屋脊中脊蓋板收頭
-            const ridgeCap = new THREE.Mesh(new THREE.BoxGeometry(wX + 0.35, 0.08, 0.42), roofSheetMat);
-            ridgeCap.position.set(cx, b.zRidge + 0.02, cz);
+            const ridgeCap = new THREE.Mesh(new THREE.BoxGeometry(wX + 0.32, 0.07, 0.42), roofSheetMat);
+            ridgeCap.position.set(cx, b.zRidge + 0.03, cz);
             group.add(ridgeCap);
           }
         });
@@ -866,7 +869,6 @@ export default function SolarSite3DView({
             const ym = (b.y1 + b.y2) / 2; // 79.0m
             const halfW = lY / 2; // 7.0m
             const slopeAng = Math.atan2(b.zRidge - b.zEave, halfW);
-            const railSlopeSpan = (halfW - 1.15) / Math.cos(slopeAng);
 
             // 沿東西向每列模組下方配置 2 道順坡向鋁支架主軌 + 7 排紅色/橘色腳座支點 (對齊 C,D 側視剖面圖！)
             for (let c = 0; c < 17; c++) {
@@ -875,40 +877,45 @@ export default function SolarSite3DView({
                 const rx = xpBase + railOffX;
                 if (rx < b.x1 + 0.5 || rx > b.x2 - 0.5) continue;
 
-                // 北坡順坡向鋁支架 (yPlan > ym -> z < cz -> local +z 朝屋脊上升 -> rotation.x = +slopeAng)
-                const yNorthMid = ym + halfW * 0.5;
-                const zNorthMidY = getBldgRoofY(b, rx, yNorthMid) + 0.16;
-                const northRail = new THREE.Mesh(
-                  new THREE.BoxGeometry(0.05, 0.05, railSlopeSpan),
-                  c75RailMat
+                // 直接使用起點(屋脊端)與終點(簷口端)座標建立順坡向鋁支架 createMemberBetween，100% 保證與斜屋面絕對平行零反轉！
+                const yN_Ridge = ym + 0.55;
+                const yN_Eave = ym + halfW - 0.85;
+                group.add(
+                  createMemberBetween(
+                    new THREE.Vector3(to3DX(rx), getBldgRoofY(b, rx, yN_Ridge) + 0.17, to3DZ(yN_Ridge)),
+                    new THREE.Vector3(to3DX(rx), getBldgRoofY(b, rx, yN_Eave) + 0.17, to3DZ(yN_Eave)),
+                    0.05,
+                    0.05,
+                    c75RailMat
+                  )
                 );
-                northRail.position.set(to3DX(rx), zNorthMidY, to3DZ(yNorthMid));
-                northRail.rotation.x = slopeAng;
-                group.add(northRail);
 
-                // 南坡順坡向鋁支架 (yPlan < ym -> z > cz -> local +z 朝南簷下降 -> rotation.x = -slopeAng)
-                const ySouthMid = ym - halfW * 0.5;
-                const zSouthMidY = getBldgRoofY(b, rx, ySouthMid) + 0.16;
-                const southRail = new THREE.Mesh(
-                  new THREE.BoxGeometry(0.05, 0.05, railSlopeSpan),
-                  c75RailMat
+                const yS_Ridge = ym - 0.55;
+                const yS_Eave = ym - halfW + 0.85;
+                group.add(
+                  createMemberBetween(
+                    new THREE.Vector3(to3DX(rx), getBldgRoofY(b, rx, yS_Ridge) + 0.17, to3DZ(yS_Ridge)),
+                    new THREE.Vector3(to3DX(rx), getBldgRoofY(b, rx, yS_Eave) + 0.17, to3DZ(yS_Eave)),
+                    0.05,
+                    0.05,
+                    c75RailMat
+                  )
                 );
-                southRail.position.set(to3DX(rx), zSouthMidY, to3DZ(ySouthMid));
-                southRail.rotation.x = -slopeAng;
-                group.add(southRail);
 
-                // 側視圖所示每坡 7 排鋁支架腳座 (靠近屋脊第 1 排為橘色 L 型中脊腳座，其餘為浪板 h 型腳座)
+                // 側視圖所示每坡 7 排鋁支架腳座 (垂直於斜屋面連接浪板與鋁支架，第 1 排為橘色 L 型中脊腳座，其餘為紅色/綠色 h 型腳座)
                 if (c % 2 === 0 || c === 16) {
                   for (const side of [-1, 1]) {
+                    const footRotX = side === -1 ? slopeAng : -slopeAng;
                     for (let k = 0; k < 7; k++) {
                       const ypFoot = ym + side * (0.65 + k * 0.88);
-                      const fzY = getBldgRoofY(b, rx, ypFoot) + 0.08;
+                      const fzY = getBldgRoofY(b, rx, ypFoot) + 0.105;
                       const isRidgeFoot = k === 0;
                       const footMesh = new THREE.Mesh(
-                        new THREE.BoxGeometry(0.08, 0.15, 0.08),
+                        new THREE.BoxGeometry(0.06, 0.14, 0.06),
                         isRidgeFoot ? lFootMat : hFootMat
                       );
                       footMesh.position.set(to3DX(rx), fzY, to3DZ(ypFoot));
+                      footMesh.rotation.x = footRotX;
                       group.add(footMesh);
                     }
                   }
@@ -1150,9 +1157,9 @@ export default function SolarSite3DView({
       }
 
       // (3) D 棟 (102 片) & C 棟 (102 片)：各為南北兩坡 3 排 × 17 列 = 102 片
-      //     ★ 嚴格對齊 Three.js 右手系繞 X 軸旋轉公式 y' = y*cos(rotX) + z*sin(rotX)，使模組 100% 平貼於南北雙坡鋁支架與屋頂浪板：
-      //       - side = -1 (南坡 yp < 79 -> z > cz)：往南簷 (+z) 高度下降 -> rotX = -slopeAngEW！
-      //       - side = +1 (北坡 yp > 79 -> z < cz)：往屋脊 (+z) 高度上升 -> rotX = +slopeAngEW！
+      //     ★ 嚴格對齊 Three.js 右手系繞 X 軸旋轉公式 y' = y*cos(rotX) - z*sin(rotX)，使模組 100% 平貼於 ∧ 型雙坡鋁支架與屋頂浪板：
+      //       - side = -1 (南坡 yp < 79 -> z > cz)：往南簷 (+z) 高度下降 -> -z*sin(rotX) < 0 -> rotX = +slopeAngEW！
+      //       - side = +1 (北坡 yp > 79 -> z < cz)：往屋脊 (+z) 高度上升 -> -z*sin(rotX) > 0 -> rotX = -slopeAngEW！
       for (const bEW of [factories[2], factories[3]]) {
         const slopeAngEW = Math.atan2(bEW.zRidge - bEW.zEave, (bEW.y2 - bEW.y1) / 2);
         let countEW = 0;
@@ -1162,12 +1169,12 @@ export default function SolarSite3DView({
             for (let c = 0; c < 17; c++) {
               if (countEW >= 102) break;
               const xp = bEW.x1 + 1.35 + c * 1.32 + Math.floor(c / 6) * 0.32;
-              const rz = getBldgRoofY(bEW, xp, yp) + 0.241; // 嚴格對齊 C,D 側視圖標註 241mm！
+              const rz = getBldgRoofY(bEW, xp, yp) + 0.22; // 模組頂面距浪板高 = 220mm + 半厚 21mm = 241mm！
               pvPlacements.push({
                 x: to3DX(xp),
                 y: rz,
                 z: to3DZ(yp),
-                rotX: side === -1 ? -slopeAngEW : slopeAngEW,
+                rotX: side === -1 ? slopeAngEW : -slopeAngEW,
                 rotZ: 0,
                 w: 1.134,
                 l: 1.82,
