@@ -9,6 +9,9 @@ const router = Router();
 // Root directory of the Wind-Rain Court design template knowledge base (belongs strictly to 'sport_court')
 const TEMPLATE_ROOT = path.resolve(__dirname, '../../../風雨球場設計模板');
 
+// Root directory of the Rooftop Flush-Mount design template knowledge base ('roof_flush' + '9.工程項目分類母版')
+const ROOF_FLUSH_ROOT = path.resolve(__dirname, '../../../屋頂平鋪型設計模板');
+
 // Custom uploaded templates storage directory & metadata registry
 const CUSTOM_UPLOAD_DIR = path.resolve(__dirname, '../../uploads/knowledge-base');
 const CUSTOM_META_FILE = path.join(CUSTOM_UPLOAD_DIR, 'metadata.json');
@@ -115,17 +118,24 @@ const STAGE_DESCRIPTIONS: Record<string, { title: string; subtitle: string; badg
   },
   '5.拆料圖及組裝圖': {
     title: '5. Tekla 拆料圖、組裝圖與鋁支架分料單（工廠加工與吊裝階段）',
-    subtitle: '鋼構拆料總圖 (.dwg)、設備平台結構與補強詳圖 (.dwg)、一次/二次/板加工圖、風拉桿製造圖、結構安裝圖、鋁支架分料單',
+    subtitle: '鋼構拆料總圖 (.dwg)、高空爬梯與設備平台加工圖 (.dwg/.pdf)、一次/二次/板加工圖、結構安裝圖、支架分料單',
     badge: '鋼構拆料與支架',
     order: 5,
     checkPoint: '一次加工圖標示型鋼單件切鑽；板加工圖標示連接板；二次加工圖標示組焊與螺栓清單；屋脊中脊板處腳座務必由 h 腳座改為 L 腳座。',
   },
-  '6.竣工報告書定稿參考': {
-    title: '6. 竣工報告書定稿參考（結案歸檔階段）',
-    subtitle: '31.結構計算書 (.pdf)、32.台電審訖圖 (.pdf)、33.竣工照及掛錶紀錄 (.pdf)',
-    badge: '竣工定稿',
+  '6.請購單與BOM材料清單': {
+    title: '6. 請購單、盤體鈑金圖與 BOM 材料清單（採購發包階段）',
+    subtitle: '通用請購單母版 (.xlsx)、爬梯平台鋼構下料 CP 表 (.xlsx)、工程保險請購單、AC1/AUO/KWH 盤體鈑金圖 (.pdf)、機電線槽與清洗水路總材料表',
+    badge: '採購與BOM清單',
     order: 6,
-    checkPoint: '彙整 Midas Gen 3D 結構計算書、台電審訖圖與現場竣工照片及掛錶紀錄供驗收結案。',
+    checkPoint: '核對型鋼/鋁軌下料 CP 表、一般腳座與屋脊 L 腳座套筒數量、盤體鈑金開孔尺寸，以及屋頂清洗水路與加壓馬達請購項目。',
+  },
+  '6.竣工報告書定稿參考': {
+    title: '7. 竣工報告書定稿參考（結案歸檔階段）',
+    subtitle: '竣工報告書目錄母版 (.docx)、上包工程合約範本 (.pdf)、結構計算書定稿 (.pdf)、台電審訖圖 (.pdf)、竣工照及掛錶紀錄 (.pdf)',
+    badge: '竣工定稿',
+    order: 7,
+    checkPoint: '彙整結構技師計算書簽證定稿、台電審訖圖與現場竣工照片及掛錶紀錄供驗收結案。',
   },
 };
 
@@ -139,6 +149,9 @@ const getFileTypeInfo = (filename: string) => {
     case '.xlsx':
     case '.xls':
       return { ext: 'XLSX', category: 'Excel 試算表/母版', previewable: false, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+    case '.docx':
+    case '.doc':
+      return { ext: 'DOCX', category: 'Word 文件/目錄母版', previewable: false, mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
     case '.png':
     case '.jpg':
     case '.jpeg':
@@ -174,7 +187,14 @@ export interface KnowledgeFileItem {
   note?: string;
 }
 
-const scanFilesRecursive = (dirPath: string, folderKey: string, baseRel = ''): KnowledgeFileItem[] => {
+const scanFilesRecursive = (
+  rootBasePath: string,
+  relPrefix: string,
+  dirPath: string,
+  folderKey: string,
+  categoryId: IndependentCategoryId,
+  baseRel = ''
+): KnowledgeFileItem[] => {
   if (!fs.existsSync(dirPath)) return [];
   const entries = fs.readdirSync(dirPath, { withFileTypes: true });
   const results: KnowledgeFileItem[] = [];
@@ -182,27 +202,30 @@ const scanFilesRecursive = (dirPath: string, folderKey: string, baseRel = ''): K
   for (const entry of entries) {
     if (entry.name.endsWith('.FCBak')) continue;
     const fullPath = path.join(dirPath, entry.name);
-    const relFromRoot = path.relative(TEMPLATE_ROOT, fullPath).replace(/\\/g, '/');
+    const rawRel = path.relative(rootBasePath, fullPath).replace(/\\/g, '/');
+    const relWithPrefix = relPrefix ? `${relPrefix}:${rawRel}` : rawRel;
 
     if (entry.isDirectory()) {
       const nextSub = baseRel ? `${baseRel} / ${entry.name}` : entry.name;
-      results.push(...scanFilesRecursive(fullPath, folderKey, nextSub));
+      results.push(
+        ...scanFilesRecursive(rootBasePath, relPrefix, fullPath, folderKey, categoryId, nextSub)
+      );
     } else if (entry.isFile()) {
       const stat = fs.statSync(fullPath);
       const typeInfo = getFileTypeInfo(entry.name);
-      // 風雨球場設計模板目錄下的內建檔案，僅獨立歸屬於 'sport_court' (3. 風雨球場)，不與其他產品或土木/鋼構/機電互相關聯
+      const isDiscipline = categoryId === 'CIVIL' || categoryId === 'STEEL' || categoryId === 'MEP';
       results.push({
-        id: Buffer.from(relFromRoot, 'utf8').toString('base64url'),
+        id: Buffer.from(relWithPrefix, 'utf8').toString('base64url'),
         name: entry.name,
-        relativePath: relFromRoot,
-        folderKey,
-        subFolder: baseRel,
+        relativePath: relWithPrefix,
+        folderKey: isDiscipline ? '知識庫' : folderKey,
+        subFolder: isDiscipline ? '' : baseRel,
         sizeBytes: stat.size,
         updatedAt: stat.mtime.toISOString(),
         ext: typeInfo.ext,
         typeCategory: typeInfo.category,
         previewable: typeInfo.previewable,
-        categoryId: 'sport_court',
+        categoryId,
         isCustomUpload: false,
       });
     }
@@ -227,6 +250,7 @@ router.get('/', authenticateToken, async (_req, res) => {
       files: [],
     }));
 
+    // 1. 載入「3. 風雨球場 (sport_court)」標準設計模板目錄
     if (fs.existsSync(TEMPLATE_ROOT)) {
       const rootEntries = fs.readdirSync(TEMPLATE_ROOT, { withFileTypes: true });
       for (const entry of rootEntries) {
@@ -237,11 +261,114 @@ router.get('/', authenticateToken, async (_req, res) => {
           }
           const fullDir = path.join(TEMPLATE_ROOT, folderKey);
           const targetKey = folderKey === '7.收方圖' ? '1.預算書及模配圖' : folderKey;
-          const files = scanFilesRecursive(fullDir, targetKey, '');
+          const files = scanFilesRecursive(TEMPLATE_ROOT, '', fullDir, targetKey, 'sport_court', '');
           const folderObj = folders.find(f => f.key === targetKey);
           if (folderObj) {
             folderObj.files.push(...files);
           }
+        }
+      }
+    }
+
+    // 2. 載入「5. 屋頂平鋪型 (roof_flush)」與其內附「9.工程項目分類母版(土木_鋼構_機電)」
+    const builtInDisciplineFiles: KnowledgeFileItem[] = [];
+    if (fs.existsSync(ROOF_FLUSH_ROOT)) {
+      const roofEntries = fs.readdirSync(ROOF_FLUSH_ROOT, { withFileTypes: true });
+      for (const entry of roofEntries) {
+        if (!entry.isDirectory()) continue;
+        const folderName = entry.name;
+        if (folderName.startsWith('0.') || folderName.startsWith('8.')) {
+          continue;
+        }
+        const fullDir = path.join(ROOF_FLUSH_ROOT, folderName);
+
+        // 第 9 資料夾為「三大工程專業項目分類母版 (土木 / 鋼構 / 機電)」— 直接歸入 CIVIL / STEEL / MEP 知識庫
+        if (folderName.startsWith('9.')) {
+          const discMap: Array<{ subDir: string; catId: IndependentCategoryId }> = [
+            { subDir: '01_土木工程(Civil)', catId: 'CIVIL' },
+            { subDir: '02_鋼構工程(Steel)', catId: 'STEEL' },
+            { subDir: '03_機電工程(MEP)', catId: 'MEP' },
+          ];
+          for (const dm of discMap) {
+            const discDir = path.join(fullDir, dm.subDir);
+            if (fs.existsSync(discDir)) {
+              builtInDisciplineFiles.push(
+                ...scanFilesRecursive(ROOF_FLUSH_ROOT, 'roof_flush', discDir, '知識庫', dm.catId, '')
+              );
+            }
+          }
+          continue;
+        }
+
+        // 對齊階段資料夾名稱：
+        // - '2.客戶資料及電力計算書' -> '2.客戶資料' (其中 '收方圖' 子目錄依規則歸入 '1.預算書及模配圖')
+        // - '7.竣工報告書定稿參考' -> '6.竣工報告書定稿參考'
+        if (folderName === '2.客戶資料及電力計算書') {
+          const subEntries = fs.readdirSync(fullDir, { withFileTypes: true });
+          for (const sub of subEntries) {
+            const subFull = path.join(fullDir, sub.name);
+            if (sub.isDirectory() && sub.name === '收方圖') {
+              const surveyFiles = scanFilesRecursive(
+                ROOF_FLUSH_ROOT,
+                'roof_flush',
+                subFull,
+                '1.預算書及模配圖',
+                'roof_flush',
+                '收方圖'
+              );
+              const f1 = folders.find(f => f.key === '1.預算書及模配圖');
+              if (f1) f1.files.push(...surveyFiles);
+            } else if (sub.isDirectory()) {
+              const otherSubFiles = scanFilesRecursive(
+                ROOF_FLUSH_ROOT,
+                'roof_flush',
+                subFull,
+                '2.客戶資料',
+                'roof_flush',
+                sub.name
+              );
+              const f2 = folders.find(f => f.key === '2.客戶資料');
+              if (f2) f2.files.push(...otherSubFiles);
+            } else if (sub.isFile()) {
+              const stat = fs.statSync(subFull);
+              const typeInfo = getFileTypeInfo(sub.name);
+              const rawRel = path.relative(ROOF_FLUSH_ROOT, subFull).replace(/\\/g, '/');
+              const relWithPrefix = `roof_flush:${rawRel}`;
+              const f2 = folders.find(f => f.key === '2.客戶資料');
+              if (f2) {
+                f2.files.push({
+                  id: Buffer.from(relWithPrefix, 'utf8').toString('base64url'),
+                  name: sub.name,
+                  relativePath: relWithPrefix,
+                  folderKey: '2.客戶資料',
+                  subFolder: '',
+                  sizeBytes: stat.size,
+                  updatedAt: stat.mtime.toISOString(),
+                  ext: typeInfo.ext,
+                  typeCategory: typeInfo.category,
+                  previewable: typeInfo.previewable,
+                  categoryId: 'roof_flush',
+                  isCustomUpload: false,
+                });
+              }
+            }
+          }
+          continue;
+        }
+
+        const mappedTargetKey =
+          folderName === '7.竣工報告書定稿參考' ? '6.竣工報告書定稿參考' : folderName;
+        const rfFiles = scanFilesRecursive(
+          ROOF_FLUSH_ROOT,
+          'roof_flush',
+          fullDir,
+          mappedTargetKey,
+          'roof_flush',
+          ''
+        );
+        const targetFolderObj = folders.find(f => f.key === mappedTargetKey);
+        if (targetFolderObj) {
+          targetFolderObj.files.push(...rfFiles);
         }
       }
     }
@@ -280,7 +407,7 @@ router.get('/', authenticateToken, async (_req, res) => {
     }
 
     folders.sort((a, b) => a.order - b.order);
-    const allFiles = [...customDirectFiles, ...folders.flatMap(f => f.files)];
+    const allFiles = [...customDirectFiles, ...builtInDisciplineFiles, ...folders.flatMap(f => f.files)];
 
     res.json({
       templateName: '元融集團 設計知識庫與 3D 模擬中心',
@@ -379,6 +506,13 @@ router.get('/file', async (req, res) => {
       }
       const meta = readCustomMetadata().find(m => m.storedFileName === storedName);
       downloadDisplayName = meta ? meta.originalName : storedName;
+    } else if (relPath.startsWith('roof_flush:')) {
+      const innerRel = relPath.slice('roof_flush:'.length);
+      resolvedPath = path.resolve(ROOF_FLUSH_ROOT, innerRel);
+      if (!resolvedPath.startsWith(ROOF_FLUSH_ROOT) || !fs.existsSync(resolvedPath)) {
+        return res.status(404).json({ error: '找不到指定的屋頂平鋪型範例檔案' });
+      }
+      downloadDisplayName = path.basename(resolvedPath);
     } else {
       resolvedPath = path.resolve(TEMPLATE_ROOT, relPath);
       if (!resolvedPath.startsWith(TEMPLATE_ROOT) || !fs.existsSync(resolvedPath)) {

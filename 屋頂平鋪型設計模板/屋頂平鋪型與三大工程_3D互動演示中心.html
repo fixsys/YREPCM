@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>元融科技 - 六大產品 × 三大工程項目(土木/鋼構/機電) 3D 設計母版與互動演示中心</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --card: #334155;
+    --accent: #38bdf8;
+    --civil: #f59e0b;
+    --steel: #60a5fa;
+    --mep: #ef4444;
+    --green: #10b981;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Microsoft JhengHei", "Segoe UI", sans-serif; }
+  body { background: var(--bg); color: var(--text); display: flex; height: 100vh; overflow: hidden; }
+  
+  /* Left Sidebar: 6 Products & 3 Engineering Disciplines */
+  .sidebar {
+    width: 390px;
+    background: var(--panel);
+    border-right: 1px solid #334155;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 16px;
+    gap: 14px;
+    z-index: 10;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #334155;
+    padding-bottom: 12px;
+  }
+  .brand h1 { font-size: 16px; font-weight: 700; color: var(--accent); line-height: 1.35; }
+  .badge { background: #0284c7; color: #fff; font-size: 11px; padding: 3px 8px; border-radius: 12px; font-weight: 600; }
+
+  .sec-title { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+
+  /* 6 Products Grid */
+  .prod-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .prod-btn {
+    background: #0f172a;
+    border: 1px solid #334155;
+    color: var(--text);
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .prod-btn:hover { border-color: var(--accent); background: #1e293b; }
+  .prod-btn.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.15); font-weight: 700; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+  /* 3 Engineering Category Tabs */
+  .eng-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .eng-tab {
+    padding: 9px 6px;
+    border-radius: 6px;
+    border: 1px solid #475569;
+    background: #0f172a;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: center;
+    transition: 0.15s;
+  }
+  .eng-tab.active-all { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+  .eng-tab.active-civil { background: var(--civil); color: #0f172a; border-color: var(--civil); }
+  .eng-tab.active-steel { background: var(--steel); color: #0f172a; border-color: var(--steel); }
+  .eng-tab.active-mep { background: var(--mep); color: #fff; border-color: var(--mep); }
+
+  /* Explode Slider & View Controls */
+  .ctrl-box { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 10px 12px; }
+  .slider-row { display: flex; align-items: center; gap: 10px; font-size: 12px; margin-top: 6px; }
+  .slider-row input { flex: 1; accent-color: var(--accent); cursor: pointer; }
+  .cam-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 8px; }
+  .cam-btn { background: #1e293b; border: 1px solid #475569; color: var(--text); font-size: 11px; padding: 5px 4px; border-radius: 4px; cursor: pointer; }
+  .cam-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Master Files & Specs List */
+  .spec-card {
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-left: 4px solid var(--accent);
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+  }
+  .spec-card.civil { border-left-color: var(--civil); }
+  .spec-card.steel { border-left-color: var(--steel); }
+  .spec-card.mep { border-left-color: var(--mep); }
+  .spec-card h3 { font-size: 13px; margin-bottom: 4px; display: flex; justify-content: space-between; }
+  .spec-card p { font-size: 11.5px; color: var(--muted); line-height: 1.45; margin-bottom: 6px; }
+  .file-list { list-style: none; display: flex; flex-direction: column; gap: 4px; }
+  .file-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #1e293b;
+    padding: 5px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    color: #cbd5e1;
+    text-decoration: none;
+    border: 1px solid transparent;
+  }
+  .file-link:hover { border-color: var(--accent); color: #fff; }
+  .tag { font-size: 10px; padding: 1px 5px; border-radius: 3px; font-weight: 700; }
+  .tag-dwg { background: #2563eb; color: #fff; }
+  .tag-pdf { background: #dc2626; color: #fff; }
+  .tag-xls { background: #16a34a; color: #fff; }
+  .tag-3d  { background: #9333ea; color: #fff; }
+
+  /* Main 3D Canvas Area */
+  .main-view { flex: 1; position: relative; display: flex; flex-direction: column; }
+  #canvas3d { flex: 1; width: 100%; height: 100%; cursor: grab; background: radial-gradient(circle at 50% 35%, #1e293b 0%, #090d16 100%); }
+  #canvas3d:active { cursor: grabbing; }
+
+  /* Floating Top HUD */
+  .hud-top {
+    position: absolute;
+    top: 14px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  .hud-pill {
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(6px);
+    border: 1px solid #334155;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 12px;
+    pointer-events: auto;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+  }
+  .stat-item span { color: var(--muted); font-size: 11px; display: block; }
+  .stat-item strong { color: var(--accent); font-size: 13px; }
+
+  /* Floating Bottom Inspector */
+  .hud-bottom {
+    position: absolute;
+    bottom: 14px;
+    left: 16px;
+    right: 16px;
+    background: rgba(15, 23, 42, 0.90);
+    backdrop-filter: blur(8px);
+    border: 1px solid #475569;
+    border-radius: 8px;
+    padding: 12px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+  }
+  .insp-title { font-size: 14px; font-weight: 700; color: #38bdf8; margin-bottom: 3px; }
+  .insp-desc { font-size: 12px; color: #e2e8f0; line-height: 1.4; }
+  .legend-row { display: flex; gap: 12px; font-size: 11px; flex-wrap: wrap; }
+  .leg-item { display: flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+</style>
+</head>
+<body>
+
+<!-- Left Sidebar -->
+<aside class="sidebar">
+  <div class="brand">
+    <h1>太陽能光電設計標準母版<br>暨 3D 工程演示中心</h1>
+    <span class="badge">BIM v2.0</span>
+  </div>
+
+  <!-- 1. 六大產品線切換 -->
+  <div>
+    <div class="sec-title"><span>壹、六大標準產品線</span><span>點擊切換</span></div>
+    <div class="prod-grid">
+      <button class="prod-btn active" onclick="selectProduct('court', this)"><span class="dot" style="background:#38bdf8"></span>1. 風雨球場型</button>
+      <button class="prod-btn" onclick="selectProduct('carport', this)"><span class="dot" style="background:#10b981"></span>2. 地面停車場</button>
+      <button class="prod-btn" onclick="selectProduct('ground', this)"><span class="dot" style="background:#f59e0b"></span>3. 地面型光電</button>
+      <button class="prod-btn" onclick="selectProduct('fishery', this)"><span class="dot" style="background:#06b6d4"></span>4. 漁電共生型</button>
+      <button class="prod-btn" onclick="selectProduct('roofflat', this)"><span class="dot" style="background:#a855f7"></span>5. 屋頂平舖型</button>
+      <button class="prod-btn" onclick="selectProduct('roofcanopy', this)"><span class="dot" style="background:#ec4899"></span>6. 屋頂浪板棚架</button>
+    </div>
+  </div>
+
+  <!-- 2. 三大工程項目分類過濾 (土木 / 鋼構 / 機電) -->
+  <div>
+    <div class="sec-title"><span>貳、三大工程項目分類 (3D 圖層與母版篩選)</span></div>
+    <div class="eng-tabs">
+      <button id="tab-all" class="eng-tab active-all" onclick="setDiscipline('all')">全部工程</button>
+      <button id="tab-civil" class="eng-tab" onclick="setDiscipline('civil')">土木工程</button>
+      <button id="tab-steel" class="eng-tab" onclick="setDiscipline('steel')">鋼構工程</button>
+      <button id="tab-mep" class="eng-tab" onclick="setDiscipline('mep')">機電工程</button>
+    </div>
+  </div>
+
+  <!-- 3. 3D 互動控制與爆炸拆解 -->
+  <div class="ctrl-box">
+    <div class="sec-title" style="margin-bottom:2px"><span>參、3D 視角與爆炸拆解演示</span><span id="explode-val">0%</span></div>
+    <div class="slider-row">
+      <span>組合</span>
+      <input type="range" id="explodeSlider" min="0" max="100" value="0" oninput="onExplodeChange(this.value)">
+      <span>垂直爆炸拆解 (土建/鋼構/支架/機電)</span>
+    </div>
+    <div class="cam-btns">
+      <button class="cam-btn" onclick="setCameraView('iso')">3D 等角全覽</button>
+      <button class="cam-btn" onclick="setCameraView('top')">屋頂串列俯視</button>
+      <button class="cam-btn" onclick="setCameraView('front')">22m跨距立面</button>
+      <button class="cam-btn" onclick="setCameraView('mep')">東北角逆變器</button>
+    </div>
+  </div>
+
+  <!-- 4. 三大工程項目：標準圖說母版與防呆規範清單 -->
+  <div id="cards-container">
+    <!-- 土木工程 Card -->
+    <div class="spec-card civil" data-disc="civil">
+      <h3><span>【01_土木工程】設計母版與防呆</span><span style="color:var(--civil)">Civil</span></h3>
+      <p>• <b>連續基礎地梁</b>：斷面 800×700mm (開挖 -800mm)，主筋 8-#6、箍筋 #4@15。<br>
+         • <b>柱墩與化學錨栓</b>：14 座柱墩 + 8-M20×170L 植筋 + 無收縮水泥。<br>
+         • <b>防呆重點</b>：收方時必標示<b>地下暗溝/化糞池</b>；預算必列 14 座鋼柱防撞護墊。</p>
+      <div class="file-list">
+        <a class="file-link" href="01_土木工程(Civil)/1.標準圖說母版_DWG_PDF/[土木母版]-收方暗溝避讓及柱位圖.dwg"><span>[土木母版]-收方暗溝避讓及柱位圖.dwg</span><span class="tag tag-dwg">DWG</span></a>
+        <a class="file-link" href="01_土木工程(Civil)/1.標準圖說母版_DWG_PDF/[土木母版]-800x700連續基礎地梁與配筋圖.dwg"><span>[土木母版]-800x700連續基礎地梁與配筋圖.dwg</span><span class="tag tag-dwg">DWG</span></a>
+        <a class="file-link" href="01_土木工程(Civil)/2.計算書與拉拔測試範本/[土木母版]-基礎與化學錨栓結構計算書(範例).pdf" target="_blank"><span>[土木母版]-基礎與化學錨栓結構計算書.pdf</span><span class="tag tag-pdf">PDF</span></a>
+        <a class="file-link" href="01_土木工程(Civil)/3.3D模型與演示/[土木3D母版]-連續基礎地梁_柱墩錨栓與球場.step"><span>[土木3D母版]-連續基礎地梁_柱墩錨栓.step</span><span class="tag tag-3d">3D STEP</span></a>
+      </div>
+    </div>
+
+    <!-- 鋼構工程 Card -->
+    <div class="spec-card steel" data-disc="steel">
+      <h3><span>【02_鋼構工程】設計母版與防呆</span><span style="color:var(--steel)">Steel</span></h3>
+      <p>• <b>主構架 (22m×31.5m)</b>：柱 SC1~7 (RH300×300)、雙坡大梁 SG1~6 (RH400×200, 6°坡+H10斜隅)、繫梁 E1~4 (RH300×150)、次梁 CP1~4 (RH250×125)、風拉桿 Ø16×24組。<br>
+         • <b>設備平台與屋脊防呆</b>：軸 5/A~B (+4.5m) 平台必含<b>雙斜撐 BR1</b> (SC5/SC7 預留 16-Ø16 孔)；屋脊中脊板處鋁支架必改用 <b>L 型腳座 (90只)</b>，一般浪板用 h 腳座 (1,125只)。</p>
+      <div class="file-list">
+        <a class="file-link" href="02_鋼構工程(Steel)/1.標準圖說母版_DWG_PDF/[鋼構母版]-鋼構拆料總圖.dwg"><span>[鋼構母版]-鋼構拆料總圖.dwg</span><span class="tag tag-dwg">DWG</span></a>
+        <a class="file-link" href="02_鋼構工程(Steel)/1.標準圖說母版_DWG_PDF/[鋼構母版]-設備平台結構與雙斜撐BR1補強詳圖.dwg"><span>[鋼構母版]-設備平台與雙斜撐BR1補強詳圖.dwg</span><span class="tag tag-dwg">DWG</span></a>
+        <a class="file-link" href="02_鋼構工程(Steel)/1.標準圖說母版_DWG_PDF/[鋼構母版]-結構安裝圖與接合詳圖(範例).pdf" target="_blank"><span>[鋼構母版]-結構安裝圖與接合詳圖.pdf</span><span class="tag tag-pdf">PDF</span></a>
+        <a class="file-link" href="02_鋼構工程(Steel)/1.標準圖說母版_DWG_PDF/[鋼構母版]-Tekla一次加工圖_型鋼切鑽(範例).pdf" target="_blank"><span>[鋼構母版]-Tekla 一/二次/板加工母版.pdf</span><span class="tag tag-pdf">PDF</span></a>
+        <a class="file-link" href="02_鋼構工程(Steel)/2.鋁擠支架與浪板分料母版/[支架母版]-40x40側開鋁擠支架_h腳座與L腳座安裝詳圖.pdf" target="_blank"><span>[支架母版]-h腳座與屋脊L腳座安裝詳圖.pdf</span><span class="tag tag-pdf">PDF</span></a>
+        <a class="file-link" href="02_鋼構工程(Steel)/3.3D模型與演示/[鋼構3D母版]-主次鋼構_設備平台_浪板C鋼與鋁支架.step"><span>[鋼構3D母版]-主次鋼構_平台與鋁支架.step</span><span class="tag tag-3d">3D STEP</span></a>
+      </div>
+    </div>
+
+    <!-- 機電工程 Card -->
+    <div class="spec-card mep" data-disc="mep">
+      <h3><span>【03_機電工程】設計母版與防呆</span><span style="color:var(--mep)">MEP</span></h3>
+      <p>• <b>模組與逆變器</b>：同昱 550Wp × 285片 (156.75kWp)；新望 PV-110KH-U (110kW, 9 MPPT/14串) + PV-30000H-U (30kW, 2 MPPT/3~4串)。<b>遮陰區採 11~12 短串獨立 MPPT</b>。<br>
+         • <b>管槽與 CT 表箱</b>：#A(DC)/#B(AC) 100×100 鋁線槽填充率 &lt;20%；#C/#D 採 Ø82mm RSG管×2 (XLPE 60mm²×2迴)；1F 設 <b>3Φ4W 附 CT 雙門表箱 (寬1350, 內門淨寬≥55cm)</b>。</p>
+      <div class="file-list">
+        <a class="file-link" href="03_機電工程(MEP)/1.標準圖說母版_DWG_PDF/[機電母版]-台電送審圖與施工圖全套.dwg"><span>[機電母版]-台電送審圖與施工圖全套.dwg</span><span class="tag tag-dwg">DWG</span></a>
+        <a class="file-link" href="03_機電工程(MEP)/1.標準圖說母版_DWG_PDF/[機電母版]-機電施工圖_單線_串併_線槽_接地(範例).pdf" target="_blank"><span>[機電母版]-機電施工圖(單線/串併/線槽).pdf</span><span class="tag tag-pdf">PDF</span></a>
+        <a class="file-link" href="03_機電工程(MEP)/1.標準圖說母版_DWG_PDF/[機電母版]-3P4W低壓附CT雙門電錶箱結構圖(1350x2150).pdf" target="_blank"><span>[機電母版]-3P4W附CT雙門電錶箱結構圖.pdf</span><span class="tag tag-pdf">PDF</span></a>
+        <a class="file-link" href="03_機電工程(MEP)/2.串併與線槽填充率計算母版/[機電母版]-串併電壓檢核與鋁線槽填充率計算器.xlsx"><span>[機電母版]-串併檢核與線槽填充率計算器.xlsx</span><span class="tag tag-xls">EXCEL</span></a>
+        <a class="file-link" href="03_機電工程(MEP)/3.3D模型與演示/[機電3D母版]-太陽能模組_逆變器_串列線與線槽管路.step"><span>[機電3D母版]-模組_逆變器_串列線與管路.step</span><span class="tag tag-3d">3D STEP</span></a>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<!-- Right Main 3D Interactive Viewport -->
+<main class="main-view">
+  <div class="hud-top">
+    <div class="hud-pill">
+      <div class="stat-item"><span>目前演示產品模板</span><strong id="hud-prod">1. 風雨球場標準母版 (跨距 22m × 31.5m)</strong></div>
+      <div class="stat-item"><span>設置容量 / 模組</span><strong>156.75 kWp (550Wp × 285片)</strong></div>
+      <div class="stat-item"><span>逆變器配置</span><strong>110kW × 1 + 30kW × 1 (17串)</strong></div>
+      <div class="stat-item"><span>目前工程視角</span><strong id="hud-disc" style="color:#38bdf8">全部工程 (土木 + 鋼構 + 機電)</strong></div>
+    </div>
+    <div class="hud-pill">
+      <span>🖱️ <b>左鍵拖曳</b>：360° 旋轉 ｜ <b>滾輪</b>：縮放 ｜ <b>Shift+左鍵</b>：平移 ｜ <b>點擊下方圖例</b>：單獨開關構件</span>
+    </div>
+  </div>
+
+  <canvas id="canvas3d"></canvas>
+
+  <div class="hud-bottom">
+    <div>
+      <div class="insp-title" id="insp-title">全場 3D 結構與機電線路互動演示 (土木基礎 / 鋼構平台 / 太陽能模組與 DC-AC 線路)</div>
+      <div class="insp-desc" id="insp-desc">請在左側切換「土木工程」、「鋼構工程」、「機電工程」或拉動「爆炸拆解滑桿」，即可分層檢視 800×700 連續地梁、RH400×200 雙坡大梁、屋脊 L 型腳座、17 串紅黑 DC 線路、#A/#B 鋁線槽與東北角逆變器平台。</div>
+    </div>
+    <div class="legend-row">
+      <label class="leg-item"><input type="checkbox" checked onchange="toggleSubLayer('civil', this.checked)"><span class="dot" style="background:#f59e0b"></span>土木基礎/防撞墊</label>
+      <label class="leg-item"><input type="checkbox" checked onchange="toggleSubLayer('steel', this.checked)"><span class="dot" style="background:#60a5fa"></span>主次鋼構/平台/爬梯</label>
+      <label class="leg-item"><input type="checkbox" checked onchange="toggleSubLayer('purlin', this.checked)"><span class="dot" style="background:#94a3b8"></span>C鋼/浪板/鋁軌(h+L腳座)</label>
+      <label class="leg-item"><input type="checkbox" checked onchange="toggleSubLayer('pv', this.checked)"><span class="dot" style="background:#1d4ed8"></span>太陽能模組(285片)</label>
+      <label class="leg-item"><input type="checkbox" checked onchange="toggleSubLayer('wire', this.checked)"><span class="dot" style="background:#ef4444"></span>逆變器/17串DC線/RSG管/CT表箱</label>
+    </div>
+  </div>
+</main>
+
+<script>
+// ============================================================================
+// 純原生 HTML5 Canvas 3D BIM 渲染引擎 (零外部 CDN 依賴，離線 100% 流暢執行)
+// ============================================================================
+const canvas = document.getElementById('canvas3d');
+const ctx = canvas.getContext('2d');
+
+let width = 0, height = 0;
+function resize() {
+  width = canvas.clientWidth;
+  height = canvas.clientHeight;
+  canvas.width = width * window.devicePixelRatio;
+  canvas.height = height * window.devicePixelRatio;
+  ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Camera state (Center of court: X=11m, Y=15.75m, Z=4m)
+let cam = {
+  rotZ: -0.68,
+  rotX: 0.45,
+  zoom: 17.5,
+  panX: 0,
+  panY: 40,
+  target: { x: 11.0, y: 15.75, z: 3.8 }
+};
+
+let explodeFactor = 0.0; // 0.0 ~ 1.0
+let activeDiscipline = 'all'; // 'all', 'civil', 'steel', 'mep'
+let layerVis = { civil: true, steel: true, purlin: true, pv: true, wire: true };
+
+// Geometry Primitives Storage
+const faces3D = []; // { pts: [{x,y,z}...], fill, stroke, alpha, cat, sub, zOff }
+const lines3D = []; // { p1:{x,y,z}, p2:{x,y,z}, color, width, dash, cat, sub, zOff }
+const labels3D = []; // { p:{x,y,z}, text, bg, color, cat, sub, zOff }
+
+const TAN6 = Math.tan(6.0 * Math.PI / 180.0);
+function zBeamTop(x) { return 8.5 - Math.abs(x - 11.0) * TAN6; }
+
+function addBox(x1, y1, z1, x2, y2, z2, fill, stroke, alpha, cat, sub) {
+  const v = [
+    {x:x1,y:y1,z:z1}, {x:x2,y:y1,z:z1}, {x:x2,y:y2,z:z1}, {x:x1,y:y2,z:z1},
+    {x:x1,y:y1,z:z2}, {x:x2,y:y1,z:z2}, {x:x2,y:y2,z:z2}, {x:x1,y:y2,z:z2}
+  ];
+  const idx = [[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]];
+  for (const f of idx) {
+    faces3D.push({ pts: f.map(i => v[i]), fill, stroke, alpha, cat, sub });
+  }
+}
+
+function addQuad(p1, p2, p3, p4, fill, stroke, alpha, cat, sub) {
+  faces3D.push({ pts: [p1, p2, p3, p4], fill, stroke, alpha, cat, sub });
+}
+
+function addLine(p1, p2, color, width, cat, sub, dash=null) {
+  lines3D.push({ p1, p2, color, width, dash, cat, sub });
+}
+
+function addLabel(p, text, bg, color, cat, sub) {
+  labels3D.push({ p, text, bg, color, cat, sub });
+}
+
+let currentProduct = 'court'; // 'court' or 'rooftop'
+
+// Build 3D BIM Scene based on selected product
+function buildScene() {
+  faces3D.length = 0;
+  lines3D.length = 0;
+  labels3D.length = 0;
+
+  if (currentProduct === 'rooftop') {
+    buildRooftopFlatScene();
+    return;
+  }
+
+  const X_AXES = [0.0, 5.5, 11.0, 16.5, 22.0];
+  const Y_AXES = [0.0, 5.0, 10.5, 16.0, 21.5, 26.5, 31.5];
+
+  // ==========================================================================
+  // 01. 土木工程 (Civil): 球場地坪、800x700連續地梁、14座柱墩、8-M20錨栓、防撞護墊
+  // ==========================================================================
+  // 基地草地與籃球場鋪面
+  addQuad({x:-2.5,y:-3.5,z:-0.05}, {x:24.5,y:-3.5,z:-0.05}, {x:24.5,y:35.0,z:-0.05}, {x:-2.5,y:35.0,z:-0.05}, '#1e3a2f', '#334155', 0.75, 'civil', 'civil');
+  addQuad({x:3.5,y:1.75,z:0}, {x:18.5,y:1.75,z:0}, {x:18.5,y:29.75,z:0}, {x:3.5,y:29.75,z:0}, '#993d2e', '#f8fafc', 0.9, 'civil', 'civil');
+  addQuad({x:8.55,y:1.75,z:0.02}, {x:13.45,y:1.75,z:0.02}, {x:13.45,y:7.55,z:0.02}, {x:8.55,y:7.55,z:0.02}, '#1e3a2f', '#ffffff', 0.85, 'civil', 'civil');
+  addQuad({x:8.55,y:23.95,z:0.02}, {x:13.45,y:23.95,z:0.02}, {x:13.45,y:29.75,z:0.02}, {x:8.55,y:29.75,z:0.02}, '#1e3a2f', '#ffffff', 0.85, 'civil', 'civil');
+  addLine({x:3.5,y:15.75,z:0.03}, {x:18.5,y:15.75,z:0.03}, '#ffffff', 1.5, 'civil', 'civil');
+
+  // 兩道 800x700 縱向連續基礎地梁 (軸1 X=0, 軸5 X=22)
+  for (const xc of [0.0, 22.0]) {
+    addBox(xc - 0.4, -0.8, -0.8, xc + 0.4, 32.3, -0.1, '#64748b', '#94a3b8', 0.9, 'civil', 'civil');
+    for (const yc of Y_AXES) {
+      // 柱墩與 PL20x500x500 柱底板
+      addBox(xc - 0.3, yc - 0.3, -0.2, xc + 0.3, yc + 0.3, 0.02, '#94a3b8', '#cbd5e1', 0.95, 'civil', 'civil');
+      // 黃色鋼柱防撞護墊 (高 2.0m)
+      addBox(xc - 0.23, yc - 0.23, 0.02, xc + 0.23, yc + 0.23, 2.0, '#f59e0b', '#fef08a', 0.95, 'civil', 'civil');
+    }
+  }
+  addLabel({x:0, y:0, z:-0.6}, "土木：800×700連續地梁 + 8-M20錨栓 + 防撞墊", "#f59e0b", "#0f172a", "civil", "civil");
+
+  // ==========================================================================
+  // 02. 鋼構工程 (Steel): SC1~7柱、SG1~6大梁+斜隅H10、E/CP繫次梁、風拉桿、+4.5m平台+BR1、護籠爬梯
+  // ==========================================================================
+  for (const xc of [0.0, 22.0]) {
+    const zTop = zBeamTop(xc) - 0.15;
+    for (const yc of Y_AXES) {
+      // RH300x300 鋼柱
+      addBox(xc - 0.15, yc - 0.15, 0.02, xc + 0.15, yc + 0.15, zTop, '#475569', '#94a3b8', 0.95, 'steel', 'steel');
+    }
+  }
+
+  // 7榀 RH400x200 雙坡大梁 SG1~SG6 + 兩端斜隅加腋 H10 (2.0m)
+  for (const yc of Y_AXES) {
+    addLine({x:-1.0, y:yc, z:zBeamTop(-1.0)}, {x:11.0, y:yc, z:8.5}, '#60a5fa', 4.0, 'steel', 'steel');
+    addLine({x:11.0, y:yc, z:8.5}, {x:23.0, y:yc, z:zBeamTop(23.0)}, '#60a5fa', 4.0, 'steel', 'steel');
+    // 斜隅加腋 H10
+    addLine({x:0.15, y:yc, z:zBeamTop(0.15)-0.45}, {x:2.15, y:yc, z:zBeamTop(2.15)-0.1}, '#38bdf8', 2.8, 'steel', 'steel');
+    addLine({x:21.85, y:yc, z:zBeamTop(21.85)-0.45}, {x:19.85, y:yc, z:zBeamTop(19.85)-0.1}, '#38bdf8', 2.8, 'steel', 'steel');
+  }
+
+  // 南北向主繫梁 E1~E4 (X=0, 11, 22) 與 次梁 CP1~CP4 (X=5.5, 16.5 及 +6.0m 下層抗風梁)
+  for (const xb of X_AXES) {
+    addLine({x:xb, y:-2.4, z:zBeamTop(xb)-0.1}, {x:xb, y:33.9, z:zBeamTop(xb)-0.1}, '#93c5fd', 2.2, 'steel', 'steel');
+  }
+  for (const xc of [0.0, 22.0]) {
+    addLine({x:xc, y:0.0, z:6.0}, {x:xc, y:31.5, z:6.0}, '#60a5fa', 2.0, 'steel', 'steel');
+  }
+
+  // 屋面交叉風拉桿 BK1~BK2 (Ø16 x 24組)
+  for (const yi of [0, 2, 5]) {
+    const ya = Y_AXES[yi], yb = Y_AXES[yi+1];
+    for (let xi = 0; xi < 4; xi++) {
+      const xa = X_AXES[xi], xb = X_AXES[xi+1];
+      addLine({x:xa, y:ya, z:zBeamTop(xa)-0.12}, {x:xb, y:yb, z:zBeamTop(xb)-0.12}, '#94a3b8', 1.0, 'steel', 'steel', [3,3]);
+      addLine({x:xa, y:yb, z:zBeamTop(xa)-0.12}, {x:xb, y:ya, z:zBeamTop(xb)-0.12}, '#94a3b8', 1.0, 'steel', 'steel', [3,3]);
+    }
+  }
+
+  // 東北角軸5 A~B (+4.5m) 設備平台 (RH150x75 + 雙斜撐 BR1 + PL3.2花紋板)
+  addBox(20.4, 26.5, 4.5, 22.0, 31.5, 4.66, '#3b82f6', '#93c5fd', 0.9, 'steel', 'steel');
+  addLine({x:22.0, y:26.5, z:3.02}, {x:20.5, y:26.5, z:4.5}, '#60a5fa', 3.5, 'steel', 'steel');
+  addLine({x:22.0, y:31.5, z:3.02}, {x:20.5, y:31.5, z:4.5}, '#60a5fa', 3.5, 'steel', 'steel');
+  addLabel({x:20.5, y:29.0, z:4.3}, "鋼構：+4.5m設備平台 + 雙斜撐BR1補強", "#3b82f6", "#ffffff", "steel", "steel");
+
+  // 西南角軸1/G 安全護籠爬梯
+  addLine({x:-0.45, y:-0.3, z:0}, {x:-0.45, y:-0.3, z:7.6}, '#eab308', 2.5, 'steel', 'steel');
+  addLine({x:-0.45, y:0.3, z:0}, {x:-0.45, y:0.3, z:7.6}, '#eab308', 2.5, 'steel', 'steel');
+  for (let zr = 0.5; zr <= 7.5; zr += 0.7) {
+    addLine({x:-0.45, y:-0.3, z:zr}, {x:-0.45, y:0.3, z:zr}, '#fde047', 1.5, 'steel', 'steel');
+  }
+
+  // 22排 C150 C型鋼、半透明清浪板、屋脊 L 腳座 (橘色) 與一般浪板 h 腳座
+  for (let i = 0; i < 11; i++) {
+    const xw = -0.9 + i * 1.145;
+    const xe = 11.45 + i * 1.145;
+    addLine({x:xw, y:-2.4, z:zBeamTop(xw)+0.12}, {x:xw, y:33.9, z:zBeamTop(xw)+0.12}, '#64748b', 1.0, 'steel', 'purlin');
+    addLine({x:xe, y:-2.4, z:zBeamTop(xe)+0.12}, {x:xe, y:33.9, z:zBeamTop(xe)+0.12}, '#64748b', 1.0, 'steel', 'purlin');
+  }
+  // 屋脊中脊板 L 型腳座標示帶 (X=10.5, X=11.5)
+  addLine({x:10.5, y:-1.1, z:8.72}, {x:10.5, y:32.2, z:8.72}, '#fb923c', 2.5, 'steel', 'purlin');
+  addLine({x:11.5, y:-1.1, z:8.72}, {x:11.5, y:32.2, z:8.72}, '#fb923c', 2.5, 'steel', 'purlin');
+  addLabel({x:11.0, y:5.0, z:9.1}, "支架防呆：屋脊中脊板改用 L型腳座(90只)", "#fb923c", "#0f172a", "steel", "purlin");
+
+  // ==========================================================================
+  // 03. 機電工程 (MEP): 285片太陽能模組、17串紅黑DC線路、#A/#B鋁線槽、INV-1/2、#C/#D RSG管、1F CT電表箱
+  // ==========================================================================
+  const westCols = Array.from({length:7}, (_,c) => -0.35 + c * 1.42);
+  const eastCols = Array.from({length:8}, (_,c) => 11.55 + c * 1.42);
+  const allCols = [...westCols, ...eastCols];
+  const rowYs = Array.from({length:19}, (_,r) => 32.0 - r * 1.80);
+
+  for (let c = 0; c < allCols.length; c++) {
+    const cx = allCols[c];
+    for (let r = 0; r < rowYs.length; r++) {
+      const ry = rowYs[r];
+      const dx = 0.62, dy = 0.80;
+      const p1 = {x:cx-dx, y:ry-dy, z:zBeamTop(cx-dx)+0.35};
+      const p2 = {x:cx+dx, y:ry-dy, z:zBeamTop(cx+dx)+0.35};
+      const p3 = {x:cx+dx, y:ry+dy, z:zBeamTop(cx+dx)+0.35};
+      const p4 = {x:cx-dx, y:ry+dy, z:zBeamTop(cx-dx)+0.35};
+      // 區分遮陰短串區 (11~12串獨立MPPT) 與主發電區
+      const isShade = (r >= 16 && (c < 3 || c > 11));
+      addQuad(p1, p2, p3, p4, isShade ? '#1e40af' : '#172554', '#60a5fa', 0.82, 'mep', 'pv');
+
+      // 繪製 17 串 DC 4.0mm² 紅色正極串接線與黑色負極回線
+      if (c < 6 || (c >= 7 && c < 14)) {
+        const nx = allCols[c+1];
+        addLine({x:cx, y:ry, z:zBeamTop(cx)+0.28}, {x:nx, y:ry, z:zBeamTop(nx)+0.28}, '#ef4444', 1.4, 'mep', 'wire');
+      }
+      if (c === 6 || c === 7) {
+        // 匯入中央屋脊 #A 鋁線槽
+        addLine({x:cx, y:ry, z:zBeamTop(cx)+0.28}, {x:11.0, y:ry, z:8.78}, '#ef4444', 1.6, 'mep', 'wire');
+        addLine({x:cx, y:ry+0.25, z:zBeamTop(cx)+0.26}, {x:11.0, y:ry+0.25, z:8.75}, '#1e293b', 1.3, 'mep', 'wire');
+      }
+    }
+  }
+
+  // #A (100x100mm) DC 幹線鋁線槽 (屋脊中央 -> 北端軸A -> 軸5設備平台)
+  addLine({x:11.0, y:-1.1, z:8.78}, {x:11.0, y:31.5, z:8.78}, '#facc15', 4.5, 'mep', 'wire');
+  addLine({x:11.0, y:31.5, z:8.78}, {x:21.6, y:31.5, z:zBeamTop(21.6)+0.28}, '#facc15', 4.5, 'mep', 'wire');
+  addLine({x:21.6, y:31.5, z:zBeamTop(21.6)+0.28}, {x:21.6, y:31.5, z:5.8}, '#facc15', 4.5, 'mep', 'wire');
+  addLine({x:21.6, y:31.5, z:5.8}, {x:21.6, y:26.8, z:5.8}, '#facc15', 4.5, 'mep', 'wire');
+
+  // 設備平台機電盤體: INV-1 (110kW), INV-2 (30kW), DC-1, DC-2, AC-1, 監控箱
+  addBox(21.4, 29.1, 5.1, 21.8, 30.15, 5.8, '#dc2626', '#fca5a5', 0.98, 'mep', 'wire'); // INV-1 110kW
+  addBox(21.45, 27.6, 5.15, 21.8, 28.25, 5.7, '#dc2626', '#fca5a5', 0.98, 'mep', 'wire'); // INV-2 30kW
+  addBox(21.5, 30.35, 5.05, 21.8, 31.0, 5.85, '#475569', '#cbd5e1', 0.95, 'mep', 'wire'); // DC-1
+  addBox(21.5, 26.9, 5.1, 21.8, 27.4, 5.7, '#475569', '#cbd5e1', 0.95, 'mep', 'wire');  // DC-2
+  addBox(20.45, 28.2, 4.9, 20.8, 29.0, 5.9, '#334155', '#93c5fd', 0.95, 'mep', 'wire'); // AC-1 總盤
+
+  // #B (100x100mm) AC 分路線槽 (INV-1/2 -> AC-1)
+  addLine({x:21.6, y:27.9, z:5.0}, {x:21.6, y:29.6, z:5.0}, '#38bdf8', 3.5, 'mep', 'wire');
+  addLine({x:21.6, y:28.6, z:5.0}, {x:20.6, y:28.6, z:5.0}, '#38bdf8', 3.5, 'mep', 'wire');
+
+  // #C & #D Ø82mm (3") RSG 金屬管 x2 (XLPE 60mm²x2迴) 下引埋地至 1F 3P4W 附 CT 雙門電表箱
+  addLine({x:20.6, y:28.6, z:4.9}, {x:22.15, y:28.6, z:4.9}, '#f97316', 3.8, 'mep', 'wire');
+  addLine({x:22.15, y:28.6, z:4.9}, {x:22.15, y:31.3, z:4.9}, '#f97316', 3.8, 'mep', 'wire');
+  addLine({x:22.15, y:31.3, z:4.9}, {x:22.15, y:31.3, z:-0.4}, '#f97316', 3.8, 'mep', 'wire');
+  addLine({x:22.15, y:31.3, z:-0.4}, {x:25.0, y:31.3, z:-0.4}, '#f97316', 3.8, 'mep', 'wire');
+  addLine({x:25.0, y:31.3, z:-0.4}, {x:25.0, y:31.3, z:0.2}, '#f97316', 3.8, 'mep', 'wire');
+
+  // 1F 新設 3Φ4W 附 CT 雙門不鏽鋼電表箱 (KWH-PV + 受電箱 1350x2150x500mm)
+  addBox(24.75, 30.8, 0.15, 25.25, 32.15, 2.15, '#10b981', '#a7f3d0', 0.95, 'mep', 'wire');
+
+  // E22 設備接地 (<10Ω) & E30 系統接地 (<50Ω)
+  addLine({x:22.25, y:31.5, z:7.5}, {x:22.25, y:31.5, z:-1.0}, '#22c55e', 2.2, 'mep', 'wire', [4,3]);
+  addLine({x:25.3, y:31.5, z:0.2}, {x:25.3, y:31.5, z:-1.0}, '#22c55e', 2.2, 'mep', 'wire', [4,3]);
+
+  addLabel({x:21.6, y:29.6, z:6.3}, "機電：INV-1(110kW)+INV-2(30kW) & #A/#B線槽(<20%)", "#ef4444", "#ffffff", "mep", "wire");
+  addLabel({x:25.0, y:31.5, z:2.6}, "機電：1F 3Φ4W附CT雙門電錶箱(寬1350, 內門≥55cm)", "#10b981", "#0f172a", "mep", "wire");
+}
+
+// ============================================================================
+// 產品五：屋頂平鋪型 (新市三廠 496.78kWp 四棟廠房 A/B/C/D + 11m爬梯平台 + 6台逆變器 + 跨棟埋管)
+// ============================================================================
+function buildRooftopFlatScene() {
+  // 座標縮放為公尺 (m)，置中於 X=25m, Y=42m
+  addQuad({x:-5,y:-5,z:-0.1}, {x:58,y:-5,z:-0.1}, {x:58,y:90,z:-0.1}, {x:-5,y:90,z:-0.1}, '#1e293b', '#334155', 0.85, 'civil', 'civil');
+
+  // 四棟既有廠房 (A棟: 0~19.2 x 0~68m; B棟: 32~50 x 8~68m; D棟: 0~25 x 72~86m; C棟: 29~54 x 72~86m)
+  const bldgs = [
+    {x1:0, x2:19.2, y1:0, y2:68, ze:10.3, zr:11.3, dir:'NS', name:'A棟(366片/215.9kW)'},
+    {x1:32, x2:50.0, y1:8, y2:68, ze:10.3, zr:11.3, dir:'NS', name:'B棟(272片/160.5kW)'},
+    {x1:0, x2:25.0, y1:72, y2:86, ze:10.3, zr:11.2, dir:'EW', name:'D棟(102片/60.2kW)'},
+    {x1:29, x2:54.0, y1:72, y2:86, ze:10.3, zr:11.2, dir:'EW', name:'C棟(102片/60.2kW)'}
+  ];
+
+  for (const b of bldgs) {
+    addBox(b.x1, b.y1, 0, b.x2, b.y2, b.ze, '#1e3a2f', '#475569', 0.65, 'civil', 'civil');
+    if (b.dir === 'NS') {
+      const xm = (b.x1 + b.x2) / 2;
+      addQuad({x:b.x1,y:b.y1,z:b.ze}, {x:xm,y:b.y1,z:b.zr}, {x:xm,y:b.y2,z:b.zr}, {x:b.x1,y:b.y2,z:b.ze}, '#334155', '#64748b', 0.75, 'civil', 'purlin');
+      addQuad({x:xm,y:b.y1,z:b.zr}, {x:b.x2,y:b.y1,z:b.ze}, {x:b.x2,y:b.y2,z:b.ze}, {x:xm,y:b.y2,z:b.zr}, '#334155', '#64748b', 0.75, 'civil', 'purlin');
+    } else {
+      const ym = (b.y1 + b.y2) / 2;
+      addQuad({x:b.x1,y:b.y1,z:b.ze}, {x:b.x2,y:b.y1,z:b.ze}, {x:b.x2,y:ym,z:b.zr}, {x:b.x1,y:ym,z:b.zr}, '#334155', '#64748b', 0.75, 'civil', 'purlin');
+      addQuad({x:b.x1,y:ym,z:b.zr}, {x:b.x2,y:ym,z:b.zr}, {x:b.x2,y:b.y2,z:b.ze}, {x:b.x1,y:b.y2,z:b.ze}, '#334155', '#64748b', 0.75, 'civil', 'purlin');
+    }
+  }
+
+  // B棟屋脊 6 顆大型圓形通風器 (避讓區)
+  for (let i = 0; i < 6; i++) {
+    const vy = 30.0 + i * 5.2;
+    addBox(40.2, vy - 0.8, 11.2, 41.8, vy + 0.8, 12.1, '#94a3b8', '#f8fafc', 0.95, 'civil', 'civil');
+  }
+  addLabel({x:41.0, y:42.0, z:12.6}, "土木收方防呆：B棟屋脊6顆圓形通風球與採光帶避讓", "#f59e0b", "#0f172a", "civil", "civil");
+
+  // 跨棟車道地下開挖埋管溝槽 (寬600x深750mm, 300mm混凝土復原)
+  addLine({x:10.0, y:68.0, z:0.1}, {x:10.0, y:72.0, z:0.1}, '#f59e0b', 5.0, 'civil', 'civil');
+  addLine({x:41.0, y:68.0, z:0.1}, {x:41.0, y:72.0, z:0.1}, '#f59e0b', 5.0, 'civil', 'civil');
+  addLine({x:19.2, y:67.8, z:0.1}, {x:32.0, y:67.8, z:0.1}, '#f59e0b', 5.0, 'civil', 'civil');
+
+  // 鋼構：A區與B區兩座 11m 高空爬梯與 +5.825m 轉折休息平台 (RH125x125 + SV1斜撐 + SUS304護欄 + 4段白鐵爬梯)
+  for (const px of [-2.7, 29.3]) {
+    const py = 64.5;
+    // 3支 RH125x125 支撐柱 + 4-M12x210L 錨栓底板
+    addLine({x:px, y:py, z:0}, {x:px, y:py, z:5.8}, '#60a5fa', 3.5, 'steel', 'steel');
+    addLine({x:px, y:py+3.8, z:0}, {x:px, y:py+3.8, z:5.8}, '#60a5fa', 3.5, 'steel', 'steel');
+    addLine({x:px+2.5, y:py+3.8, z:0}, {x:px+2.5, y:py+3.8, z:5.8}, '#60a5fa', 3.5, 'steel', 'steel');
+    // SV1 斜撐
+    addLine({x:px, y:py, z:2.8}, {x:px, y:py+2.8, z:5.8}, '#38bdf8', 2.8, 'steel', 'steel');
+    // +5.825m 花紋鋼板平台與 SUS304 40x20 護欄
+    addBox(px, py, 5.7, px+2.7, py+3.9, 5.9, '#3b82f6', '#93c5fd', 0.95, 'steel', 'steel');
+    addBox(px, py, 5.9, px+2.7, py+3.9, 6.8, '#93c5fd', '#ffffff', 0.35, 'steel', 'steel');
+    // DST1 (0 -> 5.8m) & DST3 (5.8m -> 11.2m) 四段式護籠爬梯
+    addLine({x:px+0.6, y:py-0.3, z:0}, {x:px+0.6, y:py-0.3, z:6.2}, '#eab308', 3.5, 'steel', 'steel');
+    addLine({x:px+2.1, y:py+3.2, z:5.8}, {x:px+2.1, y:py+3.2, z:11.5}, '#eab308', 3.5, 'steel', 'steel');
+  }
+  addLabel({x:-2.0, y:66.5, z:7.3}, "鋼構：+5.825m轉折平台(RH125×125+花板D1~8+4段白鐵爬梯)", "#3b82f6", "#ffffff", "steel", "steel");
+
+  // 屋頂 C75x45 平鋪軌道 (1400/888mm 交替跨距)、屋脊中脊 L腳座+增高片(260支) 與 菱形網維修步道(190m)
+  addLine({x:9.6, y:0.8, z:11.55}, {x:9.6, y:67.2, z:11.55}, '#ec4899', 3.5, 'steel', 'purlin');
+  addLine({x:42.4, y:8.8, z:11.50}, {x:42.4, y:67.2, z:11.50}, '#ec4899', 3.5, 'steel', 'purlin');
+  addLine({x:0.8, y:79.0, z:11.45}, {x:24.2, y:79.0, z:11.45}, '#ec4899', 3.5, 'steel', 'purlin');
+  addLine({x:29.8, y:79.0, z:11.45}, {x:53.2, y:79.0, z:11.45}, '#ec4899', 3.5, 'steel', 'purlin');
+  addLabel({x:9.6, y:34.0, z:12.1}, "支架：C75×45平鋪軌 + 屋脊L腳座(260支) + 菱形網步道(190m)", "#ec4899", "#ffffff", "steel", "purlin");
+
+  // 機電：842片同昱 590Wp 太陽能模組 (A:366, B:272, C:102, D:102)
+  // A棟雙坡陣列
+  for (const side of [-1, 1]) {
+    for (let c = 0; c < 4; c++) {
+      const cx = 9.6 + side * (2.0 + c * 1.9);
+      const cz = 11.3 - Math.abs(cx - 9.6) * (1.0 / 9.6) + 0.35;
+      for (let r = 0; r < 14; r++) {
+        const ry = 3.0 + r * 4.5;
+        addQuad({x:cx-0.8,y:ry-1.9,z:cz}, {x:cx+0.8,y:ry-1.9,z:cz}, {x:cx+0.8,y:ry+1.9,z:cz}, {x:cx-0.8,y:ry+1.9,z:cz}, '#172554', '#60a5fa', 0.85, 'mep', 'pv');
+      }
+    }
+  }
+  // B棟雙坡陣列 (東坡避開中央通風球)
+  for (const side of [-1, 1]) {
+    const cols = side === -1 ? 4 : 3;
+    for (let c = 0; c < cols; c++) {
+      const cx = 41.0 + side * (2.4 + c * 1.9);
+      const cz = 11.3 - Math.abs(cx - 41.0) * (1.0 / 9.0) + 0.35;
+      for (let r = 0; r < 12; r++) {
+        const ry = 10.5 + r * 4.6;
+        addQuad({x:cx-0.8,y:ry-1.9,z:cz}, {x:cx+0.8,y:ry-1.9,z:cz}, {x:cx+0.8,y:ry+1.9,z:cz}, {x:cx-0.8,y:ry+1.9,z:cz}, '#1e3a8a', '#60a5fa', 0.85, 'mep', 'pv');
+      }
+    }
+  }
+  // D棟 & C棟陣列
+  for (const bx0 of [0.0, 29.0]) {
+    for (const side of [-1, 1]) {
+      for (let r = 0; r < 2; r++) {
+        const ry = 79.0 + side * (1.8 + r * 2.5);
+        const cz = 11.2 - Math.abs(ry - 79.0) * (0.9 / 7.0) + 0.35;
+        for (let c = 0; c < 8; c++) {
+          const cx = bx0 + 2.2 + c * 2.8;
+          addQuad({x:cx-1.2,y:ry-1.0,z:cz}, {x:cx+1.2,y:ry-1.0,z:cz}, {x:cx+1.2,y:ry+1.0,z:cz}, {x:cx-1.2,y:ry+1.0,z:cz}, '#172554', '#38bdf8', 0.85, 'mep', 'pv');
+        }
+      }
+    }
+  }
+
+  // 屋頂鋁線槽 (200x100 / 100x100) + 跨棟地下埋管 (PVC Ø100+Ø52) + 下行 200x100 線槽 + 1F 300x100 主幹線槽
+  addLine({x:9.6, y:2.0, z:11.75}, {x:9.6, y:68.0, z:11.75}, '#facc15', 4.0, 'mep', 'wire');
+  addLine({x:1.5, y:79.0, z:11.65}, {x:24.0, y:79.0, z:11.65}, '#facc15', 3.5, 'mep', 'wire');
+  addLine({x:30.0, y:79.0, z:11.65}, {x:53.0, y:79.0, z:11.65}, '#facc15', 3.5, 'mep', 'wire');
+  addLine({x:41.5, y:9.5, z:11.75}, {x:41.5, y:68.0, z:11.75}, '#facc15', 4.0, 'mep', 'wire');
+  // 跨棟汇总與沿 B棟北側/東側下引至 1F 設備區 (X=50.5, Y=42~53m)
+  addLine({x:9.6, y:68.0, z:11.75}, {x:9.6, y:68.0, z:0.2}, '#f97316', 3.5, 'mep', 'wire');
+  addLine({x:9.6, y:68.0, z:0.2}, {x:41.5, y:68.0, z:0.2}, '#f97316', 4.0, 'mep', 'wire', [5,3]);
+  addLine({x:41.5, y:68.0, z:11.75}, {x:41.5, y:68.0, z:0.2}, '#facc15', 4.5, 'mep', 'wire');
+  addLine({x:41.5, y:68.0, z:2.2}, {x:50.5, y:68.0, z:2.2}, '#facc15', 4.5, 'mep', 'wire');
+  addLine({x:50.5, y:68.0, z:2.2}, {x:50.5, y:42.0, z:2.2}, '#facc15', 4.5, 'mep', 'wire');
+
+  // 1F 設備區：6台逆變器 (100KTLx4 + 50Kx1 + 40Kx1) + AC-1總盤 + AUO監控箱 + KWH壁掛CT電表箱
+  for (let i = 0; i < 6; i++) {
+    const iy = 42.0 + i * 2.2;
+    addBox(50.1, iy, 1.2, 50.8, iy+1.4, 2.2, '#dc2626', '#fca5a5', 0.98, 'mep', 'wire');
+  }
+  addBox(50.1, 56.5, 0.2, 50.9, 58.5, 2.2, '#3b82f6', '#ffffff', 0.95, 'mep', 'wire'); // AC-1
+  addBox(50.1, 64.0, 1.2, 50.8, 65.5, 2.7, '#10b981', '#a7f3d0', 0.98, 'mep', 'wire'); // KWH CT表箱
+  addBox(46.0, 67.5, 0.0, 48.0, 69.0, 2.3, '#059669', '#ffffff', 0.95, 'mep', 'wire'); // 既有1000A受電箱
+
+  addLabel({x:50.5, y:48.0, z:3.5}, "機電：1F設備區 6台逆變器(490kW) + #A/#B 300×100鋁線槽(19.57%<20%)", "#ef4444", "#ffffff", "mep", "wire");
+  addLabel({x:25.0, y:68.0, z:1.2}, "跨棟埋管：車道開挖 600×750mm 埋 PVC Ø100+Ø52 上覆300mm混凝土", "#f97316", "#0f172a", "mep", "wire");
+}
+
+buildScene();
+
+// Explode vertical offset calculation per category/sublayer
+function getZOffset(cat, sub) {
+  if (explodeFactor === 0) return 0;
+  if (cat === 'civil') return -explodeFactor * 2.5;
+  if (sub === 'steel') return 0;
+  if (sub === 'purlin') return explodeFactor * 3.0;
+  if (sub === 'pv') return explodeFactor * 6.0;
+  if (sub === 'wire') return explodeFactor * 4.5;
+  return 0;
+}
+
+function isVisible(cat, sub) {
+  if (!layerVis[sub]) return false;
+  if (activeDiscipline === 'all') return true;
+  return cat === activeDiscipline;
+}
+
+// 3D to 2D Projection
+function project(pt, zOff = 0) {
+  const x = pt.x - cam.target.x;
+  const y = pt.y - cam.target.y;
+  const z = (pt.z + zOff) - cam.target.z;
+
+  const cosZ = Math.cos(cam.rotZ), sinZ = Math.sin(cam.rotZ);
+  const x1 = x * cosZ - y * sinZ;
+  const y1 = x * sinZ + y * cosZ;
+
+  const cosX = Math.cos(cam.rotX), sinX = Math.sin(cam.rotX);
+  const y2 = y1 * cosX - z * sinX;
+  const z2 = y1 * sinX + z * cosX;
+
+  const fov = 75.0;
+  const dist = 52.0;
+  const scale = (fov / (dist + y2 * 0.45)) * cam.zoom;
+
+  return {
+    sx: width / 2 + x1 * scale + cam.panX,
+    sy: height / 2 - z2 * scale + cam.panY,
+    depth: y2
+  };
+}
+
+function render() {
+  ctx.clearRect(0, 0, width, height);
+
+  const drawables = [];
+
+  for (const f of faces3D) {
+    if (!isVisible(f.cat, f.sub)) continue;
+    const zOff = getZOffset(f.cat, f.sub);
+    const pPts = f.pts.map(p => project(p, zOff));
+    const avgDepth = pPts.reduce((acc, p) => acc + p.depth, 0) / pPts.length;
+    drawables.push({ type: 'face', pPts, fill: f.fill, stroke: f.stroke, alpha: f.alpha, depth: avgDepth });
+  }
+
+  for (const l of lines3D) {
+    if (!isVisible(l.cat, l.sub)) continue;
+    const zOff = getZOffset(l.cat, l.sub);
+    const p1 = project(l.p1, zOff);
+    const p2 = project(l.p2, zOff);
+    const avgDepth = (p1.depth + p2.depth) / 2 - 0.15;
+    drawables.push({ type: 'line', p1, p2, color: l.color, width: l.width, dash: l.dash, depth: avgDepth });
+  }
+
+  // Painter's Algorithm sort (far to near)
+  drawables.sort((a, b) => b.depth - a.depth);
+
+  for (const d of drawables) {
+    if (d.type === 'face') {
+      ctx.save();
+      ctx.globalAlpha = d.alpha;
+      ctx.fillStyle = d.fill;
+      ctx.strokeStyle = d.stroke;
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      ctx.moveTo(d.pPts[0].sx, d.pPts[0].sy);
+      for (let i = 1; i < d.pPts.length; i++) ctx.lineTo(d.pPts[i].sx, d.pPts[i].sy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else if (d.type === 'line') {
+      ctx.save();
+      ctx.strokeStyle = d.color;
+      ctx.lineWidth = d.width;
+      if (d.dash) ctx.setLineDash(d.dash);
+      ctx.beginPath();
+      ctx.moveTo(d.p1.sx, d.p1.sy);
+      ctx.lineTo(d.p2.sx, d.p2.sy);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Draw 3D floating callout labels on top
+  for (const lb of labels3D) {
+    if (!isVisible(lb.cat, lb.sub)) continue;
+    const zOff = getZOffset(lb.cat, lb.sub);
+    const pp = project(lb.p, zOff);
+    ctx.save();
+    ctx.font = "bold 11.5px 'Microsoft JhengHei', sans-serif";
+    const tw = ctx.measureText(lb.text).width;
+    ctx.fillStyle = lb.bg;
+    ctx.beginPath();
+    ctx.roundRect(pp.sx - tw/2 - 7, pp.sy - 12, tw + 14, 22, 5);
+    ctx.fill();
+    ctx.fillStyle = lb.color;
+    ctx.fillText(lb.text, pp.sx - tw/2, pp.sy + 3);
+    ctx.restore();
+  }
+}
+
+// Mouse Interaction (Orbit, Zoom, Pan)
+let isDown = false, lastX = 0, lastY = 0, isShift = false;
+canvas.addEventListener('mousedown', e => {
+  isDown = true; lastX = e.clientX; lastY = e.clientY; isShift = e.shiftKey;
+});
+window.addEventListener('mouseup', () => isDown = false);
+window.addEventListener('mousemove', e => {
+  if (!isDown) return;
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  if (isShift || e.buttons === 4) {
+    cam.panX += dx; cam.panY += dy;
+  } else {
+    cam.rotZ += dx * 0.008;
+    cam.rotX = Math.max(-1.4, Math.min(1.45, cam.rotX + dy * 0.008));
+  }
+  render();
+});
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  cam.zoom = Math.max(5, Math.min(65, cam.zoom * (e.deltaY < 0 ? 1.1 : 0.9)));
+  render();
+}, { passive: false });
+
+// UI Handlers
+function setDiscipline(disc) {
+  activeDiscipline = disc;
+  document.querySelectorAll('.eng-tab').forEach(b => b.className = 'eng-tab');
+  document.getElementById('tab-' + disc).classList.add('active-' + disc);
+
+  document.querySelectorAll('.spec-card').forEach(card => {
+    card.style.display = (disc === 'all' || card.dataset.disc === disc) ? 'block' : 'none';
+  });
+
+  const titles = {
+    all: '全部工程 (土木 + 鋼構 + 機電)',
+    civil: '01_土木工程 (800×700 連續基礎地梁 + 柱墩錨栓 + 防撞護墊)',
+    steel: '02_鋼構工程 (RH300柱 + RH400大梁 + 設備平台雙斜撐BR1 + 屋脊L腳座)',
+    mep: '03_機電工程 (285片模組 + 17串DC紅黑線 + INV-1/2 + #A/#B線槽 + 1F CT表箱)'
+  };
+  document.getElementById('hud-disc').textContent = titles[disc];
+  document.getElementById('insp-title').textContent = titles[disc];
+  render();
+}
+
+function onExplodeChange(val) {
+  explodeFactor = parseFloat(val) / 100.0;
+  document.getElementById('explode-val').textContent = val + '%';
+  render();
+}
+
+function toggleSubLayer(sub, checked) {
+  layerVis[sub] = checked;
+  render();
+}
+
+function setCameraView(mode) {
+  if (mode === 'iso') {
+    cam = { rotZ: -0.68, rotX: 0.45, zoom: 17.5, panX: 0, panY: 40, target: { x: 11.0, y: 15.75, z: 3.8 } };
+  } else if (mode === 'top') {
+    cam = { rotZ: 0.0, rotX: 1.42, zoom: 16.0, panX: 0, panY: 0, target: { x: 11.0, y: 15.75, z: 8.0 } };
+  } else if (mode === 'front') {
+    cam = { rotZ: 0.0, rotX: 0.05, zoom: 22.0, panX: 0, panY: 30, target: { x: 11.0, y: 0.0, z: 4.2 } };
+  } else if (mode === 'mep') {
+    cam = { rotZ: 0.55, rotX: 0.28, zoom: 34.0, panX: -40, panY: 20, target: { x: 22.0, y: 29.5, z: 4.2 } };
+  }
+  render();
+}
+
+function selectProduct(prod, btn) {
+  document.querySelectorAll('.prod-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const prodNames = {
+    court: '1. 風雨球場標準母版 (澎湖嵵裡國小 156.75kWp / 285片 基準)',
+    carport: '2. 地面型停車場母版 (澎湖後寮國小 基準 - 待上傳擴充)',
+    ground: '3. 地面型光電母版 (旗山麗湖 基準 - 待上傳擴充)',
+    fishery: '4. 漁電共生型母版 (嘉義東石 基準 - 待上傳擴充)',
+    roofflat: '5. 屋頂平舖型標準母版 (新市三廠 496.78kWp / 842片 四棟廠房基準)',
+    roofcanopy: '6. 屋頂浪板棚架母版 (保時捷/東邊寮/文光國中 基準 - 待上傳擴充)'
+  };
+  document.getElementById('hud-prod').textContent = prodNames[prod];
+
+  if (prod === 'roofflat') {
+    currentProduct = 'rooftop';
+    cam = { rotZ: -0.55, rotX: 0.52, zoom: 6.2, panX: -10, panY: 30, target: { x: 25.0, y: 42.0, z: 5.5 } };
+  } else {
+    currentProduct = 'court';
+    cam = { rotZ: -0.68, rotX: 0.45, zoom: 17.5, panX: 0, panY: 40, target: { x: 11.0, y: 15.75, z: 3.8 } };
+  }
+  buildScene();
+  render();
+}
+
+render();
+</script>
+</body>
+</html>

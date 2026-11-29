@@ -216,25 +216,41 @@ const CATEGORY_KNOWLEDGE_CONFIG: Record<
     ],
   },
   roof_flush: {
-    benchmarkCase: '屋頂平鋪型（斜屋頂 / 廠房鐵皮浪板沿屋面平鋪獨立專區）',
+    benchmarkCase: '台南新市區自由街四棟廠房 496.78 kWp 屋頂平鋪型光電專案（同昱 590Wp × 842片）',
     specs: [
       {
-        category: '屋面支架',
-        item: '40×40 側開鋁擠支架 + h/L 腳座',
-        baseline: '軌道貼合屋面（高約 15~20cm）/ 依既有屋面坡度 (5°~20°)',
-        rule: '浪板波峰採 h 型腳座、屋脊中脊平板處採 L 型腳座 + EPDM 防水橡膠墊片',
+        category: '法規與容量控制',
+        item: '500kW 臨界容量控制 / 設置高程',
+        baseline: '實設 496.78 kWp < 500 kW（842片 × 590Wp）｜距浪板高 234~241mm',
+        rule: '裝置容量控制在 500kW 以下免除台電系統衝擊分析；平鋪高程遠低於免雜照 4.5m 上限',
+        color: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      },
+      {
+        category: '平鋪支架系統',
+        item: 'C75×45×15×2.3 型鋼 / 40×40 側開鋁軌 + 腳座放樣',
+        baseline: '一般腳座/h座 1,658支 + 屋脊中脊L腳座 260支（配增高片）｜縱向跨距 1400/888mm 交替',
+        rule: '腳座嚴格鎖固於既有 C 型鋼（雙自攻釘抗拔力 623kgf > 設計拉力 188.1kgf），底部貼 EPDM 防水膠墊',
         color: 'bg-amber-50 text-amber-800 border-amber-200',
       },
       {
-        category: '維運安全',
-        item: '爬梯、安全母索與維修步道',
-        baseline: '護籠爬梯 + 四周 1m 高角鐵安全母索 + 菱形網維修步道',
-        rule: '留設模組區間至少 50~60cm 寬清潔檢修走道，避免踩踏模組造成隱裂',
+        category: '11m 高空爬梯平台',
+        item: 'RH125×125 熱浸鍍鋅轉折平台 (+5825mm) + 四段護籠梯',
+        baseline: '廠房簷高 > 6m 必設中繼轉折平台（SC柱/SG梁/SV斜撐 RH125×125 + PL3 花板 + SUS304 護欄）',
+        rule: '內附 70 頁全套爬梯與轉折平台一二次及板加工圖 (.dwg/.pdf) 與 CP 下料表 (.xlsx)',
         color: 'bg-blue-50 text-blue-800 border-blue-200',
+      },
+      {
+        category: '500kW 級機電與線槽',
+        item: '6台逆變器 (AC 490kW) + 300×100mm 鋁線槽 + 跨棟埋管',
+        baseline: '54 串 MPPT（108條 PV 4.0mm²）｜#A DC線槽填充率 17.04%、AC主幹線槽 19.57% (<20%)',
+        rule: '跨車道採地下開挖寬 600×深 750mm 埋設 PVC 管上覆 300mm RC 抗壓；屋頂預留清洗水路與加壓馬達',
+        color: 'bg-purple-50 text-purple-800 border-purple-200',
       },
     ],
     keyPoints: [
-      '此為「5. 屋頂平鋪型」獨立圖說與母版專區，可點擊右上角「上傳此分類圖說母版」新增專屬範例檔。',
+      '已完整匯入《屋頂平鋪型設計模板》全套 33 份標準圖說與母版（含參數化預算書、收方圖、結構簽證、70頁高空爬梯轉折平台加工圖、500kW級台電送審與跨棟施工圖、盤體鈑金圖、BOM請購單與竣工定稿）。',
+      '廠房簷高超過 6m（如本案 11.3m）請直接套用「5.拆料圖及組裝圖」內之 RH125×125 中繼轉折平台 (+5825mm) 70頁標準加工圖與 CP 下料表。',
+      '跨棟車道管線請參考「3.台電送審圖及施工圖」之地下開挖埋管抗壓剖面（寬600×深750mm 覆 300mm 混凝土）與 300×100mm 鋁線槽填充率檢討公式。',
     ],
   },
   ground_mount: {
@@ -566,6 +582,8 @@ const DesignKnowledgeBase: React.FC = () => {
         return 'bg-amber-100 text-amber-800 border-amber-300';
       case 'XLSX':
         return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+      case 'DOCX':
+        return 'bg-blue-100 text-blue-800 border-blue-300';
       case 'PNG':
       case 'JPG':
         return 'bg-sky-100 text-sky-800 border-sky-200';
