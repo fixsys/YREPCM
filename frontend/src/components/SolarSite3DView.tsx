@@ -140,6 +140,8 @@ export default function SolarSite3DView({
   const [showStructure, setShowStructure] = useState(true);
   const [showMepAndRoof, setShowMepAndRoof] = useState(true);
   const [showEnvironment, setShowEnvironment] = useState(true);
+  // 屋頂平鋪型專屬模式：'master_4bldgs' = 新市三廠四棟廠房 496.78kWp 標準母版全景 3D 演示；'custom_single' = 依左側自訂尺寸單棟即時模擬
+  const [roofFlushSceneMode, setRoofFlushSceneMode] = useState<'master_4bldgs' | 'custom_single'>('master_4bldgs');
 
   const W = Math.max(2, Number(siteWidth) || 20);
   const L = Math.max(2, Number(siteLength) || 15);
@@ -246,6 +248,21 @@ export default function SolarSite3DView({
     }
   }, [autoRotate]);
 
+  // Auto-adjust camera distance nicely when switching productType or roofFlushSceneMode
+  useEffect(() => {
+    if (!cameraRef.current || !controlsRef.current) return;
+    if (productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs') {
+      controlsRef.current.target.set(0, 6.5, 0);
+      cameraRef.current.position.set(58, 42, 68);
+    } else {
+      const maxDim = Math.max(W, L);
+      const targetY = productType === 'roof_canopy' || productType === 'roof_flush' ? bldgH * 0.7 : 3.2;
+      controlsRef.current.target.set(0, targetY, 0);
+      cameraRef.current.position.set(maxDim * 0.95, maxDim * 0.65 + targetY, maxDim * 1.05);
+    }
+    controlsRef.current.update();
+  }, [productType, roofFlushSceneMode]);
+
   // Rebuild 3D geometry whenever parameters or layout change
   useEffect(() => {
     const group = contentGroupRef.current;
@@ -324,6 +341,804 @@ export default function SolarSite3DView({
       mesh.castShadow = true;
       return mesh;
     };
+
+    // =========================================================================
+    // ★ 產品 5 專屬標準母版全景 3D 演示：台南新市三廠 496.78kWp (842片) 四棟廠房全區 BIM
+    //   嚴格依據《屋頂平鋪型設計模板》全套圖說 (收方圖、結構簽證、70頁11m轉折爬梯平台加工圖、台電送審跨棟施工圖) 1:1 繪製：
+    //   1. A棟(19.2×68m, 366片)、B棟(18×60m, 272片 + 屋脊6顆圓形通風球與採光帶避讓)、D棟(25×14m, 102片)、C棟(25×14m, 102片)
+    //   2. A區 & B區 2座 11m 高空爬梯與 +5.825m 轉折休息平台 (SC1~3 RH125×125 柱 + BS1 底板 4-M12錨栓、SG 梁、SV1 斜撐、PL3 花紋鋼板 D1~8、SUS304 40×20 護欄 HL1~3、DST1~4 四段白鐵沖孔護籠爬梯)
+    //   3. C75×45×15×2.3 平鋪主軌 + 一般浪板綠色 h 腳座 (1658支) + 屋脊中脊橘色 L 腳座與增高片 (260支)
+    //   4. 屋脊與橫向菱形網維修步道 (190m) + 四棟屋頂外周 1m 高角鐵安全母索圍籬含 50cm 內向斜撐 (450m)
+    //   5. 跨廠區車道地下開挖埋管溝槽 (寬600×深750mm 埋 PVC Ø100+Ø52 覆 300mm 混凝土) + 1F 設備區 6台逆變器(490kW) + #A/#B 300×100鋁線槽 + AC-1總盤 + AUO監控箱 + KWH壁掛CT表箱 + 1000A受電箱 + 屋頂PVC清洗給水路
+    // =========================================================================
+    if (productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs') {
+      // 座標原點平移：全區範圍 X = 0~54m (中心 27m), Y_plan = 0~86m (中心 43m -> Three.js Z = -(yPlan - 43))
+      const to3DX = (xp: number) => xp - 27.0;
+      const to3DZ = (yp: number) => -(yp - 43.0);
+
+      // 0. 廠區柏油車道與基地地坪
+      const siteGroundGeo = new THREE.PlaneGeometry(110, 130);
+      siteGroundGeo.rotateX(-Math.PI / 2);
+      const siteGround = new THREE.Mesh(
+        siteGroundGeo,
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.92 })
+      );
+      siteGround.position.y = -0.06;
+      siteGround.receiveShadow = true;
+      group.add(siteGround);
+
+      const siteGrid = new THREE.GridHelper(120, 40, 0x64748b, 0xcbd5e1);
+      siteGrid.position.y = -0.04;
+      (siteGrid.material as THREE.Material).opacity = 0.3;
+      (siteGrid.material as THREE.Material).transparent = true;
+      group.add(siteGrid);
+
+      if (showEnvironment) {
+        // 廠區柏油主車道 (A/B 棟之間南北向車道 X=19.2~32m，以及 A/B 與 C/D 棟之間東西向車道 Y=68~72m)
+        const roadMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88 });
+        const roadNS = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.04, 76), roadMat);
+        roadNS.position.set(to3DX(25.6), -0.02, to3DZ(36));
+        const roadEW = new THREE.Mesh(new THREE.BoxGeometry(62, 0.045, 4.2), roadMat);
+        roadEW.position.set(to3DX(27), -0.015, to3DZ(70));
+        group.add(roadNS, roadEW);
+
+        // 車道白色標線
+        const roadLineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+        for (let ry = 4; ry <= 64; ry += 6) {
+          const dash = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 2.6), roadLineMat);
+          dash.position.set(to3DX(25.6), -0.01, to3DZ(ry));
+          group.add(dash);
+        }
+      }
+
+      // 四棟廠房幾何定義
+      interface FactoryDef {
+        id: 'A' | 'B' | 'C' | 'D';
+        x1: number;
+        x2: number;
+        y1: number;
+        y2: number;
+        zEave: number;
+        zRidge: number;
+        dir: 'NS' | 'EW';
+      }
+      const factories: FactoryDef[] = [
+        { id: 'A', x1: 0, x2: 19.2, y1: 0, y2: 68.0, zEave: 10.33, zRidge: 11.3, dir: 'NS' },
+        { id: 'B', x1: 32.0, x2: 50.0, y1: 8.0, y2: 68.0, zEave: 10.35, zRidge: 11.3, dir: 'NS' },
+        { id: 'D', x1: 0, x2: 25.0, y1: 72.0, y2: 86.0, zEave: 10.3, zRidge: 11.2, dir: 'EW' },
+        { id: 'C', x1: 29.0, x2: 54.0, y1: 72.0, y2: 86.0, zEave: 10.3, zRidge: 11.2, dir: 'EW' },
+      ];
+
+      const wallCladMat = new THREE.MeshStandardMaterial({
+        color: 0xdbeafe,
+        roughness: 0.65,
+        metalness: 0.2,
+      });
+      const wallTrimMat = new THREE.MeshStandardMaterial({
+        color: 0x1e3a8a,
+        roughness: 0.5,
+        metalness: 0.35,
+      });
+      const roofSheetMat = new THREE.MeshStandardMaterial({
+        color: 0x64748b,
+        roughness: 0.5,
+        metalness: 0.4,
+      });
+      const skylightMat = new THREE.MeshStandardMaterial({
+        color: 0xbae6fd,
+        transparent: true,
+        opacity: 0.72,
+        roughness: 0.2,
+      });
+      const ventMat = new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        metalness: 0.78,
+        roughness: 0.22,
+      });
+
+      // 輔助：計算任一棟廠房屋面高度與坡角
+      const getBldgRoofY = (b: FactoryDef, xp: number, yp: number) => {
+        if (b.dir === 'NS') {
+          const xm = (b.x1 + b.x2) / 2;
+          const halfW = (b.x2 - b.x1) / 2;
+          return b.zRidge - (Math.abs(xp - xm) / halfW) * (b.zRidge - b.zEave);
+        } else {
+          const ym = (b.y1 + b.y2) / 2;
+          const halfW = (b.y2 - b.y1) / 2;
+          return b.zRidge - (Math.abs(yp - ym) / halfW) * (b.zRidge - b.zEave);
+        }
+      };
+
+      // 1. 繪製四棟既有鋼構雙坡廠房實體 + 鐵捲門 + 採光浪板帶 + B棟屋脊 6 顆圓形通風球
+      if (showEnvironment) {
+        factories.forEach(b => {
+          const wX = b.x2 - b.x1;
+          const lY = b.y2 - b.y1;
+          const cx = to3DX((b.x1 + b.x2) / 2);
+          const cz = to3DZ((b.y1 + b.y2) / 2);
+
+          // 廠房牆體與藍色包邊收頭
+          const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(wX, b.zEave, lY), wallCladMat);
+          bodyMesh.position.set(cx, b.zEave / 2, cz);
+          bodyMesh.castShadow = true;
+          bodyMesh.receiveShadow = true;
+          group.add(bodyMesh);
+
+          const basePlinth = new THREE.Mesh(
+            new THREE.BoxGeometry(wX + 0.16, 0.8, lY + 0.16),
+            new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 })
+          );
+          basePlinth.position.set(cx, 0.4, cz);
+          group.add(basePlinth);
+
+          // 雙坡山牆與屋頂浪板
+          if (b.dir === 'NS') {
+            const halfW = wX / 2;
+            const slopeAng = Math.atan2(b.zRidge - b.zEave, halfW);
+            const slopeLen = Math.hypot(halfW + 0.3, b.zRidge - b.zEave);
+
+            // 山牆三角面
+            const gShape = new THREE.Shape();
+            gShape.moveTo(-halfW, 0);
+            gShape.lineTo(0, b.zRidge - b.zEave);
+            gShape.lineTo(halfW, 0);
+            gShape.closePath();
+            const gGeo = new THREE.ExtrudeGeometry(gShape, { depth: lY, bevelEnabled: false });
+            const gMesh = new THREE.Mesh(gGeo, wallCladMat);
+            gMesh.position.set(cx, b.zEave, cz - lY / 2);
+            group.add(gMesh);
+
+            // 左右兩坡屋頂浪板
+            const westRoof = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.1, lY + 0.4), roofSheetMat);
+            westRoof.position.set(cx - halfW / 2, (b.zEave + b.zRidge) / 2, cz);
+            westRoof.rotation.z = slopeAng;
+            const eastRoof = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.1, lY + 0.4), roofSheetMat);
+            eastRoof.position.set(cx + halfW / 2, (b.zEave + b.zRidge) / 2, cz);
+            eastRoof.rotation.z = -slopeAng;
+            westRoof.receiveShadow = true;
+            eastRoof.receiveShadow = true;
+            group.add(westRoof, eastRoof);
+
+            // 既有廠房採光帶示意 (每 12m 一道 PC 透明採光浪板)
+            for (let sy = b.y1 + 8; sy <= b.y2 - 8; sy += 14) {
+              const skW = new THREE.Mesh(new THREE.BoxGeometry(slopeLen * 0.88, 0.12, 1.05), skylightMat);
+              skW.position.set(cx - halfW / 2, (b.zEave + b.zRidge) / 2 + 0.01, to3DZ(sy));
+              skW.rotation.z = slopeAng;
+              const skE = skW.clone();
+              skE.position.set(cx + halfW / 2, (b.zEave + b.zRidge) / 2 + 0.01, to3DZ(sy));
+              skE.rotation.z = -slopeAng;
+              group.add(skW, skE);
+            }
+
+            // 廠房大鐵捲門
+            const doorMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.45, roughness: 0.5 });
+            for (const dy of [b.y1 + 12, b.y2 - 14]) {
+              const doorX = b.id === 'A' ? to3DX(b.x2 + 0.05) : to3DX(b.x1 - 0.05);
+              const rollerDoor = new THREE.Mesh(new THREE.BoxGeometry(0.12, 4.5, 4.8), doorMat);
+              rollerDoor.position.set(doorX, 2.25, to3DZ(dy));
+              group.add(rollerDoor);
+            }
+          } else {
+            const halfW = lY / 2;
+            const slopeAng = Math.atan2(b.zRidge - b.zEave, halfW);
+            const slopeLen = Math.hypot(halfW + 0.3, b.zRidge - b.zEave);
+
+            const gShape = new THREE.Shape();
+            gShape.moveTo(-halfW, 0);
+            gShape.lineTo(0, b.zRidge - b.zEave);
+            gShape.lineTo(halfW, 0);
+            gShape.closePath();
+            const gGeo = new THREE.ExtrudeGeometry(gShape, { depth: wX, bevelEnabled: false });
+            gGeo.rotateY(Math.PI / 2);
+            const gMesh = new THREE.Mesh(gGeo, wallCladMat);
+            gMesh.position.set(cx - wX / 2, b.zEave, cz);
+            group.add(gMesh);
+
+            // 南北兩坡屋頂浪板
+            const northRoof = new THREE.Mesh(new THREE.BoxGeometry(wX + 0.4, 0.1, slopeLen), roofSheetMat);
+            northRoof.position.set(cx, (b.zEave + b.zRidge) / 2, cz - halfW / 2);
+            northRoof.rotation.x = slopeAng;
+            const southRoof = new THREE.Mesh(new THREE.BoxGeometry(wX + 0.4, 0.1, slopeLen), roofSheetMat);
+            southRoof.position.set(cx, (b.zEave + b.zRidge) / 2, cz + halfW / 2);
+            southRoof.rotation.x = -slopeAng;
+            northRoof.receiveShadow = true;
+            southRoof.receiveShadow = true;
+            group.add(northRoof, southRoof);
+
+            const trimBar = new THREE.Mesh(new THREE.BoxGeometry(wX + 0.5, 0.25, 0.25), wallTrimMat);
+            trimBar.position.set(cx, b.zRidge + 0.06, cz);
+            group.add(trimBar);
+          }
+        });
+
+        // ★ B 棟屋脊 6 顆大型圓形自然通風球 (收方避讓關鍵重點：Ø1.6m × 高 0.95m)
+        for (let i = 0; i < 6; i++) {
+          const vy = 28.0 + i * 5.2;
+          const vg = new THREE.Group();
+          vg.position.set(to3DX(41.0), 11.3, to3DZ(vy));
+          const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.45, 16), ventMat);
+          neck.position.y = 0.22;
+          const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.78, 0.68, 20), ventMat);
+          dome.position.y = 0.72;
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(0.9, 0.22, 20), ventMat);
+          cap.position.y = 1.15;
+          vg.add(neck, dome, cap);
+          group.add(vg);
+        }
+      }
+
+      // 2. 鋼構工程：
+      //    (A) A區 & B區 2座 11m 高空爬梯與 +5.825m 中繼轉折休息平台 (依 70頁加工圖 RH125×125 + SV1斜撐 + PL3花板 + SUS304護欄 + 4段式護籠爬梯)
+      //    (B) 屋頂平鋪支架 C75×45×15×2.3 主軌 + 浪板波峰綠色 h 腳座 + 屋脊中脊橘色 L 腳座與增高片
+      //    (C) 屋頂菱形擴張網維修步道 (190m) + 四棟屋頂外周 1m 安全母索圍籬含 50cm 內向斜撐 (450m)
+      if (showStructure) {
+        const hdgSteelMat = new THREE.MeshStandardMaterial({
+          color: 0x3b82f6, // 熱浸鍍鋅 RH125×125 平台主構架
+          metalness: 0.65,
+          roughness: 0.28,
+        });
+        const checkerPlateMat = new THREE.MeshStandardMaterial({
+          color: 0x64748b, // D1~D8 PL3 花紋鋼板
+          metalness: 0.6,
+          roughness: 0.4,
+        });
+        const susGuardMat = new THREE.MeshStandardMaterial({
+          color: 0xf8fafc, // HL1~HL3 SUS304 白鐵 40×20 方管護欄
+          metalness: 0.82,
+          roughness: 0.2,
+        });
+        const ladderYellowMat = new THREE.MeshStandardMaterial({
+          color: 0xfacc15, // DST1~DST4 四段式護籠安全爬梯
+          metalness: 0.5,
+          roughness: 0.3,
+        });
+        const c75RailMat = new THREE.MeshStandardMaterial({
+          color: 0x1e293b, // C75×45×15×2.3 黑鐵+ED黑色霧面烤漆平鋪主軌
+          metalness: 0.55,
+          roughness: 0.35,
+        });
+        const hFootMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, metalness: 0.6, roughness: 0.3 });
+        const lFootMat = new THREE.MeshStandardMaterial({ color: 0xf97316, metalness: 0.6, roughness: 0.25 });
+        const catwalkMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.35 });
+
+        // 輔助：建立單段含標準防墜護籠之垂直爬梯 (寬 500mm，踏棍間距 300mm)
+        const buildCagedLadderSegment = (lx: number, lz: number, yBot: number, yTop: number, faceDirX: number) => {
+          const lGrp = new THREE.Group();
+          const railHalf = 0.25;
+          // 兩支 2" 立管
+          lGrp.add(
+            createMemberBetween(
+              new THREE.Vector3(lx, yBot, lz - railHalf),
+              new THREE.Vector3(lx, yTop + 0.9, lz - railHalf),
+              0.055,
+              0.055,
+              ladderYellowMat,
+              true
+            ),
+            createMemberBetween(
+              new THREE.Vector3(lx, yBot, lz + railHalf),
+              new THREE.Vector3(lx, yTop + 0.9, lz + railHalf),
+              0.055,
+              0.055,
+              ladderYellowMat,
+              true
+            )
+          );
+          // 1" 沖孔防滑踏棍 (@300mm)
+          for (let ry = yBot + 0.3; ry <= yTop + 0.1; ry += 0.32) {
+            lGrp.add(
+              createMemberBetween(
+                new THREE.Vector3(lx, ry, lz - railHalf),
+                new THREE.Vector3(lx, ry, lz + railHalf),
+                0.032,
+                0.032,
+                susGuardMat,
+                true
+              )
+            );
+          }
+          // 防墜安全護籠 (離起點 2.2m 以上開始包覆，直徑 0.72m)
+          const cageStart = Math.min(yTop - 0.4, yBot + 2.1);
+          const cageCenterX = lx + faceDirX * 0.36;
+          for (let cy = cageStart; cy <= yTop + 0.85; cy += 0.75) {
+            const hoop = new THREE.Mesh(
+              new THREE.TorusGeometry(0.36, 0.018, 8, 18, Math.PI * 1.45),
+              ladderYellowMat
+            );
+            hoop.rotation.x = Math.PI / 2;
+            hoop.rotation.z = faceDirX < 0 ? Math.PI * 0.28 : -Math.PI * 0.72;
+            hoop.position.set(cageCenterX, cy, lz);
+            lGrp.add(hoop);
+          }
+          for (const ang of [-0.9, -0.3, 0.3, 0.9]) {
+            const vx = cageCenterX + faceDirX * Math.cos(ang) * 0.36;
+            const vz = lz + Math.sin(ang) * 0.36;
+            if (cageStart < yTop + 0.8) {
+              lGrp.add(
+                createMemberBetween(
+                  new THREE.Vector3(vx, cageStart, vz),
+                  new THREE.Vector3(vx, yTop + 0.85, vz),
+                  0.02,
+                  0.02,
+                  ladderYellowMat,
+                  true
+                )
+              );
+            }
+          }
+          return lGrp;
+        };
+
+        // 2.1 建置 A 區 (A棟西側北端 X=-2.7~0, Y=63~66.9) 與 B 區 (B棟西側北端 X=29.3~32, Y=63~66.9) 兩座 11m 高空爬梯轉折休息平台
+        for (const platCfg of [
+          { wallX: 0.0, outDir: -1, yStart: 63.0 },
+          { wallX: 32.0, outDir: -1, yStart: 63.0 },
+        ]) {
+          const platW = 2.67; // 2668mm
+          const platL = 3.86; // 3855mm
+          const platElev = 5.825; // +5825mm 中繼轉折平台高程
+          const xInner = to3DX(platCfg.wallX);
+          const xOuter = to3DX(platCfg.wallX + platCfg.outDir * platW);
+          const xMid = (xInner + xOuter) / 2;
+          const z1 = to3DZ(platCfg.yStart);
+          const z2 = to3DZ(platCfg.yStart + platL);
+          const zMid = (z1 + z2) / 2;
+
+          // SC1~SC3 RH125×125×6.5×9 支撐鋼柱 + BS1: PL10×210×210 柱底板 (4-M12 化學錨栓)
+          for (const [cx, cz] of [
+            [xOuter, z1],
+            [xOuter, z2],
+            [xMid, z2],
+          ]) {
+            const bs1 = new THREE.Mesh(
+              new THREE.BoxGeometry(0.28, 0.04, 0.28),
+              new THREE.MeshStandardMaterial({ color: 0x0f172a })
+            );
+            bs1.position.set(cx, 0.02, cz);
+            group.add(bs1);
+            group.add(
+              createHBeamBetween(
+                new THREE.Vector3(cx, 0.04, cz),
+                new THREE.Vector3(cx, platElev - 0.08, cz),
+                0.15,
+                0.15,
+                0.02,
+                0.028,
+                hdgSteelMat
+              )
+            );
+          }
+
+          // SG1~SG9 平台外框與次梁 (RH125×125)
+          const pA = new THREE.Vector3(xInner, platElev - 0.08, z1);
+          const pB = new THREE.Vector3(xOuter, platElev - 0.08, z1);
+          const pC = new THREE.Vector3(xOuter, platElev - 0.08, z2);
+          const pD = new THREE.Vector3(xInner, platElev - 0.08, z2);
+          group.add(
+            createMemberBetween(pA, pB, 0.14, 0.14, hdgSteelMat),
+            createMemberBetween(pB, pC, 0.14, 0.14, hdgSteelMat),
+            createMemberBetween(pC, pD, 0.14, 0.14, hdgSteelMat),
+            createMemberBetween(pD, pA, 0.14, 0.14, hdgSteelMat)
+          );
+
+          // SV1 / SV2 平台懸挑斜撐 (RH125×125)
+          group.add(
+            createMemberBetween(
+              new THREE.Vector3(xOuter, 2.8, z1),
+              new THREE.Vector3(xOuter, platElev - 0.1, zMid),
+              0.11,
+              0.11,
+              hdgSteelMat
+            ),
+            createMemberBetween(
+              new THREE.Vector3(xInner, 3.2, z1),
+              new THREE.Vector3(xOuter, platElev - 0.1, z1),
+              0.11,
+              0.11,
+              hdgSteelMat
+            )
+          );
+
+          // D1~D8 熱浸鍍鋅花紋鋼板鋪面 (PL3)
+          const deckMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(platW, 0.05, platL),
+            checkerPlateMat
+          );
+          deckMesh.position.set(xMid, platElev, zMid);
+          deckMesh.castShadow = true;
+          group.add(deckMesh);
+
+          // HL1~HL3 SUS304 白鐵 40×20 方管安全護欄 (高 900mm)
+          const railTopY = platElev + 0.9;
+          const railMidY = platElev + 0.45;
+          for (const [postX, postZ] of [
+            [xInner, z1],
+            [xOuter, z1],
+            [xOuter, zMid],
+            [xOuter, z2],
+            [xInner, z2],
+          ]) {
+            group.add(
+              createMemberBetween(
+                new THREE.Vector3(postX, platElev, postZ),
+                new THREE.Vector3(postX, railTopY, postZ),
+                0.045,
+                0.045,
+                susGuardMat
+              )
+            );
+          }
+          for (const hy of [railMidY, railTopY]) {
+            group.add(
+              createMemberBetween(new THREE.Vector3(xInner, hy, z1), new THREE.Vector3(xOuter, hy, z1), 0.04, 0.03, susGuardMat),
+              createMemberBetween(new THREE.Vector3(xOuter, hy, z1), new THREE.Vector3(xOuter, hy, z2), 0.04, 0.03, susGuardMat)
+            );
+          }
+
+          // DST1 第一段白鐵沖孔護籠爬梯 (1F 地面 0m -> +5.825m 轉折平台南側入口)
+          group.add(buildCagedLadderSegment(xOuter - 0.12, z1 + 0.55, 0, platElev, -1));
+          // DST3 第二段錯位白鐵沖孔護籠爬梯 (+5.825m 轉折平台北側 -> +10.35m 屋頂簷口女兒牆跨越平台)
+          group.add(buildCagedLadderSegment(xInner - 0.22, z2 + 0.45, platElev, 10.45, -1));
+          // 屋頂登頂轉接踏台 (DST4 跨越梯銜接屋頂橫向步道)
+          const topBridge = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.08, 1.1), catwalkMat);
+          topBridge.position.set(xInner + 0.35, 10.55, z2 + 0.45);
+          group.add(topBridge);
+        }
+
+        // 2.2 四棟屋頂 C75×45×15×2.3 平鋪主軌 + 一般浪板波峰 h 腳座 (綠) + 屋脊中脊板 L 腳座與增高片 (橘) + 菱形網維修步道
+        factories.forEach(b => {
+          const wX = b.x2 - b.x1;
+          const lY = b.y2 - b.y1;
+          const cx = to3DX((b.x1 + b.x2) / 2);
+          const cz = to3DZ((b.y1 + b.y2) / 2);
+
+          if (b.dir === 'NS') {
+            const xm = (b.x1 + b.x2) / 2;
+            const halfW = wX / 2;
+            const slopeAng = Math.atan2(b.zRidge - b.zEave, halfW);
+            // 南北向 C75 主軌 (每坡 6 道)
+            for (const side of [-1, 1]) {
+              for (let ic = 0; ic < 6; ic++) {
+                const xp = xm + side * (1.25 + ic * 1.42);
+                if (xp < b.x1 + 0.5 || xp > b.x2 - 0.5) continue;
+                const rz = getBldgRoofY(b, xp, (b.y1 + b.y2) / 2) + 0.14;
+                const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, lY - 1.8), c75RailMat);
+                rail.position.set(to3DX(xp), rz, cz);
+                rail.rotation.z = side === -1 ? slopeAng : -slopeAng;
+                group.add(rail);
+
+                // 一般浪板 h 型腳座 (每 2.8m 示意鎖固點)
+                if (ic === 0 || ic === 3 || ic === 5) {
+                  for (let fy = b.y1 + 2.0; fy <= b.y2 - 2.0; fy += 4.2) {
+                    const hFoot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), hFootMat);
+                    hFoot.position.set(to3DX(xp), rz - 0.06, to3DZ(fy));
+                    group.add(hFoot);
+                  }
+                }
+              }
+            }
+            // 屋脊中脊板處橘色 L 型腳座 + 增高片 (260 支標準防呆重點)
+            for (let fy = b.y1 + 1.8; fy <= b.y2 - 1.8; fy += 2.6) {
+              for (const side of [-1, 1]) {
+                const lFoot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.16), lFootMat);
+                lFoot.position.set(to3DX(xm + side * 0.55), b.zRidge + 0.12, to3DZ(fy));
+                group.add(lFoot);
+              }
+            }
+            // 屋脊中央 + 北端爬梯銜接處 60cm 寬熱浸鍍鋅菱形擴張網維修步道 (避開 B 棟通風球則偏置於 x = 42.3)
+            const walkXp = b.id === 'B' ? xm + 1.15 : xm;
+            const walkY = getBldgRoofY(b, walkXp, (b.y1 + b.y2) / 2) + 0.14;
+            const mainWalk = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, lY - 1.2), catwalkMat);
+            mainWalk.position.set(to3DX(walkXp), walkY, cz);
+            // 北端山牆橫向連通步道 (銜接 11m 爬梯登頂處，完全不與模組重疊)
+            const northCrossWalk = new THREE.Mesh(new THREE.BoxGeometry(wX - 1.2, 0.05, 0.62), catwalkMat);
+            northCrossWalk.position.set(cx, (b.zEave + b.zRidge) / 2 + 0.16, to3DZ(b.y2 - 0.55));
+            group.add(mainWalk, northCrossWalk);
+          } else {
+            const ym = (b.y1 + b.y2) / 2;
+            const halfW = lY / 2;
+            const slopeAng = Math.atan2(b.zRidge - b.zEave, halfW);
+            for (const side of [-1, 1]) {
+              for (let ir = 0; ir < 4; ir++) {
+                const yp = ym + side * (1.2 + ir * 1.65);
+                if (yp < b.y1 + 0.5 || yp > b.y2 - 0.5) continue;
+                const rz = getBldgRoofY(b, (b.x1 + b.x2) / 2, yp) + 0.14;
+                const rail = new THREE.Mesh(new THREE.BoxGeometry(wX - 1.6, 0.06, 0.08), c75RailMat);
+                rail.position.set(cx, rz, to3DZ(yp));
+                rail.rotation.x = side === -1 ? -slopeAng : slopeAng;
+                group.add(rail);
+              }
+            }
+            for (let fx = b.x1 + 1.8; fx <= b.x2 - 1.8; fx += 2.6) {
+              const lFoot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.22), lFootMat);
+              lFoot.position.set(to3DX(fx), b.zRidge + 0.12, cz);
+              group.add(lFoot);
+            }
+            const ewWalk = new THREE.Mesh(new THREE.BoxGeometry(wX - 1.2, 0.05, 0.62), catwalkMat);
+            ewWalk.position.set(cx, b.zRidge + 0.14, cz);
+            group.add(ewWalk);
+          }
+        });
+      }
+
+      // 3. 屋面外周 450m 安全母索圍籬 + 500kW 級機電系統 (6台逆變器、300×100鋁線槽、跨車道地下埋管、CT電表箱、PVC清洗水路)
+      if (showMepAndRoof) {
+        const fencePostMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.45, roughness: 0.4 });
+        const cableWireMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.7, roughness: 0.25 });
+
+        // 3.1 四棟廠房屋面四周封閉式 1.0m 高角鐵安全母索立柱 + 50cm 內向斜撐 (共 450m)
+        factories.forEach(b => {
+          const postH = 1.0;
+          const xMin = b.x1 + 0.25;
+          const xMax = b.x2 - 0.25;
+          const yMin = b.y1 + 0.25;
+          const yMax = b.y2 - 0.25;
+
+          const perimPts: { x: number; y: number; inX: number; inY: number }[] = [];
+          const nx = Math.max(3, Math.round((xMax - xMin) / 4.2));
+          const ny = Math.max(3, Math.round((yMax - yMin) / 4.2));
+          for (let i = 0; i <= nx; i++) {
+            const xp = xMin + (i / nx) * (xMax - xMin);
+            perimPts.push({ x: xp, y: yMin, inX: 0, inY: 1 });
+          }
+          for (let i = 1; i <= ny; i++) {
+            const yp = yMin + (i / ny) * (yMax - yMin);
+            perimPts.push({ x: xMax, y: yp, inX: -1, inY: 0 });
+          }
+          for (let i = nx - 1; i >= 0; i--) {
+            const xp = xMin + (i / nx) * (xMax - xMin);
+            perimPts.push({ x: xp, y: yMax, inX: 0, inY: -1 });
+          }
+          for (let i = ny - 1; i >= 1; i--) {
+            const yp = yMin + (i / ny) * (yMax - yMin);
+            perimPts.push({ x: xMin, y: yp, inX: 1, inY: 0 });
+          }
+
+          perimPts.forEach((pt, idx) => {
+            const baseZ = getBldgRoofY(b, pt.x, pt.y) + 0.05;
+            const pBase = new THREE.Vector3(to3DX(pt.x), baseZ, to3DZ(pt.y));
+            const pTop = new THREE.Vector3(to3DX(pt.x), baseZ + postH, to3DZ(pt.y));
+            // 50cm 內向斜撐
+            const bx = pt.x + pt.inX * 0.45;
+            const by = pt.y + pt.inY * 0.45;
+            const pBraceFoot = new THREE.Vector3(to3DX(bx), getBldgRoofY(b, bx, by) + 0.05, to3DZ(by));
+            const pBraceMid = new THREE.Vector3(to3DX(pt.x), baseZ + postH * 0.55, to3DZ(pt.y));
+            group.add(
+              createMemberBetween(pBase, pTop, 0.045, 0.045, fencePostMat),
+              createMemberBetween(pBraceFoot, pBraceMid, 0.032, 0.032, fencePostMat)
+            );
+
+            const nxt = perimPts[(idx + 1) % perimPts.length];
+            const nxtZ = getBldgRoofY(b, nxt.x, nxt.y) + 0.05;
+            for (const dh of [0.5, 0.96]) {
+              group.add(
+                createMemberBetween(
+                  new THREE.Vector3(to3DX(pt.x), baseZ + dh, to3DZ(pt.y)),
+                  new THREE.Vector3(to3DX(nxt.x), nxtZ + dh, to3DZ(nxt.y)),
+                  0.02,
+                  0.02,
+                  cableWireMat,
+                  true
+                )
+              );
+            }
+          });
+        });
+
+        // 3.2 屋頂 200×100 / 100×100 鋁線槽 + 跨棟車道地下開挖埋管溝槽 (寬600×深750mm 內穿 PVC Ø100+Ø52 覆300mm混凝土) + 1F 300×100 主幹線槽
+        const trayGoldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.65, roughness: 0.25 });
+        const trenchConcreteMat = new THREE.MeshStandardMaterial({
+          color: 0xf97316,
+          roughness: 0.7,
+          transparent: true,
+          opacity: 0.88,
+        });
+        const rsgConduitMat = new THREE.MeshStandardMaterial({ color: 0xea580c, metalness: 0.5, roughness: 0.35 });
+        const waterPipeMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.3, metalness: 0.2 });
+
+        // 四棟屋脊 DC 主鋁線槽
+        group.add(
+          createMemberBetween(new THREE.Vector3(to3DX(9.6), 11.48, to3DZ(1.5)), new THREE.Vector3(to3DX(9.6), 11.48, to3DZ(67.8)), 0.2, 0.12, trayGoldMat),
+          createMemberBetween(new THREE.Vector3(to3DX(41.8), 11.45, to3DZ(9.2)), new THREE.Vector3(to3DX(41.8), 11.45, to3DZ(67.8)), 0.2, 0.12, trayGoldMat),
+          createMemberBetween(new THREE.Vector3(to3DX(1.2), 11.38, to3DZ(79.0)), new THREE.Vector3(to3DX(24.0), 11.38, to3DZ(79.0)), 0.16, 0.12, trayGoldMat),
+          createMemberBetween(new THREE.Vector3(to3DX(30.0), 11.38, to3DZ(79.0)), new THREE.Vector3(to3DX(53.0), 11.38, to3DZ(79.0)), 0.16, 0.12, trayGoldMat)
+        );
+
+        // 跨棟車道開挖埋管溝槽 (D->A、C->B 與 A->B 過車道 600×750mm 混凝土保護溝槽 + 下行鋁線槽)
+        group.add(
+          // A棟北端與 D棟南端過車道埋管 + 下引立管
+          createMemberBetween(new THREE.Vector3(to3DX(9.6), 11.48, to3DZ(68.0)), new THREE.Vector3(to3DX(9.6), 0.1, to3DZ(68.0)), 0.18, 0.12, trayGoldMat),
+          createMemberBetween(new THREE.Vector3(to3DX(9.6), 11.38, to3DZ(72.0)), new THREE.Vector3(to3DX(9.6), 0.1, to3DZ(72.0)), 0.16, 0.12, trayGoldMat),
+          createMemberBetween(new THREE.Vector3(to3DX(9.6), 0.08, to3DZ(68.0)), new THREE.Vector3(to3DX(9.6), 0.08, to3DZ(72.0)), 0.6, 0.16, trenchConcreteMat),
+          // A棟至 B棟跨中央大車道地下埋管溝槽 (X=9.6 -> X=41.8 at Y=68.2)
+          createMemberBetween(new THREE.Vector3(to3DX(9.6), 0.08, to3DZ(68.2)), new THREE.Vector3(to3DX(41.8), 0.08, to3DZ(68.2)), 0.6, 0.16, trenchConcreteMat),
+          // C棟至 B棟過車道埋管 + B棟北側下行 300×100 主幹線槽引至 B棟東側 1F 設備區
+          createMemberBetween(new THREE.Vector3(to3DX(41.8), 11.38, to3DZ(72.0)), new THREE.Vector3(to3DX(41.8), 0.1, to3DZ(72.0)), 0.16, 0.12, trayGoldMat),
+          createMemberBetween(new THREE.Vector3(to3DX(41.8), 0.08, to3DZ(68.0)), new THREE.Vector3(to3DX(41.8), 0.08, to3DZ(72.0)), 0.6, 0.16, trenchConcreteMat),
+          createMemberBetween(new THREE.Vector3(to3DX(41.8), 11.45, to3DZ(68.0)), new THREE.Vector3(to3DX(41.8), 0.2, to3DZ(68.0)), 0.24, 0.14, trayGoldMat),
+          createMemberBetween(new THREE.Vector3(to3DX(41.8), 2.4, to3DZ(68.0)), new THREE.Vector3(to3DX(50.35), 2.4, to3DZ(68.0)), 0.3, 0.14, trayGoldMat),
+          createMemberBetween(new THREE.Vector3(to3DX(50.35), 2.4, to3DZ(68.0)), new THREE.Vector3(to3DX(50.35), 2.4, to3DZ(40.0)), 0.3, 0.14, trayGoldMat)
+        );
+
+        // 3.3 1F 設備區 (B棟東側外牆 X=50.3, Y=40~66m)：
+        //     設備架雨遮 + 6台逆變器 (100KTL×4 + 50K×1 + 40K×1) + AC-1 總盤 + AUO 監控箱 + KWH 壁掛 CT 電表箱 + 4支 Ø82 RSG 管連至既有 1000A 受電箱
+        const eqCanopy = new THREE.Mesh(
+          new THREE.BoxGeometry(1.5, 0.08, 17.5),
+          new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.35 })
+        );
+        eqCanopy.position.set(to3DX(50.7), 2.75, to3DZ(48.5));
+        group.add(eqCanopy);
+
+        const invRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3, metalness: 0.35 });
+        const invWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.25 });
+        for (let i = 0; i < 6; i++) {
+          const iy = 41.0 + i * 2.15;
+          const is100K = i >= 2;
+          const invBox = new THREE.Mesh(
+            new THREE.BoxGeometry(0.36, is100K ? 0.72 : 0.58, is100K ? 1.05 : 0.78),
+            invWhiteMat
+          );
+          invBox.position.set(to3DX(50.25), 1.65, to3DZ(iy));
+          const invStripe = new THREE.Mesh(
+            new THREE.BoxGeometry(0.38, 0.14, is100K ? 1.02 : 0.75),
+            invRedMat
+          );
+          invStripe.position.set(to3DX(50.26), 1.88, to3DZ(iy));
+          group.add(invBox, invStripe);
+        }
+
+        // AC-1 交流總盤 (3P 800AT) + AUO 監控箱 + KWH 壁掛附 CT 電表箱 + 既有 1000A 受電箱
+        const ac1Panel = new THREE.Mesh(
+          new THREE.BoxGeometry(0.45, 1.85, 1.25),
+          new THREE.MeshStandardMaterial({ color: 0x1e3a8a, metalness: 0.5, roughness: 0.35 })
+        );
+        ac1Panel.position.set(to3DX(50.28), 1.15, to3DZ(55.5));
+        const auoBox = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.85, 0.65),
+          new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.4, roughness: 0.3 })
+        );
+        auoBox.position.set(to3DX(50.25), 1.65, to3DZ(57.5));
+        const kwhCtBox = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 1.55, 0.95),
+          new THREE.MeshStandardMaterial({ color: 0x10b981, metalness: 0.6, roughness: 0.28 })
+        );
+        kwhCtBox.position.set(to3DX(50.28), 1.5, to3DZ(63.5));
+        const main1000ABox = new THREE.Mesh(
+          new THREE.BoxGeometry(0.75, 2.15, 1.6),
+          new THREE.MeshStandardMaterial({ color: 0x047857, metalness: 0.55, roughness: 0.35 })
+        );
+        main1000ABox.position.set(to3DX(46.8), 1.08, to3DZ(68.45));
+        group.add(ac1Panel, auoBox, kwhCtBox, main1000ABox);
+
+        // #B 責任分界點引接：4 支 Ø82mm (3") RSG 金屬管
+        group.add(
+          createMemberBetween(new THREE.Vector3(to3DX(50.35), 1.2, to3DZ(63.5)), new THREE.Vector3(to3DX(50.35), 0.15, to3DZ(68.45)), 0.16, 0.16, rsgConduitMat, true),
+          createMemberBetween(new THREE.Vector3(to3DX(50.35), 0.15, to3DZ(68.45)), new THREE.Vector3(to3DX(46.8), 0.15, to3DZ(68.45)), 0.16, 0.16, rsgConduitMat, true)
+        );
+
+        // 3.4 屋頂 PVC 清洗水路系統 (216m 水管 + 1F 加壓馬達組)
+        group.add(
+          createMemberBetween(new THREE.Vector3(to3DX(0.2), 0.4, to3DZ(62.2)), new THREE.Vector3(to3DX(0.2), 10.5, to3DZ(62.2)), 0.06, 0.06, waterPipeMat, true),
+          createMemberBetween(new THREE.Vector3(to3DX(9.1), 11.42, to3DZ(2.0)), new THREE.Vector3(to3DX(9.1), 11.42, to3DZ(67.0)), 0.05, 0.05, waterPipeMat, true),
+          createMemberBetween(new THREE.Vector3(to3DX(32.2), 0.4, to3DZ(62.2)), new THREE.Vector3(to3DX(32.2), 10.5, to3DZ(62.2)), 0.06, 0.06, waterPipeMat, true),
+          createMemberBetween(new THREE.Vector3(to3DX(42.7), 11.38, to3DZ(9.5)), new THREE.Vector3(to3DX(42.7), 11.38, to3DZ(67.0)), 0.05, 0.05, waterPipeMat, true)
+        );
+      }
+
+      // 4. 842 片同昱 GTEC-590Wp (2.278 × 1.134m) 太陽能模組陣列 (InstancedMesh 高效精準繪製全數 842 片！)
+      //    A棟: 366片 | B棟: 272片 (東坡精準避開 6 顆圓形通風球) | D棟: 102片 | C棟: 102片
+      const pvPlacements: { x: number; y: number; z: number; rotX: number; rotZ: number; w: number; l: number }[] = [];
+
+      // (1) A 棟：366 片 (東西兩坡各 6 列，預留中央屋脊步道與每 5 排 300mm 橫向檢修分隔帶)
+      const bA = factories[0];
+      const slopeAngA = Math.atan2(bA.zRidge - bA.zEave, (bA.x2 - bA.x1) / 2);
+      let countA = 0;
+      for (const side of [-1, 1]) {
+        for (let c = 0; c < 6; c++) {
+          const xp = 9.6 + side * (1.45 + c * 1.32);
+          for (let r = 0; r < 31; r++) {
+            if (countA >= 366) break;
+            const yp = 1.6 + r * 2.02 + Math.floor(r / 6) * 0.35;
+            if (yp > 66.5) continue;
+            const rz = getBldgRoofY(bA, xp, yp) + 0.24;
+            pvPlacements.push({
+              x: to3DX(xp),
+              y: rz,
+              z: to3DZ(yp),
+              rotX: 0,
+              rotZ: side === -1 ? slopeAngA : -slopeAngA,
+              w: 1.134,
+              l: 1.96,
+            });
+            countA++;
+          }
+        }
+      }
+
+      // (2) B 棟：272 片 (西坡 6 列、東坡避開屋脊 6 顆圓形通風球與偏置步道設 5 列)
+      const bB = factories[1];
+      const slopeAngB = Math.atan2(bB.zRidge - bB.zEave, (bB.x2 - bB.x1) / 2);
+      let countB = 0;
+      for (const side of [-1, 1]) {
+        const cols = side === -1 ? 6 : 5;
+        const startOff = side === -1 ? 1.35 : 2.25; // 東坡退縮避開屋脊通風球與步道！
+        for (let c = 0; c < cols; c++) {
+          const xp = 41.0 + side * (startOff + c * 1.32);
+          for (let r = 0; r < 26; r++) {
+            if (countB >= 272) break;
+            const yp = 9.6 + r * 2.1 + Math.floor(r / 5) * 0.32;
+            if (yp > 66.5) continue;
+            const rz = getBldgRoofY(bB, xp, yp) + 0.24;
+            pvPlacements.push({
+              x: to3DX(xp),
+              y: rz,
+              z: to3DZ(yp),
+              rotX: 0,
+              rotZ: side === -1 ? slopeAngB : -slopeAngB,
+              w: 1.134,
+              l: 1.98,
+            });
+            countB++;
+          }
+        }
+      }
+
+      // (3) D 棟 (102 片) & C 棟 (102 片)：各為南北兩坡 3 排 × 17 列 = 102 片
+      for (const bEW of [factories[2], factories[3]]) {
+        const slopeAngEW = Math.atan2(bEW.zRidge - bEW.zEave, (bEW.y2 - bEW.y1) / 2);
+        let countEW = 0;
+        for (const side of [-1, 1]) {
+          for (let r = 0; r < 3; r++) {
+            const yp = 79.0 + side * (1.35 + r * 1.92);
+            for (let c = 0; c < 17; c++) {
+              if (countEW >= 102) break;
+              const xp = bEW.x1 + 1.35 + c * 1.32 + Math.floor(c / 6) * 0.32;
+              const rz = getBldgRoofY(bEW, xp, yp) + 0.24;
+              pvPlacements.push({
+                x: to3DX(xp),
+                y: rz,
+                z: to3DZ(yp),
+                rotX: side === -1 ? -slopeAngEW : slopeAngEW,
+                rotZ: 0,
+                w: 1.18,
+                l: 1.78,
+              });
+              countEW++;
+            }
+          }
+        }
+      }
+
+      const instFrameGeo = new THREE.BoxGeometry(1, 0.045, 1);
+      const instCellGeo = new THREE.BoxGeometry(0.94, 0.052, 0.96);
+      const instFrameMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.25 });
+      const instCellMat = new THREE.MeshStandardMaterial({
+        color: 0x172554,
+        metalness: 0.5,
+        roughness: 0.18,
+        emissive: 0x0f172a,
+        emissiveIntensity: 0.16,
+      });
+      const frameInst = new THREE.InstancedMesh(instFrameGeo, instFrameMat, pvPlacements.length);
+      const cellInst = new THREE.InstancedMesh(instCellGeo, instCellMat, pvPlacements.length);
+      frameInst.castShadow = true;
+      frameInst.receiveShadow = true;
+
+      const dummy = new THREE.Object3D();
+      pvPlacements.forEach((item, idx) => {
+        dummy.position.set(item.x, item.y, item.z);
+        dummy.rotation.set(item.rotX, 0, item.rotZ);
+        dummy.scale.set(item.w, 1, item.l);
+        dummy.updateMatrix();
+        frameInst.setMatrixAt(idx, dummy.matrix);
+        cellInst.setMatrixAt(idx, dummy.matrix);
+      });
+      frameInst.instanceMatrix.needsUpdate = true;
+      cellInst.instanceMatrix.needsUpdate = true;
+      group.add(frameInst, cellInst);
+
+      return;
+    }
 
     // Base surrounding ground plane
     const pad = Math.max(W, L) * 0.8 + 12;
@@ -1487,21 +2302,98 @@ export default function SolarSite3DView({
         });
 
         if (productType === 'roof_flush') {
-          const colSpan = Math.max(2.5, W / 8);
-          for (let x = 0.8; x <= W - 0.8; x += colSpan) {
+          // 單棟自訂尺寸模式亦完整套用《屋頂平鋪型設計模板》標準構造：
+          // C75×45 主軌 + 浪板波峰綠色 h 腳座 + 屋脊中脊橘色 L 腳座 + 屋脊菱形網步道 + 11m 兩段轉折爬梯平台 + 四周母索圍籬 + 1F 逆變器與表箱
+          const c75Mat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.55, roughness: 0.35 });
+          const hFootMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, metalness: 0.6, roughness: 0.3 });
+          const lFootMat = new THREE.MeshStandardMaterial({ color: 0xf97316, metalness: 0.6, roughness: 0.25 });
+          const walkMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.35 });
+          const hdgPlatMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, metalness: 0.65, roughness: 0.28 });
+          const ladderYelMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.5, roughness: 0.3 });
+
+          const colSpan = Math.max(2.2, W / 12);
+          for (let x = 0.9; x <= W - 0.9; x += colSpan) {
             for (const seg of effectiveSlope === 'gable' ? [0.25, 0.75] : [0.5]) {
               const yMid = L * seg;
               if (!isInsideFootprint(x, yMid)) continue;
-              const segLen = effectiveSlope === 'gable' ? L * 0.46 : L * 0.92;
+              const segLen = effectiveSlope === 'gable' ? L * 0.44 : L * 0.9;
               const tilt = getCanopyTiltSigned(yMid);
               const rail = new THREE.Mesh(
-                new THREE.BoxGeometry(0.06, 0.06, segLen / Math.cos(Math.abs(tilt))),
-                steelMat
+                new THREE.BoxGeometry(0.08, 0.06, segLen / Math.cos(Math.abs(tilt))),
+                c75Mat
               );
-              rail.position.set(x - W / 2, getCanopySurfaceY(yMid) - 0.06, yMid - L / 2);
+              rail.position.set(x - W / 2, getCanopySurfaceY(yMid) - 0.05, yMid - L / 2);
               rail.rotation.x = tilt;
               group.add(rail);
+
+              const hFoot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), hFootMat);
+              hFoot.position.set(x - W / 2, getCanopySurfaceY(yMid) - 0.1, yMid - L / 2);
+              group.add(hFoot);
             }
+            if (effectiveSlope === 'gable') {
+              const lFoot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.2), lFootMat);
+              lFoot.position.set(x - W / 2, getCanopySurfaceY(L / 2) - 0.08, 0);
+              group.add(lFoot);
+            }
+          }
+
+          // 屋脊中央菱形網維修步道
+          const ridgeWalk = new THREE.Mesh(new THREE.BoxGeometry(W - 1.2, 0.05, 0.6), walkMat);
+          ridgeWalk.position.set(0, getCanopySurfaceY(L / 2) - 0.02, 0);
+          group.add(ridgeWalk);
+
+          // 西端山牆外 +5.825m 轉折休息平台與兩段式護籠爬梯 (當建物高 > 6m 自動設置轉折平台)
+          const platElev = Math.min(bldgH * 0.56, 5.825);
+          const pxOut = -W / 2 - 1.35;
+          const pzMid = -L * 0.22;
+          if (bldgH >= 5.5) {
+            const pDeck = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 3.6), hdgPlatMat);
+            pDeck.position.set(pxOut, platElev, pzMid);
+            group.add(
+              pDeck,
+              createHBeamBetween(new THREE.Vector3(pxOut - 1.1, 0, pzMid - 1.6), new THREE.Vector3(pxOut - 1.1, platElev, pzMid - 1.6), 0.15, 0.15, 0.02, 0.028, hdgPlatMat),
+              createHBeamBetween(new THREE.Vector3(pxOut - 1.1, 0, pzMid + 1.6), new THREE.Vector3(pxOut - 1.1, platElev, pzMid + 1.6), 0.15, 0.15, 0.02, 0.028, hdgPlatMat),
+              createMemberBetween(new THREE.Vector3(pxOut - 1.25, 0, pzMid - 1.2), new THREE.Vector3(pxOut - 1.25, platElev + 0.9, pzMid - 1.2), 0.18, 0.18, ladderYelMat, true),
+              createMemberBetween(new THREE.Vector3(-W / 2 - 0.25, platElev, pzMid + 1.1), new THREE.Vector3(-W / 2 - 0.25, bldgH + 0.9, pzMid + 1.1), 0.18, 0.18, ladderYelMat, true)
+            );
+          } else {
+            group.add(
+              createMemberBetween(new THREE.Vector3(-W / 2 - 0.3, 0, pzMid), new THREE.Vector3(-W / 2 - 0.3, bldgH + 0.9, pzMid), 0.18, 0.18, ladderYelMat, true)
+            );
+          }
+
+          if (showMepAndRoof) {
+            // 四周安全母索圍籬 + 1F 設備區逆變器群與 CT 表箱
+            const fPostMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.45, roughness: 0.4 });
+            const cWireMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.7, roughness: 0.25 });
+            const stepP = 3.6;
+            for (let x = -W / 2 + 0.3; x <= W / 2 - 0.3; x += stepP) {
+              for (const y2d of [0.25, L - 0.25]) {
+                const py = getCanopySurfaceY(y2d) - 0.12;
+                const pz = y2d - L / 2;
+                group.add(createMemberBetween(new THREE.Vector3(x, py, pz), new THREE.Vector3(x, py + 1.0, pz), 0.045, 0.045, fPostMat));
+              }
+            }
+            for (const y2d of [0.25, L - 0.25]) {
+              const py = getCanopySurfaceY(y2d) - 0.12 + 0.92;
+              const pz = y2d - L / 2;
+              group.add(createMemberBetween(new THREE.Vector3(-W / 2 + 0.3, py, pz), new THREE.Vector3(W / 2 - 0.3, py, pz), 0.02, 0.02, cWireMat, true));
+            }
+            // 東側外牆 1F 逆變器排與 CT 電表箱
+            for (let i = 0; i < 4; i++) {
+              const inv = new THREE.Mesh(
+                new THREE.BoxGeometry(0.35, 0.7, 0.95),
+                new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35 })
+              );
+              inv.position.set(W / 2 + 0.25, 1.6, -3.5 + i * 1.8);
+              group.add(inv);
+            }
+            const ctBox = new THREE.Mesh(
+              new THREE.BoxGeometry(0.45, 1.6, 1.0),
+              new THREE.MeshStandardMaterial({ color: 0x10b981, metalness: 0.55, roughness: 0.3 })
+            );
+            ctBox.position.set(W / 2 + 0.28, 1.4, 4.5);
+            group.add(ctBox);
           }
         } else if (productType === 'ground_mount' && groundMountStyle === 'rows') {
           const activePanels = panelsData.filter(p => p.isActive);
@@ -1716,10 +2608,48 @@ export default function SolarSite3DView({
     showStructure,
     showMepAndRoof,
     showEnvironment,
+    roofFlushSceneMode,
   ]);
 
-  const setCameraPreset = (preset: 'iso' | 'front' | 'side' | 'top' | 'ladder') => {
+  const setCameraPreset = (preset: 'iso' | 'front' | 'side' | 'top' | 'ladder' | 'rf_mep' | 'rf_vent') => {
     if (!cameraRef.current || !controlsRef.current) return;
+
+    if (productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs') {
+      if (preset === 'ladder') {
+        // 特寫聚焦於 B 區 / A 區 11m 高空爬梯與 +5.825m 轉折休息平台 (RH125×125 + SV1 斜撐 + DST1~4 護籠梯)
+        controlsRef.current.target.set(-28.3, 6.2, -22.0);
+        cameraRef.current.position.set(-42.0, 11.5, -10.0);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'rf_mep') {
+        // 特寫聚焦於 B 棟東側 1F 設備區 (6台逆變器 + 300×100鋁線槽 + AC-1 + KWH CT表箱 + 跨車道埋管溝槽)
+        controlsRef.current.target.set(22.5, 3.2, -12.0);
+        cameraRef.current.position.set(40.0, 10.5, 4.0);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'rf_vent') {
+        // 特寫聚焦於 B 棟屋脊 6 顆大型圓形通風球避讓區、橘色 L 型腳座與偏置菱形網步道
+        controlsRef.current.target.set(14.0, 11.6, 2.0);
+        cameraRef.current.position.set(26.0, 18.5, 16.0);
+        controlsRef.current.update();
+        return;
+      }
+      controlsRef.current.target.set(0, 6.5, 0);
+      if (preset === 'iso') {
+        cameraRef.current.position.set(58, 42, 68);
+      } else if (preset === 'front') {
+        cameraRef.current.position.set(0, 26, 88);
+      } else if (preset === 'side') {
+        cameraRef.current.position.set(82, 24, 0);
+      } else if (preset === 'top') {
+        cameraRef.current.position.set(0, 118, 0.01);
+      }
+      controlsRef.current.update();
+      return;
+    }
+
     const maxDim = Math.max(W, L);
     const targetY = productType === 'roof_canopy' || productType === 'roof_flush' ? bldgH * 0.7 : 3.2;
 
@@ -1800,6 +2730,31 @@ export default function SolarSite3DView({
               🪜 爬梯與走道特寫
             </button>
           )}
+          {productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('ladder')}
+                className="px-2.5 py-1 rounded bg-amber-500/90 hover:bg-amber-400 text-slate-950 transition-colors font-extrabold cursor-pointer"
+              >
+                🪜 11m轉折爬梯平台
+              </button>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('rf_vent')}
+                className="px-2.5 py-1 rounded bg-orange-500/90 hover:bg-orange-400 text-white transition-colors font-extrabold cursor-pointer"
+              >
+                🔍 屋脊L腳座&通風球避讓
+              </button>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('rf_mep')}
+                className="px-2.5 py-1 rounded bg-rose-600/90 hover:bg-rose-500 text-white transition-colors font-extrabold cursor-pointer"
+              >
+                ⚡ 6台逆變器&跨棟埋管
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setCameraPreset('iso')}
@@ -1811,6 +2766,24 @@ export default function SolarSite3DView({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 bg-slate-900/80 backdrop-blur-md text-white px-3 py-1.5 rounded-lg border border-slate-700/80 pointer-events-auto text-xs shadow-lg">
+          {productType === 'roof_flush' && (
+            <button
+              type="button"
+              onClick={() =>
+                setRoofFlushSceneMode(m => (m === 'master_4bldgs' ? 'custom_single' : 'master_4bldgs'))
+              }
+              className={`px-2.5 py-1 rounded flex items-center gap-1 transition-colors font-extrabold cursor-pointer ${
+                roofFlushSceneMode === 'master_4bldgs'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'bg-slate-700 text-amber-300 hover:bg-slate-600'
+              }`}
+              title="切換新市三廠四棟母版全景演示 或 左側自訂尺寸單棟模擬"
+            >
+              {roofFlushSceneMode === 'master_4bldgs'
+                ? '🏭 新市四棟母版全景 (842片)'
+                : '📐 切換回四棟母版全景'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowStructure(v => !v)}
@@ -1818,9 +2791,9 @@ export default function SolarSite3DView({
               showStructure ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-slate-700'
             }`}
           >
-            <Layers size={13} /> Tekla 鋼構與平台
+            <Layers size={13} /> {productType === 'roof_flush' ? 'C75支架/轉折平台/爬梯' : 'Tekla 鋼構與平台'}
           </button>
-          {productType === 'sport_court' && (
+          {(productType === 'sport_court' || productType === 'roof_flush') && (
             <button
               type="button"
               onClick={() => setShowMepAndRoof(v => !v)}
@@ -1828,7 +2801,10 @@ export default function SolarSite3DView({
                 showMepAndRoof ? 'bg-purple-600 text-white' : 'text-slate-300 hover:bg-slate-700'
               }`}
             >
-              <Zap size={13} /> 浪板/母索/機電表箱
+              <Zap size={13} />{' '}
+              {productType === 'roof_flush'
+                ? '母索/300×100線槽/跨棟埋管/6逆變器'
+                : '浪板/母索/機電表箱'}
             </button>
           )}
           <button
@@ -1868,13 +2844,30 @@ export default function SolarSite3DView({
               （已套用嵵裡國小母版：22m無中柱雙坡大梁+H10斜隅+14座防撞墊+4.5m設備平台+護籠爬梯+CT表箱）
             </span>
           )}
+          {productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs' && (
+            <span className="ml-2 text-amber-300 font-bold">
+              （已套用新市三廠母版：A/B/C/D四棟廠房842片+B棟6通風球避讓+2座11m高空+5.825m轉折爬梯平台+跨車道埋管+6台逆變器）
+            </span>
+          )}
         </div>
         <div className="bg-slate-900/80 backdrop-blur-md text-white px-3.5 py-1.5 rounded-lg border border-slate-700/70 flex items-center gap-3 font-medium">
-          <span>場域：{W}m × {L}m</span>
-          <span className="text-slate-400">|</span>
-          <span className="text-sky-400">模組：{totalPanels} 片</span>
-          <span className="text-slate-400">|</span>
-          <span className="text-amber-400 font-bold">總容量：{totalCapacityKW.toFixed(2)} kWp</span>
+          {productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs' ? (
+            <>
+              <span>場域：A/B/C/D 四棟廠房 (54m × 86m)</span>
+              <span className="text-slate-400">|</span>
+              <span className="text-sky-400">模組：842 片 (590Wp)</span>
+              <span className="text-slate-400">|</span>
+              <span className="text-amber-400 font-bold">總容量：496.78 kWp (&lt;500kW)</span>
+            </>
+          ) : (
+            <>
+              <span>場域：{W}m × {L}m</span>
+              <span className="text-slate-400">|</span>
+              <span className="text-sky-400">模組：{totalPanels} 片</span>
+              <span className="text-slate-400">|</span>
+              <span className="text-amber-400 font-bold">總容量：{totalCapacityKW.toFixed(2)} kWp</span>
+            </>
+          )}
         </div>
       </div>
 

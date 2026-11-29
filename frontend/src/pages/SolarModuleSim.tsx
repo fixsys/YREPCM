@@ -101,14 +101,14 @@ export const SOLAR_PRODUCTS: SolarProductSpec[] = [
     id: 'roof_flush',
     code: '5',
     name: '屋頂平鋪型',
-    subtitle: '於有斜度的屋頂上沿屋面鋪設模組',
-    application: '斜屋頂發電',
-    features: '沿屋面鋪設、結構簡單、美觀一體',
-    suitableFor: '鐵皮屋頂、工廠、倉庫、農業設施',
-    defaultDripHeight: 0.2,
-    defaultTiltAngle: 12,
-    defaultSlopeType: 'single',
-    defaultBuildingHeight: 7.0,
+    subtitle: '廠房斜屋頂平鋪標準母版（新市三廠 496.78kWp 四棟廠房 × 11m轉折爬梯平台）',
+    application: '大型鋼構廠房斜屋頂發電',
+    features: 'C75平鋪軌+h/L腳座、11m高空+5.825m轉折爬梯平台、跨車道埋管、6台逆變器與300×100線槽',
+    suitableFor: '鐵皮浪板廠房、多棟工業廠區、物流倉庫',
+    defaultDripHeight: 0.24,
+    defaultTiltAngle: 6,
+    defaultSlopeType: 'gable',
+    defaultBuildingHeight: 10.35,
     defaultGroundStyle: 'canopy',
     badgeColor: 'from-amber-600 to-orange-800',
   },
@@ -205,6 +205,20 @@ export default function SolarModuleSim() {
       setHWalkwayCount(1);
       setHWalkwayWidth(1.0);
       setVWalkwayCount(0);
+    } else if (prod.id === 'roof_flush') {
+      // 嚴格對齊《屋頂平鋪型設計模板》（台南新市三廠 496.78kWp：同昱 GTEC-590Wp 2.278×1.134m，屋脊與橫向 300~600mm 檢修分隔步道）
+      setSiteWidth(68.0);
+      setSiteLength(19.2);
+      setEdgeClearance(1.0);
+      setPanelWidth(1.134);
+      setPanelLength(2.278);
+      setPanelPower(590);
+      setPanelSpacing(0.03);
+      setOrientation('landscape');
+      setHWalkwayCount(1);
+      setHWalkwayWidth(0.8);
+      setVWalkwayCount(2);
+      setVWalkwayWidth(0.35);
     } else if (prod.id === 'ground_mount' && hWalkwayCount === 0) {
       setHWalkwayCount(1);
       setHWalkwayWidth(1.2);
