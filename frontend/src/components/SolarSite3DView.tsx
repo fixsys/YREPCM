@@ -519,35 +519,59 @@ export default function SolarSite3DView({
               group.add(rollerDoor);
             }
           } else {
+            // ★ C、D 棟 (東西向長軸，屋脊沿 X 軸延伸，南北雙坡對稱山形屋頂 — 嚴格對齊 C,D 側視剖面圖)
             const halfW = lY / 2;
             const slopeAng = Math.atan2(b.zRidge - b.zEave, halfW);
-            const slopeLen = Math.hypot(halfW + 0.3, b.zRidge - b.zEave);
+            const slopeLen = Math.hypot(halfW + 0.15, b.zRidge - b.zEave);
 
-            const gShape = new THREE.Shape();
-            gShape.moveTo(-halfW, 0);
-            gShape.lineTo(0, b.zRidge - b.zEave);
-            gShape.lineTo(halfW, 0);
-            gShape.closePath();
-            const gGeo = new THREE.ExtrudeGeometry(gShape, { depth: wX, bevelEnabled: false });
-            gGeo.rotateY(Math.PI / 2);
-            const gMesh = new THREE.Mesh(gGeo, wallCladMat);
-            gMesh.position.set(cx - wX / 2, b.zEave, cz);
-            group.add(gMesh);
+            // 直接建立東西兩端山牆三角面 (避免 ExtrudeGeometry 旋轉偏移，確保 100% 精準封合東西山牆與雙坡屋頂！)
+            const gableShapeYZ = new THREE.Shape();
+            gableShapeYZ.moveTo(-halfW, 0);
+            gableShapeYZ.lineTo(0, b.zRidge - b.zEave);
+            gableShapeYZ.lineTo(halfW, 0);
+            gableShapeYZ.closePath();
+            const gableTriGeo = new THREE.ShapeGeometry(gableShapeYZ);
+            gableTriGeo.rotateY(Math.PI / 2); // Shape X -> -Z, Shape Y -> +Y (對稱三角面無正負偏移)
+            const doubleWallMat = wallCladMat.clone();
+            doubleWallMat.side = THREE.DoubleSide;
+            const westGable = new THREE.Mesh(gableTriGeo, doubleWallMat);
+            westGable.position.set(cx - wX / 2, b.zEave, cz);
+            const eastGable = new THREE.Mesh(gableTriGeo, doubleWallMat);
+            eastGable.position.set(cx + wX / 2, b.zEave, cz);
+            group.add(westGable, eastGable);
 
-            // 南北兩坡屋頂浪板
-            const northRoof = new THREE.Mesh(new THREE.BoxGeometry(wX + 0.4, 0.1, slopeLen), roofSheetMat);
+            // ★ 修正南北兩坡屋頂浪板傾角正負號 (Three.js 右手系繞 X 軸旋轉：y' = y*cosθ + z*sinθ)：
+            //   - 北坡位於 z = cz - halfW/2 (z 較小)：往屋脊 (local +z 方向) 高度須上升 -> sinθ > 0 -> rotation.x = +slopeAng！
+            //   - 南坡位於 z = cz + halfW/2 (z 較大)：往南簷 (local +z 方向) 高度須下降 -> sinθ < 0 -> rotation.x = -slopeAng！
+            const northRoof = new THREE.Mesh(new THREE.BoxGeometry(wX + 0.3, 0.1, slopeLen), roofSheetMat);
             northRoof.position.set(cx, (b.zEave + b.zRidge) / 2, cz - halfW / 2);
             northRoof.rotation.x = slopeAng;
-            const southRoof = new THREE.Mesh(new THREE.BoxGeometry(wX + 0.4, 0.1, slopeLen), roofSheetMat);
+
+            const southRoof = new THREE.Mesh(new THREE.BoxGeometry(wX + 0.3, 0.1, slopeLen), roofSheetMat);
             southRoof.position.set(cx, (b.zEave + b.zRidge) / 2, cz + halfW / 2);
             southRoof.rotation.x = -slopeAng;
+
             northRoof.receiveShadow = true;
             southRoof.receiveShadow = true;
             group.add(northRoof, southRoof);
 
-            const trimBar = new THREE.Mesh(new THREE.BoxGeometry(wX + 0.5, 0.25, 0.25), wallTrimMat);
-            trimBar.position.set(cx, b.zRidge + 0.06, cz);
-            group.add(trimBar);
+            // 既有 C 型鋼檁條示意 (對齊 C,D 側視剖面圖：每坡 7 道東西向 C 型鋼緊貼於屋頂浪板下方/波谷)
+            const cPurlinMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.5, roughness: 0.4 });
+            for (const side of [-1, 1]) {
+              for (let k = 0; k < 7; k++) {
+                const ypPurlin = (b.y1 + b.y2) / 2 + side * (0.65 + k * 0.88);
+                const py = getBldgRoofY(b, (b.x1 + b.x2) / 2, ypPurlin) - 0.04;
+                const purlinBar = new THREE.Mesh(new THREE.BoxGeometry(wX + 0.1, 0.1, 0.06), cPurlinMat);
+                purlinBar.position.set(cx, py, to3DZ(ypPurlin));
+                purlinBar.rotation.x = side === -1 ? -slopeAng : slopeAng;
+                group.add(purlinBar);
+              }
+            }
+
+            // 屋脊中脊蓋板收頭
+            const ridgeCap = new THREE.Mesh(new THREE.BoxGeometry(wX + 0.35, 0.08, 0.42), roofSheetMat);
+            ridgeCap.position.set(cx, b.zRidge + 0.02, cz);
+            group.add(ridgeCap);
           }
         });
 
@@ -835,28 +859,70 @@ export default function SolarSite3DView({
             northCrossWalk.position.set(cx, (b.zEave + b.zRidge) / 2 + 0.16, to3DZ(b.y2 - 0.55));
             group.add(mainWalk, northCrossWalk);
           } else {
-            const ym = (b.y1 + b.y2) / 2;
-            const halfW = lY / 2;
+            // ★ C、D 棟平鋪支架、腳座與屋脊菱形網步道 — 100% 依據用戶提供之 C,D 側視圖與《平鋪鐵支架配置圖》(Page 3)：
+            //   1. 既有 C 型鋼為東西向，鋁支架腳座沿斜坡鎖固於各排 C 型鋼波峰上 (每坡 7 道腳座支點)
+            //   2. 鋁支架主軌順著南北兩側屋面斜坡方向連續鋪設 (北坡傾角 -slopeAng、南坡傾角 +slopeAng)，距既有浪板總高 241mm
+            //   3. 屋脊正中央鋪設「步道菱形網」，南北兩坡太陽能板對稱貼合於鋁支架上方！
+            const ym = (b.y1 + b.y2) / 2; // 79.0m
+            const halfW = lY / 2; // 7.0m
             const slopeAng = Math.atan2(b.zRidge - b.zEave, halfW);
-            for (const side of [-1, 1]) {
-              for (let ir = 0; ir < 4; ir++) {
-                const yp = ym + side * (1.2 + ir * 1.65);
-                if (yp < b.y1 + 0.5 || yp > b.y2 - 0.5) continue;
-                const rz = getBldgRoofY(b, (b.x1 + b.x2) / 2, yp) + 0.14;
-                const rail = new THREE.Mesh(new THREE.BoxGeometry(wX - 1.6, 0.06, 0.08), c75RailMat);
-                rail.position.set(cx, rz, to3DZ(yp));
-                rail.rotation.x = side === -1 ? -slopeAng : slopeAng;
-                group.add(rail);
+            const railSlopeSpan = (halfW - 1.15) / Math.cos(slopeAng);
+
+            // 沿東西向每列模組下方配置 2 道順坡向鋁支架主軌 + 7 排紅色/橘色腳座支點 (對齊 C,D 側視剖面圖！)
+            for (let c = 0; c < 17; c++) {
+              const xpBase = b.x1 + 1.35 + c * 1.32 + Math.floor(c / 6) * 0.32;
+              for (const railOffX of [-0.38, 0.38]) {
+                const rx = xpBase + railOffX;
+                if (rx < b.x1 + 0.5 || rx > b.x2 - 0.5) continue;
+
+                // 北坡順坡向鋁支架 (yPlan > ym -> z < cz -> local +z 朝屋脊上升 -> rotation.x = +slopeAng)
+                const yNorthMid = ym + halfW * 0.5;
+                const zNorthMidY = getBldgRoofY(b, rx, yNorthMid) + 0.16;
+                const northRail = new THREE.Mesh(
+                  new THREE.BoxGeometry(0.05, 0.05, railSlopeSpan),
+                  c75RailMat
+                );
+                northRail.position.set(to3DX(rx), zNorthMidY, to3DZ(yNorthMid));
+                northRail.rotation.x = slopeAng;
+                group.add(northRail);
+
+                // 南坡順坡向鋁支架 (yPlan < ym -> z > cz -> local +z 朝南簷下降 -> rotation.x = -slopeAng)
+                const ySouthMid = ym - halfW * 0.5;
+                const zSouthMidY = getBldgRoofY(b, rx, ySouthMid) + 0.16;
+                const southRail = new THREE.Mesh(
+                  new THREE.BoxGeometry(0.05, 0.05, railSlopeSpan),
+                  c75RailMat
+                );
+                southRail.position.set(to3DX(rx), zSouthMidY, to3DZ(ySouthMid));
+                southRail.rotation.x = -slopeAng;
+                group.add(southRail);
+
+                // 側視圖所示每坡 7 排鋁支架腳座 (靠近屋脊第 1 排為橘色 L 型中脊腳座，其餘為浪板 h 型腳座)
+                if (c % 2 === 0 || c === 16) {
+                  for (const side of [-1, 1]) {
+                    for (let k = 0; k < 7; k++) {
+                      const ypFoot = ym + side * (0.65 + k * 0.88);
+                      const fzY = getBldgRoofY(b, rx, ypFoot) + 0.08;
+                      const isRidgeFoot = k === 0;
+                      const footMesh = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.08, 0.15, 0.08),
+                        isRidgeFoot ? lFootMat : hFootMat
+                      );
+                      footMesh.position.set(to3DX(rx), fzY, to3DZ(ypFoot));
+                      group.add(footMesh);
+                    }
+                  }
+                }
               }
             }
-            for (let fx = b.x1 + 1.8; fx <= b.x2 - 1.8; fx += 2.6) {
-              const lFoot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.22), lFootMat);
-              lFoot.position.set(to3DX(fx), b.zRidge + 0.12, cz);
-              group.add(lFoot);
-            }
-            const ewWalk = new THREE.Mesh(new THREE.BoxGeometry(wX - 1.2, 0.05, 0.62), catwalkMat);
-            ewWalk.position.set(cx, b.zRidge + 0.14, cz);
-            group.add(ewWalk);
+
+            // 屋脊正中央「步道菱形網」+ 東西向連通檢修步道 (對應 C,D 側視圖頂點標示「步道菱形網」)
+            const ewRidgeWalk = new THREE.Mesh(
+              new THREE.BoxGeometry(wX - 1.0, 0.05, 0.62),
+              new THREE.MeshStandardMaterial({ color: 0x22c55e, metalness: 0.45, roughness: 0.35 })
+            );
+            ewRidgeWalk.position.set(cx, b.zRidge + 0.16, cz);
+            group.add(ewRidgeWalk);
           }
         });
       }
@@ -1084,24 +1150,27 @@ export default function SolarSite3DView({
       }
 
       // (3) D 棟 (102 片) & C 棟 (102 片)：各為南北兩坡 3 排 × 17 列 = 102 片
+      //     ★ 嚴格對齊 Three.js 右手系繞 X 軸旋轉公式 y' = y*cos(rotX) + z*sin(rotX)，使模組 100% 平貼於南北雙坡鋁支架與屋頂浪板：
+      //       - side = -1 (南坡 yp < 79 -> z > cz)：往南簷 (+z) 高度下降 -> rotX = -slopeAngEW！
+      //       - side = +1 (北坡 yp > 79 -> z < cz)：往屋脊 (+z) 高度上升 -> rotX = +slopeAngEW！
       for (const bEW of [factories[2], factories[3]]) {
         const slopeAngEW = Math.atan2(bEW.zRidge - bEW.zEave, (bEW.y2 - bEW.y1) / 2);
         let countEW = 0;
         for (const side of [-1, 1]) {
           for (let r = 0; r < 3; r++) {
-            const yp = 79.0 + side * (1.35 + r * 1.92);
+            const yp = 79.0 + side * (1.32 + r * 1.88);
             for (let c = 0; c < 17; c++) {
               if (countEW >= 102) break;
               const xp = bEW.x1 + 1.35 + c * 1.32 + Math.floor(c / 6) * 0.32;
-              const rz = getBldgRoofY(bEW, xp, yp) + 0.24;
+              const rz = getBldgRoofY(bEW, xp, yp) + 0.241; // 嚴格對齊 C,D 側視圖標註 241mm！
               pvPlacements.push({
                 x: to3DX(xp),
                 y: rz,
                 z: to3DZ(yp),
                 rotX: side === -1 ? -slopeAngEW : slopeAngEW,
                 rotZ: 0,
-                w: 1.18,
-                l: 1.78,
+                w: 1.134,
+                l: 1.82,
               });
               countEW++;
             }
@@ -2611,10 +2680,19 @@ export default function SolarSite3DView({
     roofFlushSceneMode,
   ]);
 
-  const setCameraPreset = (preset: 'iso' | 'front' | 'side' | 'top' | 'ladder' | 'rf_mep' | 'rf_vent') => {
+  const setCameraPreset = (
+    preset: 'iso' | 'front' | 'side' | 'top' | 'ladder' | 'rf_mep' | 'rf_vent' | 'rf_cd'
+  ) => {
     if (!cameraRef.current || !controlsRef.current) return;
 
     if (productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs') {
+      if (preset === 'rf_cd') {
+        // 特寫聚焦於 C,D 棟東西山牆側視剖面 (對齊用戶提供之 C,D 正確版側視圖：雙坡山形 + 241mm 鋁支架腳座 + 屋脊菱形網步道 + 兩端三角安全母索立柱)
+        controlsRef.current.target.set(14.5, 9.8, -36.0);
+        cameraRef.current.position.set(-8.5, 11.4, -36.0);
+        controlsRef.current.update();
+        return;
+      }
       if (preset === 'ladder') {
         // 特寫聚焦於 B 區 / A 區 11m 高空爬梯與 +5.825m 轉折休息平台 (RH125×125 + SV1 斜撐 + DST1~4 護籠梯)
         controlsRef.current.target.set(-28.3, 6.2, -22.0);
@@ -2732,6 +2810,13 @@ export default function SolarSite3DView({
           )}
           {productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs' && (
             <>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('rf_cd')}
+                className="px-2.5 py-1 rounded bg-emerald-500/95 hover:bg-emerald-400 text-slate-950 transition-colors font-extrabold cursor-pointer"
+              >
+                🏠 C,D棟屋頂側視特寫
+              </button>
               <button
                 type="button"
                 onClick={() => setCameraPreset('ladder')}
