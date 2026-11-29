@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RotateCcw, Camera, Eye, Play, Pause, Layers, Zap } from 'lucide-react';
+import { RotateCcw, Camera, Eye, Play, Pause, Layers, Zap, Maximize2, Minimize2 } from 'lucide-react';
 
 export type ProductTypeId =
   | 'fish_outdoor'
@@ -128,6 +128,7 @@ export default function SolarSite3DView({
   totalPanels,
   totalCapacityKW,
 }: SolarSite3DProps) {
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -140,6 +141,8 @@ export default function SolarSite3DView({
   const [showStructure, setShowStructure] = useState(true);
   const [showMepAndRoof, setShowMepAndRoof] = useState(true);
   const [showEnvironment, setShowEnvironment] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [cssFullscreenFallback, setCssFullscreenFallback] = useState(false);
   // 屋頂平鋪型專屬模式：'master_4bldgs' = 新市三廠四棟廠房 496.78kWp 標準母版全景 3D 演示；'custom_single' = 依左側自訂尺寸單棟即時模擬
   const [roofFlushSceneMode, setRoofFlushSceneMode] = useState<'master_4bldgs' | 'custom_single'>('master_4bldgs');
 
@@ -215,11 +218,24 @@ export default function SolarSite3DView({
       if (!mountRef.current || !rendererRef.current || !cameraRef.current) return;
       const w = mountRef.current.clientWidth;
       const h = mountRef.current.clientHeight;
+      if (w <= 0 || h <= 0) return;
       cameraRef.current.aspect = w / h;
       cameraRef.current.updateProjectionMatrix();
       rendererRef.current.setSize(w, h);
     };
     window.addEventListener('resize', handleResize);
+
+    const resizeObserver = new ResizeObserver(() => {
+      handleResize();
+    });
+    resizeObserver.observe(container);
+
+    const handleFullscreenChange = () => {
+      const fsElem = document.fullscreenElement;
+      setIsFullscreen(Boolean(fsElem && wrapperRef.current && fsElem === wrapperRef.current));
+      window.setTimeout(handleResize, 60);
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
 
     const animate = () => {
       animFrameRef.current = requestAnimationFrame(animate);
@@ -234,6 +250,8 @@ export default function SolarSite3DView({
 
     return () => {
       window.removeEventListener('resize', handleResize);
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      resizeObserver.disconnect();
       cancelAnimationFrame(animFrameRef.current);
       controls.dispose();
       renderer.dispose();
@@ -2770,8 +2788,54 @@ export default function SolarSite3DView({
     a.click();
   };
 
+  const activeFullscreen = isFullscreen || cssFullscreenFallback;
+
+  const toggleFullscreen = async () => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        // ignore
+      }
+      setCssFullscreenFallback(false);
+      return;
+    }
+    if (cssFullscreenFallback) {
+      setCssFullscreenFallback(false);
+      return;
+    }
+    if (el.requestFullscreen) {
+      try {
+        await el.requestFullscreen();
+        return;
+      } catch {
+        setCssFullscreenFallback(true);
+      }
+    } else {
+      setCssFullscreenFallback(true);
+    }
+  };
+
+  useEffect(() => {
+    if (!cssFullscreenFallback) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCssFullscreenFallback(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [cssFullscreenFallback]);
+
   return (
-    <div className="relative w-full h-full min-h-[480px] bg-slate-900 rounded-b-xl overflow-hidden flex flex-col">
+    <div
+      ref={wrapperRef}
+      className={
+        cssFullscreenFallback
+          ? 'fixed inset-0 z-[260] w-screen h-screen bg-slate-900 overflow-hidden flex flex-col'
+          : 'relative w-full h-full min-h-[480px] bg-slate-900 rounded-b-xl overflow-hidden flex flex-col'
+      }
+    >
       {/* Top Floating Toolbar */}
       <div className="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <div className="flex flex-wrap items-center gap-1.5 bg-slate-900/80 backdrop-blur-md text-white px-3 py-1.5 rounded-lg border border-slate-700/80 pointer-events-auto text-xs shadow-lg">
@@ -2923,6 +2987,19 @@ export default function SolarSite3DView({
             className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1 transition-colors font-medium ml-1 cursor-pointer"
           >
             <Camera size={13} /> 匯出3D截圖
+          </button>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            title={activeFullscreen ? '退出全螢幕 (Esc)' : '全螢幕檢視 3D 模擬'}
+            className={`px-2.5 py-1 rounded flex items-center gap-1 transition-colors font-extrabold cursor-pointer ${
+              activeFullscreen
+                ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                : 'bg-sky-600 hover:bg-sky-500 text-white'
+            }`}
+          >
+            {activeFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+            {activeFullscreen ? '退出全螢幕' : '全螢幕'}
           </button>
         </div>
       </div>

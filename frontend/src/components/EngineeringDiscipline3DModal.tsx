@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { X, Eye, RotateCcw, Play, Pause, Layers, CheckCircle2, Box, Upload, FolderOpen } from 'lucide-react';
+import { X, Eye, RotateCcw, Play, Pause, Layers, CheckCircle2, Box, Upload, FolderOpen, Maximize2, Minimize2 } from 'lucide-react';
 
 export type EngineeringDisciplineId = 'CIVIL' | 'STEEL' | 'MEP';
 
@@ -252,7 +252,10 @@ export default function EngineeringDiscipline3DModal({
   const [explodedView, setExplodedView] = useState(false); // 垂直分層爆炸演示
   const [civilStep, setCivilStep] = useState<number>(7); // 1~7 由下而上施工步驟 (預設 7 顯示完整完工並可一鍵播放)
   const [isPlayingSteps, setIsPlayingSteps] = useState<boolean>(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [cssFullscreenFallback, setCssFullscreenFallback] = useState<boolean>(false);
 
+  const viewportWrapRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -319,11 +322,24 @@ export default function EngineeringDiscipline3DModal({
       if (!mountRef.current || !rendererRef.current || !cameraRef.current) return;
       const cw = mountRef.current.clientWidth;
       const ch = mountRef.current.clientHeight;
+      if (cw <= 0 || ch <= 0) return;
       cameraRef.current.aspect = cw / ch;
       cameraRef.current.updateProjectionMatrix();
       rendererRef.current.setSize(cw, ch);
     };
     window.addEventListener('resize', handleResize);
+
+    const resizeObserver = new ResizeObserver(() => {
+      handleResize();
+    });
+    resizeObserver.observe(container);
+
+    const handleFullscreenChange = () => {
+      const fsElem = document.fullscreenElement;
+      setIsFullscreen(Boolean(fsElem && viewportWrapRef.current && fsElem === viewportWrapRef.current));
+      window.setTimeout(handleResize, 60);
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
 
     const animate = () => {
       animRef.current = requestAnimationFrame(animate);
@@ -336,6 +352,8 @@ export default function EngineeringDiscipline3DModal({
 
     return () => {
       window.removeEventListener('resize', handleResize);
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      resizeObserver.disconnect();
       cancelAnimationFrame(animRef.current);
       controls.dispose();
       renderer.dispose();
@@ -1602,8 +1620,15 @@ export default function EngineeringDiscipline3DModal({
 
         {/* Main Body: Left 3D Interactive Canvas + Right Engineering Specs & Deliverables */}
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-hidden">
-          {/* Left: 3D Interactive Viewport (7 cols) */}
-          <div className="lg:col-span-7 relative bg-slate-950 flex flex-col min-h-[360px]">
+          {/* Left: 3D Interactive Viewport (7 cols or Fullscreen) */}
+          <div
+            ref={viewportWrapRef}
+            className={
+              cssFullscreenFallback
+                ? 'fixed inset-0 z-[280] w-screen h-screen bg-slate-950 flex flex-col'
+                : 'lg:col-span-7 relative bg-slate-950 flex flex-col min-h-[360px]'
+            }
+          >
             {/* Floating 3D Controls */}
             <div className="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
               <div className="flex flex-wrap items-center gap-1.5 bg-slate-900/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl border border-slate-700 pointer-events-auto text-xs">
@@ -1649,6 +1674,45 @@ export default function EngineeringDiscipline3DModal({
                   title="重置視角"
                 >
                   <RotateCcw size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const el = viewportWrapRef.current;
+                    if (!el) return;
+                    if (document.fullscreenElement) {
+                      try {
+                        await document.exitFullscreen();
+                      } catch {
+                        // ignore
+                      }
+                      setCssFullscreenFallback(false);
+                      return;
+                    }
+                    if (cssFullscreenFallback) {
+                      setCssFullscreenFallback(false);
+                      return;
+                    }
+                    if (el.requestFullscreen) {
+                      try {
+                        await el.requestFullscreen();
+                        return;
+                      } catch {
+                        setCssFullscreenFallback(true);
+                      }
+                    } else {
+                      setCssFullscreenFallback(true);
+                    }
+                  }}
+                  className={`px-2.5 py-1 rounded-lg font-extrabold flex items-center gap-1 cursor-pointer ${
+                    isFullscreen || cssFullscreenFallback
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-sky-600 hover:bg-sky-500 text-white'
+                  }`}
+                  title={isFullscreen || cssFullscreenFallback ? '退出全螢幕 (Esc)' : '全螢幕檢視 3D 工程演示'}
+                >
+                  {isFullscreen || cssFullscreenFallback ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                  {isFullscreen || cssFullscreenFallback ? '退出全螢幕' : '全螢幕'}
                 </button>
               </div>
             </div>
