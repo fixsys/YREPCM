@@ -254,25 +254,41 @@ const CATEGORY_KNOWLEDGE_CONFIG: Record<
     ],
   },
   ground_mount: {
-    benchmarkCase: '地面型（地面支架陣列 / 雙柱立地支架系統獨立專區）',
+    benchmarkCase: '台中后里區牛稠坑段 2,015.475 kWp 山坡地地面型光電專案（385Wp × 5,235片 / 468座基礎）',
     specs: [
       {
-        category: '陣列排佈',
-        item: '支架傾角 / 前後排遮陰間距',
-        baseline: '前緣離地高 ≥ 1.2m / 最佳傾角 15°~20° / 冬至日 9:00~15:00 無遮陰',
-        rule: '前後排間距 D ≥ H × cot(太陽高度角) × cos(方位角)，一般留設 1.8m ~ 2.5m 列間距兼除草動線',
+        category: '地形分區與排佈',
+        item: '山坡地 17,631m² (坡度9°) / A~D 四區單雙柱混搭',
+        baseline: 'A/B 緩順坡區採單柱構架 (324柱)｜C/D 階梯區採前後雙柱構架 (144柱，傾角6°)',
+        rule: '附山坡地水保計畫書定稿、20 座雙層 RC 滯洪溢水牆 (DET-1/DET-2 不鏽鋼流速控制孔板) 與 468 柱 RTK 座標表',
         color: 'bg-emerald-50 text-emerald-800 border-emerald-200',
       },
       {
-        category: '基礎型式',
-        item: 'PC 預鑄樁 / 螺旋樁 / RC 獨立基墩',
-        baseline: '依地質鑽探與拉拔試驗（拉拔力 ≥ 1.5~2.5 tf）選用',
-        rule: '出圖前須完成現場拉拔試驗，確認植入深度與抗傾覆安全係數 ≥ 1.5',
+        category: '土木基礎與二次加高',
+        item: '468座獨立RC基礎 + 272座二次植筋加高柱墩 (C~H型式)',
+        baseline: '緩坡 1.0×1.0×0.85m / 陡坡 0.75×0.75×1.2m｜300×300柱墩二次植筋加高 530~1280mm',
+        rule: '8-#4 主筋植深 110mm (拉拔 ≥ 1.25Fy)；柱頭偏移 >5cm 或漏箍筋 >40cm 增設 φ6-150×150 點銲鋼網外包補強',
         color: 'bg-amber-50 text-amber-800 border-amber-200',
+      },
+      {
+        category: '鋼構與設備掛箱站',
+        item: 'RH150×75 主構架 + C125 檁條 + 18×5m 雙坡設備掛箱站',
+        baseline: '立柱468支 + 斜梁314支 (45t) + C125檁條1,450支 (68t)｜18×5m 雙坡鋼棚集中掛載16台逆變器',
+        rule: '跨場內農路與排水溝區段必設獨立熱浸鍍鋅「跨道路線槽龍門支架 (V2.0)」，避免大跨距鋁線槽下垂積水',
+        color: 'bg-blue-50 text-blue-800 border-blue-200',
+      },
+      {
+        category: '22.8kV 升壓與開關站',
+        item: '16台逆變器 (1,950kW AC) + 2,150kVA 升壓站 + 200m 高壓埋管',
+        baseline: '125kW×15台 + 75kW×1台 → AC1/AC2 (3770A BUSBAR) → 2150kVA 變壓器 (480V/22.8kV)',
+        rule: '#A~#J 鋁線槽填充率全面 ≤ 18.9% (<20%)；升壓站以 25kV XLPE 穿 5"Ø×2 埋地 200m 至入口開關站 (DS+MOF+LBS)',
+        color: 'bg-purple-50 text-purple-800 border-purple-200',
       },
     ],
     keyPoints: [
-      '此為「6. 地面型」獨立圖說與母版專區，可點擊右上角「上傳此分類圖說母版」新增專屬範例檔。',
+      '已完整匯入《地面型設計模板》全套 61 份標準圖說與母版（含參數化預算書、水保計畫書與 DET1/2 溢水牆圖、468柱 RTK 座標、272座 C~H 二次植筋加高簽證圖、ABCD 區單雙柱拆料組裝圖、18×5m 設備掛箱站鋼棚、22.8kV 升壓站/開關站盤體承認圖與自埋管配置圖）。',
+      '山坡地整地完成澆置第一階段基礎後，務必以 RTK 收測柱頂高程，高差處套用「4.結構簽證圖」之 C~H 型式二次植筋加高詳圖，嚴禁僅以長牙條懸空硬鎖。',
+      '大型地面型案件請參考「3.台電送審圖及施工圖」之中央 2150kVA 升壓站 + 200m 高壓地下管路 + 入口開關站 (MOF/LBS) 分站降壓損架構。',
     ],
   },
   CIVIL: {
@@ -589,7 +605,10 @@ const DesignKnowledgeBase: React.FC = () => {
         return 'bg-sky-100 text-sky-800 border-sky-200';
       case 'FCStd':
       case 'STEP':
+      case 'SKP':
         return 'bg-purple-100 text-purple-800 border-purple-200';
+      case 'CSV':
+        return 'bg-teal-100 text-teal-800 border-teal-300';
       case 'PY':
       case 'MD':
         return 'bg-indigo-100 text-indigo-800 border-indigo-200';

@@ -12,6 +12,9 @@ const TEMPLATE_ROOT = path.resolve(__dirname, '../../../風雨球場設計模板
 // Root directory of the Rooftop Flush-Mount design template knowledge base ('roof_flush' + '9.工程項目分類母版')
 const ROOF_FLUSH_ROOT = path.resolve(__dirname, '../../../屋頂平鋪型設計模板');
 
+// Root directory of the Ground-Mount design template knowledge base ('ground_mount' + '9.工程項目分類母版')
+const GROUND_MOUNT_ROOT = path.resolve(__dirname, '../../../地面型設計模板');
+
 // Custom uploaded templates storage directory & metadata registry
 const CUSTOM_UPLOAD_DIR = path.resolve(__dirname, '../../uploads/knowledge-base');
 const CUSTOM_META_FILE = path.join(CUSTOM_UPLOAD_DIR, 'metadata.json');
@@ -152,6 +155,10 @@ const getFileTypeInfo = (filename: string) => {
     case '.docx':
     case '.doc':
       return { ext: 'DOCX', category: 'Word 文件/目錄母版', previewable: false, mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+    case '.csv':
+      return { ext: 'CSV', category: 'RTK 座標/數據清單', previewable: true, mime: 'text/plain; charset=utf-8' };
+    case '.skp':
+      return { ext: 'SKP', category: 'SketchUp 3D 模型', previewable: false, mime: 'application/octet-stream' };
     case '.png':
     case '.jpg':
     case '.jpeg':
@@ -373,6 +380,67 @@ router.get('/', authenticateToken, async (_req, res) => {
       }
     }
 
+    // 3. 載入「6. 地面型 (ground_mount)」與其內附「9.工程項目分類母版(土木_鋼構_機電)」
+    if (fs.existsSync(GROUND_MOUNT_ROOT)) {
+      const gmEntries = fs.readdirSync(GROUND_MOUNT_ROOT, { withFileTypes: true });
+      for (const entry of gmEntries) {
+        if (!entry.isDirectory()) continue;
+        const folderName = entry.name;
+        if (folderName.startsWith('0.') || folderName.startsWith('8.')) {
+          continue;
+        }
+        const fullDir = path.join(GROUND_MOUNT_ROOT, folderName);
+
+        // 第 9 資料夾：地面型內附三大工程專業項目分類母版 -> 歸入 CIVIL / STEEL / MEP 知識庫
+        if (folderName.startsWith('9.')) {
+          const discMap: Array<{ subDir: string; catId: IndependentCategoryId }> = [
+            { subDir: '01_土木工程(Civil)', catId: 'CIVIL' },
+            { subDir: '02_鋼構工程(Steel)', catId: 'STEEL' },
+            { subDir: '03_機電工程(MEP)', catId: 'MEP' },
+          ];
+          for (const dm of discMap) {
+            const discDir = path.join(fullDir, dm.subDir);
+            if (fs.existsSync(discDir)) {
+              builtInDisciplineFiles.push(
+                ...scanFilesRecursive(GROUND_MOUNT_ROOT, 'ground_mount', discDir, '知識庫', dm.catId, '')
+              );
+            }
+          }
+          continue;
+        }
+
+        // 對齊地面型各階段資料夾至標準階段鍵值：
+        // - '1.預算書及模配圖' -> '1.預算書及模配圖'
+        // - '2.水保計畫與測量收方圖' -> '2.客戶資料' (水保計畫、RTK 測量收方與地籍基本資料)
+        // - '3.台電送審圖及機電施工圖' -> '3.台電送審圖及施工圖'
+        // - '4.結構簽證與基礎加高補強圖' -> '4.結構簽證圖'
+        // - '5.拆料圖及組裝圖(ABCD區與設備站)' -> '5.拆料圖及組裝圖'
+        // - '6.請購單與BOM材料清單(鋼構_鋼筋_機電_高壓盤體)' -> '6.請購單與BOM材料清單'
+        // - '7.竣工報告書與施工規範定稿參考' -> '6.竣工報告書定稿參考'
+        let gmTargetKey = folderName;
+        if (folderName.startsWith('1.')) gmTargetKey = '1.預算書及模配圖';
+        else if (folderName.startsWith('2.')) gmTargetKey = '2.客戶資料';
+        else if (folderName.startsWith('3.')) gmTargetKey = '3.台電送審圖及施工圖';
+        else if (folderName.startsWith('4.')) gmTargetKey = '4.結構簽證圖';
+        else if (folderName.startsWith('5.')) gmTargetKey = '5.拆料圖及組裝圖';
+        else if (folderName.startsWith('6.')) gmTargetKey = '6.請購單與BOM材料清單';
+        else if (folderName.startsWith('7.')) gmTargetKey = '6.竣工報告書定稿參考';
+
+        const gmFiles = scanFilesRecursive(
+          GROUND_MOUNT_ROOT,
+          'ground_mount',
+          fullDir,
+          gmTargetKey,
+          'ground_mount',
+          ''
+        );
+        const targetFolderObj = folders.find(f => f.key === gmTargetKey);
+        if (targetFolderObj) {
+          targetFolderObj.files.push(...gmFiles);
+        }
+      }
+    }
+
     // 載入各獨立分類（六大產品 或 土木/鋼構/機電）自訂上傳之專屬檔案
     const customMeta = readCustomMetadata();
     const customDirectFiles: KnowledgeFileItem[] = [];
@@ -511,6 +579,13 @@ router.get('/file', async (req, res) => {
       resolvedPath = path.resolve(ROOF_FLUSH_ROOT, innerRel);
       if (!resolvedPath.startsWith(ROOF_FLUSH_ROOT) || !fs.existsSync(resolvedPath)) {
         return res.status(404).json({ error: '找不到指定的屋頂平鋪型範例檔案' });
+      }
+      downloadDisplayName = path.basename(resolvedPath);
+    } else if (relPath.startsWith('ground_mount:')) {
+      const innerRel = relPath.slice('ground_mount:'.length);
+      resolvedPath = path.resolve(GROUND_MOUNT_ROOT, innerRel);
+      if (!resolvedPath.startsWith(GROUND_MOUNT_ROOT) || !fs.existsSync(resolvedPath)) {
+        return res.status(404).json({ error: '找不到指定的地面型範例檔案' });
       }
       downloadDisplayName = path.basename(resolvedPath);
     } else {
