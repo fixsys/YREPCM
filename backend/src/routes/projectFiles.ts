@@ -184,8 +184,63 @@ router.get('/export-pdf', authenticateToken, async (req: AuthRequest, res) => {
 
     const now = new Date();
     const versionDateStr = `版次：${now.getFullYear()}年 ${String(now.getMonth() + 1).padStart(2, '0')} 月 ${String(now.getDate()).padStart(2, '0')} 日`;
-    const coverSubtitle = [project.project_code, project.owner, project.name].filter(Boolean).join('-');
-    const tocHeaderTitle = [project.owner, project.name].filter(Boolean).join(' ');
+
+    // 智慧去重：避免 project.name 已經包含 project.owner 或 project.project_code 時造成業主名稱重複出現
+    const stripCompanySuffix = (s: string) =>
+      s.replace(/(?:股份有限公司|有限公司|企業社|實業社|工程行|集團)$/g, '').trim();
+
+    const buildDeduplicatedParts = (includeCode: boolean, sep: string) => {
+      const code = String(project.project_code || '').trim();
+      const owner = String(project.owner || '').trim();
+      let cleanName = String(project.name || '').trim();
+
+      // 若專案名稱開頭已帶有專案代碼，先移除重複代碼前綴
+      if (code && cleanName.toLowerCase().startsWith(code.toLowerCase())) {
+        cleanName = cleanName.slice(code.length).replace(/^[\s\-－_—:：]+/, '').trim();
+      }
+
+      // 去除 cleanName 內部可能本身就重複的連續區段（如 "業主A-業主A-案名"）
+      const nameSegments = cleanName
+        .split(/\s*[-－—]\s*/)
+        .map(s => s.trim())
+        .filter(Boolean);
+      const dedupedSegments: string[] = [];
+      for (const seg of nameSegments) {
+        const prev = dedupedSegments[dedupedSegments.length - 1];
+        if (prev) {
+          const prevCore = stripCompanySuffix(prev);
+          const segCore = stripCompanySuffix(seg);
+          if (
+            prev === seg ||
+            (prevCore.length >= 2 && segCore.length >= 2 && (prevCore === segCore || prev.includes(seg) || seg.includes(prev)))
+          ) {
+            // 保留較完整（較長）的那一個名稱
+            if (seg.length > prev.length) {
+              dedupedSegments[dedupedSegments.length - 1] = seg;
+            }
+            continue;
+          }
+        }
+        dedupedSegments.push(seg);
+      }
+      cleanName = dedupedSegments.join('-');
+
+      // 判斷 cleanName 是否已包含業主名稱（含全稱或去除公司後綴之核心名稱比對）
+      const ownerCore = stripCompanySuffix(owner);
+      const nameAlreadyHasOwner =
+        Boolean(owner) &&
+        (cleanName.includes(owner) ||
+          (ownerCore.length >= 2 && cleanName.includes(ownerCore)));
+
+      const finalParts: string[] = [];
+      if (includeCode && code) finalParts.push(code);
+      if (owner && !nameAlreadyHasOwner) finalParts.push(owner);
+      if (cleanName) finalParts.push(cleanName);
+      return finalParts.join(sep);
+    };
+
+    const coverSubtitle = buildDeduplicatedParts(true, '-');
+    const tocHeaderTitle = buildDeduplicatedParts(false, ' ');
 
     const getItemFiles = (item: typeof EXECUTION_BOOK_ITEMS[number]) => {
       return files.filter(f => item.legacyAliases.includes(f.category));
@@ -271,9 +326,10 @@ router.get('/export-pdf', authenticateToken, async (req: AuthRequest, res) => {
       try {
         await page.setContent(htmlContent, { waitUntil: 'networkidle0' });
         const pdfBytes = await page.pdf({
-          format: 'A4',
-          landscape: isLandscape,
+          width: isLandscape ? '297mm' : '210mm',
+          height: isLandscape ? '210mm' : '297mm',
           printBackground: true,
+          preferCSSPageSize: true,
           margin: { top: '0mm', right: '0mm', bottom: '0mm', left: '0mm' }
         });
         const tempDoc = await PDFDocument.load(pdfBytes);
@@ -314,17 +370,18 @@ router.get('/export-pdf', authenticateToken, async (req: AuthRequest, res) => {
             display: flex;
             flex-direction: column;
             justify-content: center;
-            padding: 0 12mm;
+            padding: 0 6mm;
           }
           .cover-main-title {
             font-family: "Microsoft JhengHei", "微軟正黑體", sans-serif;
-            font-size: 48pt;
+            font-size: 43pt;
             font-weight: 700;
             color: #525252;
             border-bottom: 1.5pt solid #7F7F7F;
             padding-bottom: 10pt;
             margin-bottom: 18pt;
-            letter-spacing: 1px;
+            letter-spacing: 1.5px;
+            white-space: nowrap;
           }
           .cover-subtitle {
             font-family: "Microsoft JhengHei", "微軟正黑體", sans-serif;
@@ -332,7 +389,7 @@ router.get('/export-pdf', authenticateToken, async (req: AuthRequest, res) => {
             font-weight: 700;
             color: #44546A;
             line-height: 1.5;
-            word-break: break-all;
+            word-break: break-word;
           }
           .cover-blue-bar {
             height: 4.2mm;
@@ -540,17 +597,18 @@ router.get('/export-pdf', authenticateToken, async (req: AuthRequest, res) => {
                 '.bmp': 'image/bmp'
               };
               const dataUri = `data:${mimeMap[ext] || 'image/jpeg'};base64,${imgBytes.toString('base64')}`;
+              const forceImgLandscape = item.category === 'Bom表';
               const imgPageHtml = `
                 <!DOCTYPE html>
                 <html lang="zh-TW">
                 <head>
                   <meta charset="UTF-8" />
                   <style>
-                    @page { size: A4 portrait; margin: 0; }
-                    body { margin: 0; padding: 15mm; width: 210mm; height: 297mm; box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; display: flex; flex-direction: column; }
-                    .meta-bar { font-size: 10pt; color: #475569; border-bottom: 1px solid #cbd5e1; padding-bottom: 3mm; margin-bottom: 5mm; display: flex; justify-content: space-between; }
+                    @page { size: ${forceImgLandscape ? '297mm 210mm' : '210mm 297mm'}; margin: 0; }
+                    body { margin: 0; padding: 12mm 14mm; width: ${forceImgLandscape ? '297mm' : '210mm'}; height: ${forceImgLandscape ? '210mm' : '297mm'}; box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; display: flex; flex-direction: column; }
+                    .meta-bar { font-size: 10pt; color: #475569; border-bottom: 1px solid #cbd5e1; padding-bottom: 3mm; margin-bottom: 4mm; display: flex; justify-content: space-between; }
                     .img-wrap { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-                    .img-wrap img { max-width: 100%; max-height: 250mm; object-fit: contain; }
+                    .img-wrap img { max-width: 100%; max-height: ${forceImgLandscape ? '172mm' : '255mm'}; object-fit: contain; }
                   </style>
                 </head>
                 <body>
@@ -564,7 +622,7 @@ router.get('/export-pdf', authenticateToken, async (req: AuthRequest, res) => {
                 </body>
                 </html>
               `;
-              await appendHtmlPagesToPdf(imgPageHtml);
+              await appendHtmlPagesToPdf(imgPageHtml, forceImgLandscape);
               continue;
             } catch (imgErr) {
               console.error(`Failed to render image ${fileRecord.file_name}:`, imgErr);
@@ -575,208 +633,359 @@ router.get('/export-pdf', authenticateToken, async (req: AuthRequest, res) => {
               let renderedAnySheet = false;
 
               for (let sIdx = 0; sIdx < workbook.SheetNames.length; sIdx++) {
+                // 略過隱藏的工作表分頁
+                const sheetVisibility = (workbook as any).Workbook?.Sheets?.[sIdx]?.Hidden;
+                if (sheetVisibility === 1 || sheetVisibility === 2) continue;
+
                 const sheetName = workbook.SheetNames[sIdx];
                 const ws = workbook.Sheets[sheetName];
                 if (!ws) continue;
 
-                // Determine actual non-empty cell bounds (avoids 16,384-column ghost formatting ranges)
+                const rowMetaList: any[] = (ws as any)['!rows'] || [];
+                const colMetaList: any[] = (ws as any)['!cols'] || [];
+
+                // 掃描實際有值的非隱藏儲存格範圍（自動裁除四周空白幽靈欄列）
+                let minR = Infinity;
                 let maxR = -1;
+                let minC = Infinity;
                 let maxC = -1;
+                const nonEmptyCols = new Set<number>();
+
                 for (const key of Object.keys(ws)) {
                   if (key[0] === '!') continue;
                   const cell = ws[key];
                   if (cell && cell.v !== undefined && String(cell.v).trim() !== '') {
                     const decoded = XLSX.utils.decode_cell(key);
+                    if (rowMetaList[decoded.r]?.hidden) continue;
+                    if (colMetaList[decoded.c]?.hidden) continue;
+                    if (decoded.r < minR) minR = decoded.r;
                     if (decoded.r > maxR) maxR = decoded.r;
+                    if (decoded.c < minC) minC = decoded.c;
                     if (decoded.c > maxC) maxC = decoded.c;
+                    nonEmptyCols.add(decoded.c);
                   }
                 }
 
-                if (maxR < 0 || maxC < 0) continue;
-                maxC = Math.min(maxC, 50);
+                if (maxR < 0 || maxC < 0 || minR > maxR || minC > maxC) continue;
+                maxC = Math.min(maxC, minC + 49);
 
-                // Split tall sheets into ~38-row chunks so each captured image matches A4 Landscape aspect ratio
-                const ROWS_PER_CHUNK = maxR + 1 <= 45 ? maxR + 1 : 38;
-                const totalChunks = Math.ceil((maxR + 1) / ROWS_PER_CHUNK);
-                const merges: Array<{ s: { r: number; c: number }; e: { r: number; c: number } }> = ws['!merges'] || [];
-
-                for (let chunkIdx = 0; chunkIdx < totalChunks; chunkIdx++) {
-                  const startR = chunkIdx * ROWS_PER_CHUNK;
-                  const endR = Math.min(maxR, startR + ROWS_PER_CHUNK - 1);
-
-                  updateProgress(
-                    filePercent,
-                    `正在轉換 Excel 為橫式圖片 — 項次${item.indexLabel}：${item.category}`,
-                    `${fileRecord.file_name} [分頁：${sheetName}${totalChunks > 1 ? ` (${chunkIdx + 1}/${totalChunks})` : ''}]`,
-                    idx
+                // 建立實際可見欄位清單（自動移除隱藏欄，並壓縮連續超過 1 欄的全空白幽靈欄）
+                const visibleCols: number[] = [];
+                let consecutiveEmptyCols = 0;
+                for (let c = minC; c <= maxC; c++) {
+                  if (colMetaList[c]?.hidden) continue;
+                  const mergesTouchCol = ((ws['!merges'] || []) as any[]).some(
+                    m => m.s.c <= c && m.e.c >= c && m.s.r <= maxR && m.e.r >= minR
                   );
+                  if (!nonEmptyCols.has(c) && !mergesTouchCol) {
+                    consecutiveEmptyCols++;
+                    if (consecutiveEmptyCols > 1) continue;
+                  } else {
+                    consecutiveEmptyCols = 0;
+                  }
+                  visibleCols.push(c);
+                }
+                if (visibleCols.length === 0) continue;
 
-                  const skipMap = new Set<string>();
-                  const spanMap = new Map<string, { rowspan: number; colspan: number }>();
+                const colIndexMap = new Map<number, number>();
+                visibleCols.forEach((origC, visIdx) => colIndexMap.set(origC, visIdx));
 
-                  for (const m of merges) {
-                    const sr = Math.max(m.s.r, startR);
-                    const er = Math.min(m.e.r, endR);
-                    const sc = Math.max(m.s.c, 0);
-                    const ec = Math.min(m.e.c, maxC);
-                    if (sr <= er && sc <= ec && (er > sr || ec > sc)) {
-                      spanMap.set(`${sr},${sc}`, { rowspan: er - sr + 1, colspan: ec - sc + 1 });
-                      for (let rr = sr; rr <= er; rr++) {
-                        for (let cc = sc; cc <= ec; cc++) {
-                          if (rr !== sr || cc !== sc) {
-                            skipMap.add(`${rr},${cc}`);
-                          }
+                // 建立可見列清單（過濾隱藏列與連續超過 2 列的全空白列）
+                const visibleRows: number[] = [];
+                let consecutiveEmptyRows = 0;
+                for (let r = minR; r <= maxR; r++) {
+                  if (rowMetaList[r]?.hidden) continue;
+                  let rowHasValue = false;
+                  for (const c of visibleCols) {
+                    const cell = ws[XLSX.utils.encode_cell({ r, c })];
+                    if (cell && cell.v !== undefined && String(cell.v).trim() !== '') {
+                      rowHasValue = true;
+                      break;
+                    }
+                  }
+                  if (!rowHasValue) {
+                    consecutiveEmptyRows++;
+                    if (consecutiveEmptyRows > 1) continue;
+                  } else {
+                    consecutiveEmptyRows = 0;
+                  }
+                  visibleRows.push(r);
+                }
+                if (visibleRows.length === 0) continue;
+
+                const rowIndexMap = new Map<number, number>();
+                visibleRows.forEach((origR, visIdx) => rowIndexMap.set(origR, visIdx));
+
+                updateProgress(
+                  filePercent,
+                  `正在將工作簿強制轉為橫向 A4 — 項次${item.indexLabel}：${item.category}`,
+                  `${fileRecord.file_name} [工作表 ${sIdx + 1}/${workbook.SheetNames.length}：${sheetName}]`,
+                  idx
+                );
+
+                // 轉換合併儲存格至可見座標系
+                const merges: Array<{ s: { r: number; c: number }; e: { r: number; c: number } }> =
+                  ws['!merges'] || [];
+                const skipMap = new Set<string>();
+                const spanMap = new Map<string, { rowspan: number; colspan: number }>();
+
+                for (const m of merges) {
+                  const coveredVisRows = visibleRows
+                    .filter(r => r >= m.s.r && r <= m.e.r)
+                    .map(r => rowIndexMap.get(r)!);
+                  const coveredVisCols = visibleCols
+                    .filter(c => c >= m.s.c && c <= m.e.c)
+                    .map(c => colIndexMap.get(c)!);
+                  if (coveredVisRows.length === 0 || coveredVisCols.length === 0) continue;
+
+                  const vr0 = coveredVisRows[0];
+                  const vc0 = coveredVisCols[0];
+                  const rSpan = coveredVisRows.length;
+                  const cSpan = coveredVisCols.length;
+                  if (rSpan > 1 || cSpan > 1) {
+                    spanMap.set(`${vr0},${vc0}`, { rowspan: rSpan, colspan: cSpan });
+                    for (const vr of coveredVisRows) {
+                      for (const vc of coveredVisCols) {
+                        if (vr !== vr0 || vc !== vc0) {
+                          skipMap.add(`${vr},${vc}`);
                         }
                       }
                     }
                   }
+                }
 
-                  let rowsHtml = '';
-                  for (let r = startR; r <= endR; r++) {
-                    let cellsHtml = '';
-                    for (let c = 0; c <= maxC; c++) {
-                      const coordKey = `${r},${c}`;
-                      if (skipMap.has(coordKey)) continue;
+                // 自動偵測表頭列數（前 4 列內若有全列合併大標題或欄位名稱列，歸入 thead 讓跨頁時自動重複表頭）
+                let headerVisRowCount = 1;
+                for (let vr = 0; vr < Math.min(4, visibleRows.length); vr++) {
+                  const topSpan = spanMap.get(`${vr},0`);
+                  if (topSpan && topSpan.colspan >= Math.max(2, Math.floor(visibleCols.length * 0.6))) {
+                    headerVisRowCount = Math.min(visibleRows.length, vr + topSpan.rowspan + 1);
+                  }
+                }
 
-                      const span = spanMap.get(coordKey);
-                      const spanAttrs =
-                        (span && span.rowspan > 1 ? ` rowspan="${span.rowspan}"` : '') +
-                        (span && span.colspan > 1 ? ` colspan="${span.colspan}"` : '');
+                // 計算各欄相對寬度權重（優先參考 Excel 欄寬設定與內容字數，強制總和 = 100% 撐滿橫向 A4）
+                const colWeights = visibleCols.map(origC => {
+                  const metaWch = colMetaList[origC]?.wch || (colMetaList[origC]?.wpx ? colMetaList[origC].wpx / 7 : 0);
+                  let maxTextLen = 4;
+                  for (let sampleIdx = 0; sampleIdx < Math.min(visibleRows.length, 40); sampleIdx++) {
+                    const origR = visibleRows[sampleIdx];
+                    const visR = rowIndexMap.get(origR)!;
+                    const visC = colIndexMap.get(origC)!;
+                    if (spanMap.has(`${visR},${visC}`) && (spanMap.get(`${visR},${visC}`)!.colspan > 1)) continue;
+                    const cell = ws[XLSX.utils.encode_cell({ r: origR, c: origC })];
+                    if (cell && cell.v !== undefined) {
+                      const str = String(cell.w ?? cell.v).trim();
+                      // 中文字寬約為英數 1.8 倍
+                      const weightedLen = Array.from(str).reduce(
+                        (acc, ch) => acc + (ch.charCodeAt(0) > 127 ? 1.8 : 1),
+                        0
+                      );
+                      if (weightedLen > maxTextLen) maxTextLen = weightedLen;
+                    }
+                  }
+                  const base = metaWch > 0 ? Math.max(metaWch, Math.min(maxTextLen, 28)) : maxTextLen;
+                  return Math.min(42, Math.max(5, base));
+                });
+                const totalWeight = colWeights.reduce((a, b) => a + b, 0) || 1;
+                const colgroupHtml = colWeights
+                  .map(w => `<col style="width: ${((w / totalWeight) * 100).toFixed(2)}%;" />`)
+                  .join('');
 
-                      const addr = XLSX.utils.encode_cell({ r, c });
-                      const cell = ws[addr];
-                      let text = '';
-                      if (cell && cell.v !== undefined) {
-                        try {
-                          text = XLSX.utils.format_cell(cell);
-                        } catch {
-                          text = String(cell.v);
-                        }
+                const buildRowTrHtml = (vr: number, isHead: boolean) => {
+                  const origR = visibleRows[vr];
+                  let cellsHtml = '';
+                  for (let vc = 0; vc < visibleCols.length; vc++) {
+                    const coordKey = `${vr},${vc}`;
+                    if (skipMap.has(coordKey)) continue;
+
+                    const origC = visibleCols[vc];
+                    const span = spanMap.get(coordKey);
+                    const spanAttrs =
+                      (span && span.rowspan > 1 ? ` rowspan="${span.rowspan}"` : '') +
+                      (span && span.colspan > 1 ? ` colspan="${span.colspan}"` : '');
+
+                    const cell = ws[XLSX.utils.encode_cell({ r: origR, c: origC })];
+                    let text = '';
+                    if (cell && cell.v !== undefined) {
+                      try {
+                        text = XLSX.utils.format_cell(cell);
+                      } catch {
+                        text = String(cell.v);
                       }
-                      const isNumeric = cell && cell.t === 'n';
-                      const isHeaderRow = r === startR && chunkIdx === 0 && r === 0;
-                      cellsHtml += `<td${spanAttrs} class="${isNumeric ? 'num' : ''}${isHeaderRow ? ' hdr' : ''}">${escapeHtml(text)}</td>`;
                     }
-                    rowsHtml += `<tr>${cellsHtml}</tr>`;
+                    const isNumeric = cell && cell.t === 'n';
+                    const isTitleBanner = Boolean(span && span.colspan >= Math.max(3, Math.floor(visibleCols.length * 0.6)));
+                    const tag = isHead ? 'th' : 'td';
+                    const cls = [
+                      isNumeric && !isHead ? 'num' : '',
+                      isTitleBanner ? 'banner' : isHead ? 'hdr' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ');
+                    cellsHtml += `<${tag}${spanAttrs}${cls ? ` class="${cls}"` : ''}>${escapeHtml(text)}</${tag}>`;
                   }
+                  return `<tr>${cellsHtml}</tr>`;
+                };
 
-                  // Step A: Render the Excel table in Puppeteer and screenshot it as a high-res PNG image
-                  const capturePage = await browser.newPage();
-                  let excelImgDataUri = '';
-                  try {
-                    await capturePage.setViewport({ width: 1920, height: 1200, deviceScaleFactor: 2 });
-                    const sheetHtml = `
-                      <!DOCTYPE html>
-                      <html lang="zh-TW">
-                      <head>
-                        <meta charset="UTF-8" />
-                        <style>
-                          body { margin: 0; padding: 0; background: #ffffff; }
-                          #excel-capture {
-                            display: inline-block;
-                            background: #ffffff;
-                            padding: 10px;
-                            font-family: "Microsoft JhengHei", "微軟正黑體", sans-serif;
-                          }
-                          table {
-                            border-collapse: collapse;
-                            border: 1.5px solid #1e293b;
-                            font-size: 11pt;
-                            color: #0f172a;
-                          }
-                          td {
-                            border: 1px solid #64748b;
-                            padding: 5px 8px;
-                            vertical-align: middle;
-                            white-space: pre-wrap;
-                            max-width: 360px;
-                            word-break: break-word;
-                            line-height: 1.35;
-                          }
-                          td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-                          td.hdr { background-color: #e2e8f0; font-weight: 700; text-align: center; }
-                        </style>
-                      </head>
-                      <body>
-                        <div id="excel-capture">
-                          <table>${rowsHtml}</table>
-                        </div>
-                      </body>
-                      </html>
-                    `;
-                    await capturePage.setContent(sheetHtml, { waitUntil: 'networkidle0' });
-                    const captureEl = await capturePage.$('#excel-capture');
-                    if (captureEl) {
-                      const pngBuffer = await captureEl.screenshot({ type: 'png' });
-                      excelImgDataUri = `data:image/png;base64,${Buffer.from(pngBuffer).toString('base64')}`;
+                let theadHtml = '';
+                let tbodyHtml = '';
+                for (let vr = 0; vr < visibleRows.length; vr++) {
+                  if (vr < headerVisRowCount) {
+                    theadHtml += buildRowTrHtml(vr, true);
+                  } else {
+                    tbodyHtml += buildRowTrHtml(vr, false);
+                  }
+                }
+
+                // 使用原生向量 A4 橫向 (297mm × 210mm) 輸出每一個工作表，並於列印前自動計算最佳縮放比確保不跑版、不超寬裁切
+                const sheetPage = await browser.newPage();
+                try {
+                  await sheetPage.setViewport({ width: 1400, height: 990, deviceScaleFactor: 2 });
+                  const sheetVectorA4Html = `
+                    <!DOCTYPE html>
+                    <html lang="zh-TW">
+                    <head>
+                      <meta charset="UTF-8" />
+                      <style>
+                        @page {
+                          size: 297mm 210mm;
+                          margin: 8mm 10mm 8mm 10mm;
+                        }
+                        * {
+                          box-sizing: border-box;
+                          -webkit-print-color-adjust: exact;
+                          print-color-adjust: exact;
+                        }
+                        html, body {
+                          margin: 0;
+                          padding: 0;
+                          background: #ffffff;
+                          color: #0f172a;
+                          font-family: "Microsoft JhengHei", "微軟正黑體", sans-serif;
+                          width: 100%;
+                        }
+                        .sheet-meta-bar {
+                          font-size: 9pt;
+                          color: #475569;
+                          border-bottom: 1.5px solid #94a3b8;
+                          padding-bottom: 2mm;
+                          margin-bottom: 2.5mm;
+                          display: flex;
+                          justify-content: space-between;
+                          align-items: center;
+                          gap: 8px;
+                        }
+                        #zoom-target {
+                          width: 100%;
+                        }
+                        table.bom-sheet-table {
+                          width: 100%;
+                          border-collapse: collapse;
+                          border: 1.5px solid #1e293b;
+                          font-size: ${visibleCols.length >= 14 ? '8pt' : visibleCols.length >= 10 ? '9pt' : '10pt'};
+                          line-height: 1.3;
+                        }
+                        table.bom-sheet-table thead {
+                          display: table-header-group;
+                        }
+                        table.bom-sheet-table tr {
+                          page-break-inside: avoid;
+                          break-inside: avoid;
+                        }
+                        table.bom-sheet-table th,
+                        table.bom-sheet-table td {
+                          border: 0.8px solid #64748b;
+                          padding: ${visibleRows.length > 32 ? '3px 5px' : '4.5px 6px'};
+                          vertical-align: middle;
+                          word-break: break-word;
+                          white-space: pre-wrap;
+                        }
+                        table.bom-sheet-table th.banner {
+                          background-color: #f1f5f9;
+                          font-size: 12pt;
+                          font-weight: 800;
+                          text-align: center;
+                          color: #0f172a;
+                          padding: 6px 8px;
+                        }
+                        table.bom-sheet-table th.hdr {
+                          background-color: #e2e8f0;
+                          font-weight: 700;
+                          text-align: center;
+                          color: #1e293b;
+                        }
+                        table.bom-sheet-table td.num {
+                          text-align: right;
+                          font-variant-numeric: tabular-nums;
+                          white-space: nowrap;
+                        }
+                      </style>
+                    </head>
+                    <body>
+                      <div class="sheet-meta-bar" id="meta-bar">
+                        <span><strong>${escapeHtml(item.indexLabel)}、${escapeHtml(item.category)}</strong> — ${escapeHtml(fileRecord.file_name)} 【工作表：${escapeHtml(sheetName)}】</span>
+                        <span>上傳人：${escapeHtml(fileRecord.uploader?.name || '未知')} (${escapeHtml(uploadTimeStr)})</span>
+                      </div>
+                      <div id="zoom-target">
+                        <table class="bom-sheet-table" id="bom-table">
+                          <colgroup>${colgroupHtml}</colgroup>
+                          ${theadHtml ? `<thead>${theadHtml}</thead>` : ''}
+                          ${tbodyHtml ? `<tbody>${tbodyHtml}</tbody>` : ''}
+                        </table>
+                      </div>
+                    </body>
+                    </html>
+                  `;
+
+                  await sheetPage.setContent(sheetVectorA4Html, { waitUntil: 'networkidle0' });
+
+                  // 自動量測並強制適配至 A4 橫向可列印寬高 (277mm × 194mm ≈ 1047px × 733px @ 96dpi)
+                  const totalRowsCount = visibleRows.length;
+                  await sheetPage.evaluate((rowCount: number) => {
+                    const A4_LANDSCAPE_PRINT_W = 1046;
+                    const A4_LANDSCAPE_PRINT_H = 730;
+                    const metaEl = document.getElementById('meta-bar');
+                    const zoomEl = document.getElementById('zoom-target') as HTMLElement | null;
+                    const tableEl = document.getElementById('bom-table') as HTMLElement | null;
+                    if (!zoomEl || !tableEl) return;
+
+                    zoomEl.style.width = `${A4_LANDSCAPE_PRINT_W}px`;
+                    const actualTableW = Math.max(tableEl.scrollWidth, A4_LANDSCAPE_PRINT_W);
+                    let zoomFactor = A4_LANDSCAPE_PRINT_W / actualTableW;
+
+                    const metaH = metaEl ? metaEl.offsetHeight + 10 : 28;
+                    const availSinglePageH = A4_LANDSCAPE_PRINT_H - metaH;
+                    const projectedH = tableEl.scrollHeight * zoomFactor;
+
+                    // 若單一工作表列數在 60 列以內且高度略超出一頁 A4 橫向（1.0x ~ 1.55x），自動等比微縮收斂至單張橫向 A4，同時維持 100% 滿寬！
+                    if (rowCount <= 60 && projectedH > availSinglePageH && projectedH <= availSinglePageH * 1.55) {
+                      const fitOnePageZoom = availSinglePageH / tableEl.scrollHeight;
+                      if (fitOnePageZoom >= 0.58) {
+                        zoomFactor = Math.min(zoomFactor, fitOnePageZoom);
+                        zoomEl.style.width = `${Math.round(A4_LANDSCAPE_PRINT_W / zoomFactor)}px`;
+                      }
+                    } else if (zoomFactor < 1) {
+                      zoomEl.style.width = `${Math.round(A4_LANDSCAPE_PRINT_W / zoomFactor)}px`;
                     }
-                  } finally {
-                    await capturePage.close();
-                  }
 
-                  // Step B: Place the captured Excel PNG image scaled to fit A4 Landscape into the execution book PDF
-                  if (excelImgDataUri) {
-                    const sheetLabel = `${sheetName}${totalChunks > 1 ? ` (${chunkIdx + 1}/${totalChunks})` : ''}`;
-                    const excelA4LandscapeHtml = `
-                      <!DOCTYPE html>
-                      <html lang="zh-TW">
-                      <head>
-                        <meta charset="UTF-8" />
-                        <style>
-                          @page { size: A4 landscape; margin: 0; }
-                          body {
-                            margin: 0;
-                            padding: 10mm 12mm;
-                            width: 297mm;
-                            height: 210mm;
-                            box-sizing: border-box;
-                            font-family: "Microsoft JhengHei", "微軟正黑體", sans-serif;
-                            display: flex;
-                            flex-direction: column;
-                            background: #ffffff;
-                          }
-                          .meta-bar {
-                            font-size: 9.5pt;
-                            color: #475569;
-                            border-bottom: 1px solid #cbd5e1;
-                            padding-bottom: 2mm;
-                            margin-bottom: 3mm;
-                            display: flex;
-                            justify-content: space-between;
-                            gap: 8px;
-                          }
-                          .img-wrap {
-                            flex: 1;
-                            display: flex;
-                            align-items: center;
-                            justify-content: center;
-                            overflow: hidden;
-                            width: 100%;
-                            height: 180mm;
-                          }
-                          .img-wrap img {
-                            width: 100%;
-                            height: 100%;
-                            max-width: 273mm;
-                            max-height: 180mm;
-                            object-fit: contain;
-                          }
-                        </style>
-                      </head>
-                      <body>
-                        <div class="meta-bar">
-                          <span><strong>${escapeHtml(item.indexLabel)}、${escapeHtml(item.category)}</strong> — ${escapeHtml(fileRecord.file_name)} [分頁：${escapeHtml(sheetLabel)}]</span>
-                          <span>上傳人：${escapeHtml(fileRecord.uploader?.name || '未知')} (${escapeHtml(uploadTimeStr)})</span>
-                        </div>
-                        <div class="img-wrap">
-                          <img src="${excelImgDataUri}" alt="${escapeHtml(sheetLabel)}" />
-                        </div>
-                      </body>
-                      </html>
-                    `;
-                    await appendHtmlPagesToPdf(excelA4LandscapeHtml, true);
-                    renderedAnySheet = true;
-                  }
+                    (zoomEl.style as any).zoom = String(zoomFactor);
+                  }, totalRowsCount);
+
+                  const sheetPdfBytes = await sheetPage.pdf({
+                    width: '297mm',
+                    height: '210mm',
+                    printBackground: true,
+                    preferCSSPageSize: true,
+                  });
+                  const sheetPdfDoc = await PDFDocument.load(sheetPdfBytes);
+                  const copiedSheetPages = await mergedPdf.copyPages(
+                    sheetPdfDoc,
+                    sheetPdfDoc.getPageIndices()
+                  );
+                  copiedSheetPages.forEach(p => mergedPdf.addPage(p));
+                  renderedAnySheet = true;
+                } finally {
+                  await sheetPage.close();
                 }
               }
 
@@ -784,7 +993,7 @@ router.get('/export-pdf', authenticateToken, async (req: AuthRequest, res) => {
                 continue;
               }
             } catch (excelErr) {
-              console.error(`Failed to render Excel ${fileRecord.file_name} as image:`, excelErr);
+              console.error(`Failed to render Excel ${fileRecord.file_name} to A4 landscape:`, excelErr);
             }
           }
         }
