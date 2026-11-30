@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import ExcelJS from 'exceljs';
 import { authenticateToken, AuthRequest } from '../middleware/authMiddleware';
 import { canUserApproveStep } from './approvals';
+import { computeProjectOnsiteProgress } from '../utils/projectProgress';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -685,65 +686,27 @@ router.get('/dashboard', authenticateToken, async (req: AuthRequest, res) => {
         .trim();
 
     // 1. Build Ongoing Onsite Engineering Progress & Latest Photos (現場工程進度與最新照片)
+    // 嚴格依據專案「施工細項設定 (work_items_config)」結合「報工累積進度 (ONSITE dailyLaborReports)」計算整體進度與細項進度
     const onsiteReports = allLaborReports.filter(r => (r.module_type || 'ONSITE') === 'ONSITE');
-    // Accumulate progress per project + work_item
-    const onsiteAccMap: Record<string, Record<string, { category: string; name: string; accumulated: number; targetNum: number; isPct: boolean; latestToday: number; latestDate: string }>> = {};
-
-    // Process from oldest to newest so latest values win
-    [...onsiteReports].reverse().forEach(r => {
+    const onsiteReportsByProject: Record<string, any[]> = {};
+    onsiteReports.forEach(r => {
       const pid = r.project_id || 'UNASSIGNED';
-      if (!onsiteAccMap[pid]) onsiteAccMap[pid] = {};
-      const rItems = safeParseJSON(r.work_items, []);
-      const cfg = r.project?.work_items_config && typeof r.project.work_items_config === 'object' && !Array.isArray(r.project.work_items_config)
-        ? (r.project.work_items_config as Record<string, any[]>)
-        : {};
-
-      if (Array.isArray(rItems)) {
-        rItems.forEach((wi: any) => {
-          if (!wi || !wi.name) return;
-          const normName = normalizeKey(wi.name);
-          const cat = wi.category || (r.work_category || '').split('、')[0] || '工程';
-          const val = parseFloat(String(wi.progress || '').replace(/[,%]/g, ''));
-          const addVal = Number.isNaN(val) ? 0 : val;
-
-          let targetStr = wi.target_quantity || '';
-          if (!targetStr && cfg) {
-            for (const arr of Object.values(cfg)) {
-              if (Array.isArray(arr)) {
-                const found = arr.find((c: any) => c && (c.name === wi.name || normalizeKey(c.name) === normName));
-                if (found && found.contractQuantity) {
-                  targetStr = String(found.contractQuantity);
-                  break;
-                }
-              }
-            }
-          }
-          const rawTarget = parseFloat(String(targetStr).replace(/[,%]/g, ''));
-          const isPct = String(targetStr).includes('%') || Number.isNaN(rawTarget) || rawTarget <= 0;
-          const targetNum = isPct ? 100 : rawTarget;
-
-          if (!onsiteAccMap[pid][normName]) {
-            onsiteAccMap[pid][normName] = {
-              category: cat,
-              name: normName,
-              accumulated: 0,
-              targetNum,
-              isPct,
-              latestToday: 0,
-              latestDate: r.report_date ? new Date(r.report_date).toISOString().slice(0, 10) : ''
-            };
-          }
-          const entry = onsiteAccMap[pid][normName];
-          entry.accumulated = Math.round((entry.accumulated + addVal) * 100) / 100;
-          entry.targetNum = targetNum;
-          entry.isPct = isPct;
-          if (addVal > 0) {
-            entry.latestToday = addVal;
-            entry.latestDate = r.report_date ? new Date(r.report_date).toISOString().slice(0, 10) : entry.latestDate;
-          }
-        });
-      }
+      if (!onsiteReportsByProject[pid]) onsiteReportsByProject[pid] = [];
+      onsiteReportsByProject[pid].push(r);
     });
+
+    const sortOnsiteItemsForDisplay = (items: any[]) => {
+      return [...items].sort((a, b) => {
+        const rank = (pct: number) => (pct > 0 && pct < 100 ? 0 : pct >= 100 ? 1 : 2);
+        const ra = rank(a.pct);
+        const rb = rank(b.pct);
+        if (ra !== rb) return ra - rb;
+        if (ra === 1 && a.latestDate !== b.latestDate) {
+          return String(b.latestDate || '').localeCompare(String(a.latestDate || ''));
+        }
+        return 0;
+      });
+    };
 
     // Group onsite progress by active projects (or recent onsite reports)
     const onsiteProjectGroupsMap: Record<string, any> = {};
@@ -752,21 +715,23 @@ router.get('/dashboard', authenticateToken, async (req: AuthRequest, res) => {
       const photos = extractReportPhotos(r);
       const reportDateStr = r.report_date ? new Date(r.report_date).toISOString().slice(0, 10) : '';
       if (!onsiteProjectGroupsMap[pid]) {
-        const itemsList = Object.values(onsiteAccMap[pid] || {}).map(it => ({
-          ...it,
-          pct: it.targetNum > 0 ? Math.min(100, Math.round((it.accumulated / it.targetNum) * 1000) / 10) : 0,
-          unitSuffix: it.isPct ? '%' : ''
-        }));
-        const avgPct = itemsList.length > 0
-          ? Math.round(itemsList.reduce((s, i) => s + i.pct, 0) / itemsList.length)
-          : (r.project?.progress_pct || 0);
+        const prog = computeProjectOnsiteProgress(
+          r.project?.work_items_config,
+          onsiteReportsByProject[pid] || [],
+          r.project?.progress_pct || 0
+        );
+        const sortedItems = sortOnsiteItemsForDisplay(prog.items);
 
         onsiteProjectGroupsMap[pid] = {
           project_id: r.project?.id || pid,
           project_code: r.project?.project_code || '',
           project_name: r.project?.name || '未指定專案',
           project_status: r.project?.status || '施工中',
-          overall_pct: r.project?.progress_pct || avgPct,
+          overall_pct: prog.overallPct,
+          has_configured_items: prog.hasConfiguredItems,
+          total_items_count: prog.totalItemsCount,
+          completed_items_count: prog.completedItemsCount,
+          in_progress_items_count: prog.inProgressItemsCount,
           latest_report_id: r.id,
           latest_report_date: reportDateStr,
           weather: r.weather || '',
@@ -775,7 +740,7 @@ router.get('/dashboard', authenticateToken, async (req: AuthRequest, res) => {
           work_category: r.work_category || '',
           construction_location: r.construction_location || '',
           tomorrow_plan: r.tomorrow_plan || '',
-          items: itemsList,
+          items: sortedItems,
           latest_photos: [] as { url: string; label: string; category?: string; date: string }[]
         };
       }
@@ -792,12 +757,36 @@ router.get('/dashboard', authenticateToken, async (req: AuthRequest, res) => {
       .filter(p => p.status !== '已完工' && p.status !== '停工')
       .forEach(p => {
         if (!onsiteProjectGroupsMap[p.id]) {
+          const prog = computeProjectOnsiteProgress(p.work_items_config, [], p.progress_pct || 0);
+          const fallbackDailyLogItems =
+            prog.items.length > 0
+              ? sortOnsiteItemsForDisplay(prog.items)
+              : p.dailyLogs?.[0]?.task_item
+              ? [
+                  {
+                    category: p.dailyLogs[0].department || '工項',
+                    name: p.dailyLogs[0].task_item,
+                    accumulated: p.progress_pct || 0,
+                    targetNum: 100,
+                    isPct: true,
+                    latestToday: 0,
+                    latestDate: '',
+                    pct: p.progress_pct || 0,
+                    unitSuffix: '%',
+                  },
+                ]
+              : [];
+
           onsiteProjectGroupsMap[p.id] = {
             project_id: p.id,
             project_code: p.project_code,
             project_name: p.name,
             project_status: p.status,
-            overall_pct: p.progress_pct || 0,
+            overall_pct: prog.hasConfiguredItems ? prog.overallPct : p.progress_pct || 0,
+            has_configured_items: prog.hasConfiguredItems,
+            total_items_count: prog.hasConfiguredItems ? prog.totalItemsCount : fallbackDailyLogItems.length,
+            completed_items_count: prog.completedItemsCount,
+            in_progress_items_count: prog.inProgressItemsCount,
             latest_report_id: null,
             latest_report_date: p.dailyLogs?.[0]?.start_time ? new Date(p.dailyLogs[0].start_time).toISOString().slice(0, 10) : '',
             weather: '',
@@ -806,9 +795,7 @@ router.get('/dashboard', authenticateToken, async (req: AuthRequest, res) => {
             work_category: p.dailyLogs?.[0]?.department || '',
             construction_location: p.address || '',
             tomorrow_plan: '',
-            items: p.dailyLogs?.[0]?.task_item
-              ? [{ category: p.dailyLogs[0].department || '工項', name: p.dailyLogs[0].task_item, accumulated: p.progress_pct || 0, targetNum: 100, isPct: true, latestToday: 0, latestDate: '', pct: p.progress_pct || 0, unitSuffix: '%' }]
-              : [],
+            items: fallbackDailyLogItems,
             latest_photos: []
           };
         }

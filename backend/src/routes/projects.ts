@@ -4,6 +4,7 @@ import multer from 'multer';
 import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
 import { authenticateToken, AuthRequest } from '../middleware/authMiddleware';
+import { computeProjectOnsiteProgress, syncProjectProgressToDb } from '../utils/projectProgress';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -281,11 +282,31 @@ router.get('/', authenticateToken, async (req: AuthRequest, res) => {
         procurementRep: { select: { id: true, name: true, department: true } },
         steelRep: { select: { id: true, name: true, department: true } },
         dailyLogs: { orderBy: { created_at: 'desc' }, take: 1 },
-        tasks: { orderBy: { created_at: 'desc' }, take: 1 }
+        tasks: { orderBy: { created_at: 'desc' }, take: 1 },
+        laborReports: {
+          select: {
+            report_date: true,
+            created_at: true,
+            module_type: true,
+            work_category: true,
+            work_items: true,
+          },
+        },
       },
       orderBy: { created_at: 'desc' }
     });
-    res.json(projects);
+
+    const enrichedProjects = projects.map(({ laborReports, ...p }) => {
+      const prog = computeProjectOnsiteProgress(p.work_items_config, laborReports || [], p.progress_pct || 0);
+      return {
+        ...p,
+        progress_pct: prog.overallPct,
+        total_work_items: prog.totalItemsCount,
+        completed_work_items: prog.completedItemsCount,
+      };
+    });
+
+    res.json(enrichedProjects);
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: '獲取專案失敗' });
@@ -306,11 +327,26 @@ router.get('/:id', authenticateToken, async (req: AuthRequest, res) => {
         steelRep: { select: { id: true, name: true, department: true } },
         dailyLogs: { orderBy: { created_at: 'desc' }, take: 1 },
         tasks: { orderBy: { created_at: 'desc' }, take: 1 },
-        requirementTicket: true
+        requirementTicket: true,
+        laborReports: {
+          select: {
+            report_date: true,
+            created_at: true,
+            module_type: true,
+            work_category: true,
+            work_items: true,
+          },
+        },
       }
     });
     if (!project) return res.status(404).json({ error: '找不到專案' });
-    res.json(project);
+    const { laborReports, ...rest } = project;
+    const prog = computeProjectOnsiteProgress(rest.work_items_config, laborReports || [], rest.progress_pct || 0);
+    res.json({
+      ...rest,
+      progress_pct: prog.overallPct,
+      work_items_progress: prog,
+    });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: '獲取專案失敗' });
@@ -482,7 +518,12 @@ router.put('/:id/work-items', authenticateToken, async (req: AuthRequest, res) =
       where: { id: projectId },
       data: { work_items_config }
     });
-    res.json(project);
+    const prog = await syncProjectProgressToDb(prisma, projectId);
+    res.json({
+      ...project,
+      progress_pct: prog ? prog.overallPct : project.progress_pct,
+      work_items_progress: prog,
+    });
   } catch (error) {
     console.error('Update work items error:', error);
     res.status(500).json({ error: 'Failed to update work items' });
@@ -661,9 +702,14 @@ router.post('/:id/work-items/import', authenticateToken, memoryUpload.single('fi
       where: { id: projectId },
       data: { work_items_config: currentConfig }
     });
+    const prog = await syncProjectProgressToDb(prisma, projectId);
 
     res.json({
-      project: updatedProject,
+      project: {
+        ...updatedProject,
+        progress_pct: prog ? prog.overallPct : updatedProject.progress_pct,
+        work_items_progress: prog,
+      },
       work_items_config: currentConfig,
       importedCount: totalImportedItems,
       newCategories: Array.from(addedCategories),

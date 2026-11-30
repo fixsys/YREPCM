@@ -7,6 +7,7 @@ import ExcelJS from 'exceljs';
 import * as puppeteer from 'puppeteer';
 import * as ejs from 'ejs';
 import { authenticateToken, AuthRequest } from '../middleware/authMiddleware';
+import { syncProjectProgressToDb } from '../utils/projectProgress';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -266,6 +267,10 @@ router.post('/', authenticateToken, upload.any(), async (req: AuthRequest, res) 
         photos: hasPhotos ? JSON.stringify(photosObj) : undefined
       }
     });
+    if (cleanedProjectId) {
+      await syncProjectProgressToDb(prisma, cleanedProjectId);
+    }
+
     res.json(report);
   } catch (error: any) {
     console.error(error);
@@ -457,6 +462,13 @@ router.put('/:id', authenticateToken, upload.any(), async (req: AuthRequest, res
           data: { photos: JSON.stringify(prevPhotos) }
         });
       }
+    }
+
+    if (cleanedProjectId) {
+      await syncProjectProgressToDb(prisma, cleanedProjectId);
+    }
+    if (existing.project_id && existing.project_id !== cleanedProjectId) {
+      await syncProjectProgressToDb(prisma, existing.project_id);
     }
 
     res.json(report);
@@ -1363,7 +1375,14 @@ let templatePath = path.join(__dirname, '../templates/labor-report-pdf.ejs');
 router.delete('/:id', authenticateToken, async (req: AuthRequest, res) => {
   if ((!req.user?.level || req.user.level < 100)) return res.status(403).json({ error: '權限不足，僅系統管理員可刪除' });
   try {
+    const existing = await prisma.dailyLaborReport.findUnique({
+      where: { id: req.params.id as string },
+      select: { project_id: true },
+    });
     await prisma.dailyLaborReport.delete({ where: { id: req.params.id as string } });
+    if (existing?.project_id) {
+      await syncProjectProgressToDb(prisma, existing.project_id);
+    }
     res.json({ success: true });
   } catch (error) {
     console.error(error);

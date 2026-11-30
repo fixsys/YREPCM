@@ -419,17 +419,22 @@ const Dashboard = () => {
                       )}
                     </div>
 
-                    {/* 動態流光總體進度條 */}
+                    {/* 動態流光總體進度條 (嚴格依施工細項設定 × 報工累積進度計算) */}
                     <div className="relative">
-                      <div className="flex justify-between items-center text-xs font-bold mb-1.5">
-                        <span className="text-slate-600 flex items-center gap-1.5">
+                      <div className="flex justify-between items-center text-xs font-bold mb-1.5 gap-2">
+                        <span className="text-slate-600 flex flex-wrap items-center gap-1.5">
                           案場整體工程進度
                           <span className={`text-[10px] px-1.5 py-0.2 rounded border font-extrabold ${overallTheme.badgeClass}`}>
                             {overallTheme.label}
                           </span>
+                          {proj.total_items_count > 0 && (
+                            <span className="text-[11px] font-semibold text-slate-500">
+                              （已完成 {proj.completed_items_count || 0} / {proj.total_items_count} 項細項）
+                            </span>
+                          )}
                         </span>
-                        <span className={`font-mono text-sm font-black px-2 py-0.5 rounded-md border ${overallTheme.badgeClass}`}>
-                          {proj.overall_pct || 0}%
+                        <span className={`font-mono text-sm font-black px-2 py-0.5 rounded-md border shrink-0 ${overallTheme.badgeClass}`}>
+                          {proj.overall_pct ?? 0}%
                         </span>
                       </div>
                       <div className="w-full bg-slate-200/80 rounded-full h-3 overflow-hidden shadow-inner p-0.5">
@@ -446,26 +451,26 @@ const Dashboard = () => {
                     </div>
                   </div>
 
-                  {/* 卡片中段：進行中施工工項進度明細 */}
+                  {/* 卡片中段：施工細項進度明細 (結合報工累積進度，可捲動檢視全部細項) */}
                   <div className="p-5 space-y-4 flex-1">
                     <div>
-                      <div className="text-xs font-extrabold text-slate-700 mb-2.5 flex items-center justify-between">
+                      <div className="text-xs font-extrabold text-slate-700 mb-2.5 flex items-center justify-between gap-2">
                         <span className="flex items-center gap-1.5">
-                          <span>📋 進行中工項進度明細</span>
+                          <span>📋 {proj.has_configured_items ? '施工細項進度明細' : '進行中工項進度明細'}</span>
                         </span>
-                        <span className="text-[11px] font-semibold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
-                          共 {items.length} 項工項
+                        <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">
+                          共 {items.length} 項工項{proj.total_items_count > 0 ? ` · 已完 ${proj.completed_items_count || 0} 項` : ''}
                         </span>
                       </div>
                       {items.length > 0 ? (
-                        <div className="space-y-2.5 max-h-52 overflow-y-auto pr-1">
-                          {items.slice(0, 6).map((it: any, iIdx: number) => {
+                        <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                          {items.map((it: any, iIdx: number) => {
                             const itemPct = Math.min(100, it.pct || 0);
                             const isItemDone = itemPct >= 100;
                             const itemTheme = getProgressColorTheme(itemPct);
                             return (
                               <div
-                                key={iIdx}
+                                key={it.key || iIdx}
                                 className="bg-slate-50/90 hover:bg-blue-50/40 border border-slate-200/80 hover:border-blue-200 rounded-xl p-2.5 text-xs transition-all duration-200"
                               >
                                 <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -496,7 +501,7 @@ const Dashboard = () => {
                                     style={{
                                       width: `${animReady ? itemPct : 0}%`,
                                       background: itemTheme.barBg,
-                                      transitionDelay: `${iIdx * 120}ms`,
+                                      transitionDelay: `${Math.min(iIdx, 8) * 90}ms`,
                                     }}
                                   >
                                     <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/35 to-transparent animate-progress-shimmer" />

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
@@ -107,6 +107,168 @@ const ProjectDetails = () => {
       setWorkItemsConfig({});
     }
   }, [project]);
+
+  // 即時依據「施工細項設定 (workItemsConfig)」結合「現場報工 (ONSITE logs)」計算單項與整體工程進度
+  const liveWorkItemsProgress = useMemo(() => {
+    const normalizeKey = (s: any) =>
+      String(s || '')
+        .replace(/\s*\(數量:\s*[^)]*\)/g, '')
+        .split(/\s*\((?:圖號:|規格:|長度:|材質:)/)[0]
+        .trim();
+
+    const entriesMap = new Map<
+      string,
+      {
+        key: string;
+        category: string;
+        name: string;
+        accumulated: number;
+        targetNum: number;
+        unit: string;
+        isPct: boolean;
+        unitSuffix: string;
+        pct: number;
+      }
+    >();
+    const orderedKeys: string[] = [];
+
+    if (workItemsConfig && typeof workItemsConfig === 'object' && !Array.isArray(workItemsConfig)) {
+      Object.entries(workItemsConfig).forEach(([rawCat, rawList]) => {
+        const cat = String(rawCat || '').trim() || '未分類';
+        if (!Array.isArray(rawList)) return;
+        rawList.forEach((cfgItem: any) => {
+          const rawName = String(cfgItem?.name || '').trim();
+          const normName = normalizeKey(rawName);
+          if (!normName) return;
+          const key = `${cat}::${normName}`;
+          const rawQtyStr = String(cfgItem?.contractQuantity ?? '').trim();
+          const rawQtyNum = parseFloat(rawQtyStr.replace(/[,%]/g, ''));
+          const unit = String(cfgItem?.unit || '').trim();
+          const isPct =
+            rawQtyStr.includes('%') || unit === '%' || Number.isNaN(rawQtyNum) || rawQtyNum <= 0;
+          const targetNum = isPct ? 100 : rawQtyNum;
+          const unitSuffix = isPct ? '%' : unit;
+
+          if (!entriesMap.has(key)) {
+            entriesMap.set(key, {
+              key,
+              category: cat,
+              name: rawName,
+              accumulated: 0,
+              targetNum,
+              unit,
+              isPct,
+              unitSuffix,
+              pct: 0,
+            });
+            orderedKeys.push(key);
+          }
+        });
+      });
+    }
+
+    const hasConfiguredItems = orderedKeys.length > 0;
+    const onsiteLogs = (logs || []).filter(
+      l => (l._logType === 'labor' || !l._logType) && (l.module_type || 'ONSITE') === 'ONSITE'
+    );
+
+    onsiteLogs.forEach(log => {
+      if (!log.work_items) return;
+      let parsed: any[] = [];
+      try {
+        parsed = typeof log.work_items === 'string' ? JSON.parse(log.work_items) : log.work_items;
+      } catch {
+        parsed = [];
+      }
+      if (!Array.isArray(parsed)) return;
+
+      const reportCats = String(log.work_category || '')
+        .split('、')
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      parsed.forEach(wi => {
+        if (!wi || !wi.name) return;
+        const normName = normalizeKey(wi.name);
+        if (!normName) return;
+        const wiCat = String(wi.category || reportCats[0] || '工程').trim();
+        const val = parseFloat(String(wi.progress ?? '').replace(/[,%]/g, ''));
+        const addVal = Number.isNaN(val) ? 0 : val;
+
+        if (hasConfiguredItems) {
+          let matched = entriesMap.get(`${wiCat}::${normName}`);
+          if (!matched) {
+            const cands = orderedKeys
+              .map(k => entriesMap.get(k)!)
+              .filter(e => normalizeKey(e.name) === normName);
+            if (cands.length === 1) {
+              matched = cands[0];
+            } else if (cands.length > 1) {
+              matched =
+                cands.find(e => reportCats.includes(e.category)) ||
+                cands.find(e => wiCat && (e.category.includes(wiCat) || wiCat.includes(e.category)));
+            }
+          }
+          if (matched) {
+            matched.accumulated = Math.round((matched.accumulated + addVal) * 100) / 100;
+          }
+        } else {
+          const fallbackKey = `${wiCat}::${normName}`;
+          const targetStr = String(wi.target_quantity || '').trim();
+          const rawTarget = parseFloat(targetStr.replace(/[,%]/g, ''));
+          const isPct = targetStr.includes('%') || Number.isNaN(rawTarget) || rawTarget <= 0;
+          const targetNum = isPct ? 100 : rawTarget;
+          if (!entriesMap.has(fallbackKey)) {
+            entriesMap.set(fallbackKey, {
+              key: fallbackKey,
+              category: wiCat,
+              name: normName,
+              accumulated: 0,
+              targetNum,
+              unit: isPct ? '%' : '',
+              isPct,
+              unitSuffix: isPct ? '%' : '',
+              pct: 0,
+            });
+            orderedKeys.push(fallbackKey);
+          }
+          const entry = entriesMap.get(fallbackKey)!;
+          entry.accumulated = Math.round((entry.accumulated + addVal) * 100) / 100;
+          entry.targetNum = targetNum;
+          entry.isPct = isPct;
+          entry.unitSuffix = isPct ? '%' : '';
+        }
+      });
+    });
+
+    const itemByKey: Record<string, any> = {};
+    const allItems = orderedKeys.map(k => {
+      const it = entriesMap.get(k)!;
+      const pct =
+        it.targetNum > 0
+          ? Math.min(100, Math.round((it.accumulated / it.targetNum) * 1000) / 10)
+          : 0;
+      const updated = { ...it, pct };
+      itemByKey[k] = updated;
+      return updated;
+    });
+
+    const totalCount = allItems.length;
+    const completedCount = allItems.filter(i => i.pct >= 100).length;
+    const overallPct =
+      totalCount > 0
+        ? Math.min(100, Math.round((allItems.reduce((s, i) => s + i.pct, 0) / totalCount) * 10) / 10)
+        : project?.progress_pct || 0;
+
+    return {
+      hasConfiguredItems,
+      totalCount,
+      completedCount,
+      overallPct,
+      itemByKey,
+      normalizeKey,
+    };
+  }, [workItemsConfig, logs, project?.progress_pct]);
 
   const handleAddCategory = (catName?: string) => {
     const targetName = (catName ?? newCategoryName).trim();
@@ -566,6 +728,27 @@ const ProjectDetails = () => {
               <span className="font-medium">{project.target_date ? new Date(project.target_date).toLocaleDateString() : '-'}</span>
             </div>
 
+            {/* 案場整體工程進度 (依施工細項設定 × 報工累積進度) */}
+            <div className="pt-2.5 pb-1 border-t border-slate-100 space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-600">整體工程進度</span>
+                <span className="font-mono font-extrabold text-teal-700">
+                  {liveWorkItemsProgress.overallPct}%
+                  {liveWorkItemsProgress.totalCount > 0
+                    ? ` (${liveWorkItemsProgress.completedCount}/${liveWorkItemsProgress.totalCount} 項)`
+                    : ''}
+                </span>
+              </div>
+              <div className="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    liveWorkItemsProgress.overallPct >= 100 ? 'bg-emerald-500' : 'bg-teal-600'
+                  }`}
+                  style={{ width: `${Math.min(100, liveWorkItemsProgress.overallPct)}%` }}
+                />
+              </div>
+            </div>
+
             <div className="pt-2 pb-1 border-t border-slate-100"><span className="text-slate-600 font-medium">各部門負責人</span></div>
             <div className="grid grid-cols-2 gap-y-2 gap-x-4 pl-1">
               <div className="flex flex-col">
@@ -978,6 +1161,29 @@ const ProjectDetails = () => {
       </div>
     </div>
 
+    {/* 案場整體工程進度總覽條 (依施工細項設定結合報工累積進度即時計算) */}
+    <div className="bg-gradient-to-r from-teal-50 via-emerald-50/60 to-blue-50/50 border border-teal-200/80 rounded-xl p-4 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-extrabold text-slate-800">案場整體工程進度（施工細項設定 × 報工累積進度）</span>
+          <span className="text-xs font-semibold text-teal-800 bg-white/90 border border-teal-200 px-2.5 py-0.5 rounded-full">
+            已完成 {liveWorkItemsProgress.completedCount} / 共 {liveWorkItemsProgress.totalCount} 項細項
+          </span>
+        </div>
+        <span className="font-mono text-lg font-black text-teal-700 bg-white px-3 py-0.5 rounded-lg border border-teal-200 shadow-2xs">
+          {liveWorkItemsProgress.overallPct}%
+        </span>
+      </div>
+      <div className="w-full bg-slate-200/90 rounded-full h-3 overflow-hidden p-0.5">
+        <div
+          className={`h-full rounded-full transition-all duration-500 ${
+            liveWorkItemsProgress.overallPct >= 100 ? 'bg-emerald-500' : 'bg-gradient-to-r from-teal-500 to-blue-600'
+          }`}
+          style={{ width: `${Math.min(100, liveWorkItemsProgress.overallPct)}%` }}
+        />
+      </div>
+    </div>
+
     <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
       <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
         <input
@@ -1066,6 +1272,7 @@ const ProjectDetails = () => {
                   <th className="p-3 text-slate-600 min-w-[180px] whitespace-nowrap">工項名稱</th>
                   <th className="p-3 text-slate-600 w-32 min-w-[110px] whitespace-nowrap">契約數量</th>
                   <th className="p-3 text-slate-600 w-24 min-w-[90px] whitespace-nowrap">單位</th>
+                  <th className="p-3 text-slate-600 min-w-[200px] whitespace-nowrap">報工累積進度</th>
                   <th className="p-3 text-slate-600 w-40 min-w-[140px] whitespace-nowrap">開始日期</th>
                   <th className="p-3 text-slate-600 w-40 min-w-[140px] whitespace-nowrap">結束日期</th>
                   <th className="p-3 text-slate-600 text-center w-24 min-w-[80px] whitespace-nowrap">操作</th>
@@ -1074,12 +1281,20 @@ const ProjectDetails = () => {
               <tbody>
                 {(workItemsConfig[category] || []).length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="p-6 text-center text-slate-400 text-sm">
+                    <td colSpan={7} className="p-6 text-center text-slate-400 text-sm">
                       尚無工項，請點擊右上角「+ 新增 {category} 工項」自行建立
                     </td>
                   </tr>
                 ) : (
-                  (workItemsConfig[category] || []).map((item: any, idx: number) => (
+                  (workItemsConfig[category] || []).map((item: any, idx: number) => {
+                    const normItemName = liveWorkItemsProgress.normalizeKey(item.name);
+                    const progStat = liveWorkItemsProgress.itemByKey[`${category}::${normItemName}`];
+                    const itemPct = progStat ? progStat.pct : 0;
+                    const itemAcc = progStat ? progStat.accumulated : 0;
+                    const itemTarget = progStat ? progStat.targetNum : Number(item.contractQuantity) > 0 ? Number(item.contractQuantity) : 100;
+                    const itemSuffix = progStat ? progStat.unitSuffix : Number(item.contractQuantity) > 0 ? item.unit || '' : '%';
+
+                    return (
                     <tr key={idx} className="border-b">
                       <td className="p-2">
                         <input type="text" value={item.name} placeholder="請輸入工項名稱" onChange={e => {
@@ -1101,6 +1316,34 @@ const ProjectDetails = () => {
                           newConfig[category][idx].unit = e.target.value;
                           setWorkItemsConfig(newConfig);
                         }} className="w-full border rounded px-2 py-1" />
+                      </td>
+                      <td className="p-2 min-w-[200px]">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-xs font-mono gap-2">
+                            <span className="text-slate-600">
+                              已完 <strong className="text-slate-800">{itemAcc}{itemSuffix}</strong> / {itemTarget}{itemSuffix}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded font-extrabold ${
+                                itemPct >= 100
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : itemPct > 0
+                                  ? 'bg-blue-100 text-blue-800'
+                                  : 'bg-slate-100 text-slate-500'
+                              }`}
+                            >
+                              {itemPct}%
+                            </span>
+                          </div>
+                          <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                itemPct >= 100 ? 'bg-emerald-500' : itemPct > 0 ? 'bg-blue-600' : 'bg-slate-300'
+                              }`}
+                              style={{ width: `${Math.min(100, itemPct)}%` }}
+                            />
+                          </div>
+                        </div>
                       </td>
                       <td className="p-2">
                         <input type="date" value={item.startDate || ''} onChange={e => {
@@ -1124,7 +1367,8 @@ const ProjectDetails = () => {
                         }} className="text-red-500 hover:text-red-700 font-bold p-1">刪除</button>
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>

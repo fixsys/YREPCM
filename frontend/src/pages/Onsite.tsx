@@ -408,7 +408,7 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
     [dispatchOrders, projects, laborForm.project_id, laborForm.dispatch_order_id]
   );
 
-  // 計算截至指定日期(含)前，同專案/同派工單下某工項（若指定 stage 則依工序分開累計）的歷史累計完成數量（不含當前編輯中或指定排除之報表）
+  // 計算截至指定日期(含)前，同專案/同派工單下某工項（支援依 category 與 stage 分開累計）的歷史累計完成數量（不含當前編輯中或指定排除之報表）
   const getPastAccumulatedQty = useCallback(
     (
       itemName: string,
@@ -416,10 +416,12 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
       dispatchOrderId: string,
       excludeReportId?: string | null,
       upToDate?: string,
-      stage?: string
+      stage?: string,
+      category?: string
     ) => {
       if (!itemName) return 0;
       const normTarget = normalizeItemKey(itemName);
+      const targetCat = String(category || '').trim();
       const seenReportIds = new Set<string>();
       const candidateReports: any[] = [];
 
@@ -441,6 +443,21 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
         }
       });
 
+      // 檢查該專案設定中是否有多個類別包含同名工項
+      let sameNameInMultipleCats = false;
+      if (targetCat && projectId) {
+        const proj = projects.find(p => p.id === projectId);
+        if (proj && proj.work_items_config && !Array.isArray(proj.work_items_config)) {
+          let hitCats = 0;
+          Object.values(proj.work_items_config as Record<string, any[]>).forEach(arr => {
+            if (Array.isArray(arr) && arr.some(c => c && normalizeItemKey(c.name) === normTarget)) {
+              hitCats++;
+            }
+          });
+          sameNameInMultipleCats = hitCats > 1;
+        }
+      }
+
       let sum = 0;
       candidateReports.forEach(r => {
         if (excludeReportId && r.id === excludeReportId) return;
@@ -448,12 +465,18 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
         if (projectId && r.project_id && r.project_id !== projectId) return;
         if (upToDate && r.report_date && new Date(r.report_date).getTime() > new Date(upToDate).getTime()) return;
         const rItems = safeParseJSON(r.work_items, []);
+        const rFirstCat = String(r.work_category || '').split('、')[0].trim();
         if (Array.isArray(rItems)) {
           rItems.forEach((wi: any) => {
             if (wi && (wi.name === itemName || normalizeItemKey(wi.name) === normTarget)) {
               if (stage) {
                 const wiStage = (wi.stage || '一次加工').trim();
                 if (wiStage !== stage) return;
+              }
+              if (targetCat && !stage) {
+                const wiCat = String(wi.category || rFirstCat || '').trim();
+                if (wiCat && wiCat !== targetCat) return;
+                if (!wiCat && sameNameInMultipleCats) return;
               }
               const val = parseFloat(String(wi.progress || '').replace(/,/g, ''));
               if (!Number.isNaN(val)) sum += val;
@@ -463,7 +486,7 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
       });
       return Math.round(sum * 100) / 100;
     },
-    [laborReports, dispatchOrders]
+    [laborReports, dispatchOrders, projects]
   );
 
   const WORK_CATEGORIES = useMemo(() => {
@@ -1074,7 +1097,8 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
           laborForm.dispatch_order_id,
           editingLaborId,
           laborForm.report_date,
-          effStage
+          effStage,
+          isManufacturing ? undefined : cat
         );
         const totalAcc = Math.round((pastQty + todayNum) * 100) / 100;
         if (totalAcc > effectiveTargetNum) {
@@ -1488,7 +1512,15 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
                         const isPctMode = String(targetStr).includes('%') || Number.isNaN(rawTargetN) || rawTargetN <= 0;
                         const effectiveTargetN = isPctMode ? 100 : rawTargetN;
                         const todayN = parseFloat(String(w.progress || '').replace(/[,%]/g, ''));
-                        const pastN = getPastAccumulatedQty(w.name, l.project_id, l.dispatch_order_id || '', l.id, l.report_date);
+                        const pastN = getPastAccumulatedQty(
+                          w.name,
+                          l.project_id,
+                          l.dispatch_order_id || '',
+                          l.id,
+                          l.report_date,
+                          undefined,
+                          w.category || String(l.work_category || '').split('、')[0].trim()
+                        );
                         const accN = Math.round(((Number.isNaN(todayN) ? 0 : todayN) + pastN) * 100) / 100;
                         const pct = Math.min(100, Math.round((accN / effectiveTargetN) * 1000) / 10);
                         const suffix = isPctMode ? '%' : '';
@@ -2646,14 +2678,21 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
                             laborForm.dispatch_order_id,
                             editingLaborId,
                             laborForm.report_date,
-                            currentStage
+                            currentStage,
+                            rowCat
                           );
-                      // 若同張報表內有相同構件+相同工序的其他列，一併計入
+                      // 若同張報表內有相同類別+相同構件+相同工序的其他列，一併計入
                       const sameFormOtherRowsQty = isManufacturing
                         ? 0
                         : workItems.reduce((sum, other, oIdx) => {
                             if (oIdx === idx) return sum;
                             if (normalizeItemKey(other.name) !== normalizeItemKey(item.name)) return sum;
+                            const otherCat =
+                              other.category ||
+                              (laborForm.work_category || '').split('、')[0] ||
+                              WORK_CATEGORIES[0] ||
+                              '土木';
+                            if (otherCat !== rowCat) return sum;
                             const v = parseFloat(String(other.progress || '').replace(/[,%]/g, ''));
                             return sum + (Number.isNaN(v) ? 0 : v);
                           }, 0);
@@ -4183,7 +4222,10 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
                                   viewingRecord.data.dispatch_order_id || '',
                                   viewingRecord.data.id,
                                   viewingRecord.data.report_date,
-                                  rowStage
+                                  rowStage,
+                                  isViewMfg
+                                    ? undefined
+                                    : w.category || String(viewingRecord.data.work_category || '').split('、')[0].trim()
                                 );
                                 const accN = Math.round(((Number.isNaN(todayN) ? 0 : todayN) + pastN) * 100) / 100;
                                 const pct = `${Math.min(100, Math.round((accN / effectiveTargetN) * 1000) / 10)}%`;

@@ -226,11 +226,21 @@ const Projects = () => {
       </div>
       
       <div className="space-y-3 mt-auto pt-4 border-t border-slate-100">
-        <div className="flex items-center gap-2">
-          <div className="w-full bg-slate-200 rounded-full h-2 max-w-[120px]">
-            <div className="bg-blue-600 h-2 rounded-full" style={{ width: `${project.progress_pct || 0}%` }}></div>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 flex-1 min-w-0">
+            <div className="w-full bg-slate-200 rounded-full h-2 max-w-[140px] overflow-hidden">
+              <div
+                className={`${(project.progress_pct || 0) >= 100 ? 'bg-emerald-600' : 'bg-blue-600'} h-2 rounded-full transition-all`}
+                style={{ width: `${Math.min(100, project.progress_pct || 0)}%` }}
+              ></div>
+            </div>
+            <span className="text-xs text-slate-700 font-bold font-mono">{project.progress_pct || 0}%</span>
           </div>
-          <span className="text-xs text-slate-500 font-medium">{project.progress_pct || 0}%</span>
+          {project.total_work_items > 0 && (
+            <span className="text-[11px] text-slate-400 whitespace-nowrap">
+              細項 {project.completed_work_items || 0}/{project.total_work_items}
+            </span>
+          )}
         </div>
         
         <div className="flex items-center justify-between text-sm text-slate-600">

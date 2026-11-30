@@ -125,29 +125,65 @@ const ProjectTimelineInner: React.FC<ProjectTimelineProps> = ({
     };
   }, [isFullscreen]);
 
-  // 統計各工項在施工日誌累計完成之進度/數量
+  // 統計各工項在施工日誌累計完成之進度/數量 (優先依「類別::工項名稱」精準統計，相容舊版無類別欄位報表)
   const accumulatedProgressMap = useMemo(() => {
-    const map = new Map<string, number>();
+    const byCatAndName = new Map<string, number>();
+    const byNameOnlyUnassigned = new Map<string, number>();
+
+    // 計算設定中同名工項出現於幾個類別
+    const nameCategoryCount = new Map<string, number>();
+    Object.keys(workItemsConfig || {}).forEach(cat => {
+      const arr = Array.isArray(workItemsConfig[cat]) ? workItemsConfig[cat] : [];
+      arr.forEach((it: any) => {
+        const clean = String(it?.name || '')
+          .replace(/\s*\(數量:\s*[^)]*\)/g, '')
+          .split(/\s*\((?:圖號:|規格:|長度:|材質:)/)[0]
+          .trim();
+        if (clean) {
+          nameCategoryCount.set(clean, (nameCategoryCount.get(clean) || 0) + 1);
+        }
+      });
+    });
+
     (logs || []).forEach(log => {
-      if ((log._logType === 'labor' || !log._logType) && log.work_items) {
+      if (
+        (log._logType === 'labor' || !log._logType) &&
+        (log.module_type || 'ONSITE') === 'ONSITE' &&
+        log.work_items
+      ) {
         try {
           const items =
             typeof log.work_items === 'string'
               ? JSON.parse(log.work_items)
               : log.work_items;
+          const reportFirstCat = String(log.work_category || '')
+            .split('、')[0]
+            .trim();
           if (Array.isArray(items)) {
             items.forEach((item: any) => {
               const rawName = String(item?.name || '').trim();
               if (!rawName) return;
-              const cleanKey = rawName.split(/\s*\((?:圖號:|規格:|長度:|材質:)/)[0].trim();
+              const cleanKey = rawName
+                .replace(/\s*\(數量:\s*[^)]*\)/g, '')
+                .split(/\s*\((?:圖號:|規格:|長度:|材質:)/)[0]
+                .trim();
+              const itemCat = String(item?.category || reportFirstCat || '').trim();
               const parsedVal = parseFloat(
                 String(item.progress ?? '0').replace(/%/g, '').replace(/,/g, '')
               );
               if (!Number.isNaN(parsedVal) && parsedVal > 0) {
-                map.set(rawName, (map.get(rawName) || 0) + parsedVal);
-                if (cleanKey && cleanKey !== rawName) {
-                  map.set(cleanKey, (map.get(cleanKey) || 0) + parsedVal);
+                if (itemCat) {
+                  const ck = `${itemCat}::${cleanKey}`;
+                  byCatAndName.set(ck, (byCatAndName.get(ck) || 0) + parsedVal);
+                  if (rawName !== cleanKey) {
+                    const rk = `${itemCat}::${rawName}`;
+                    byCatAndName.set(rk, (byCatAndName.get(rk) || 0) + parsedVal);
+                  }
                 }
+                byNameOnlyUnassigned.set(
+                  cleanKey,
+                  (byNameOnlyUnassigned.get(cleanKey) || 0) + parsedVal
+                );
               }
             });
           }
@@ -156,8 +192,25 @@ const ProjectTimelineInner: React.FC<ProjectTimelineProps> = ({
         }
       }
     });
-    return map;
-  }, [logs]);
+
+    return {
+      get: (cat: string, itemName: string) => {
+        const clean = String(itemName || '')
+          .replace(/\s*\(數量:\s*[^)]*\)/g, '')
+          .split(/\s*\((?:圖號:|規格:|長度:|材質:)/)[0]
+          .trim();
+        const exactKey = `${cat}::${clean}`;
+        if (byCatAndName.has(exactKey)) {
+          return byCatAndName.get(exactKey) || 0;
+        }
+        // 若該工項在整個專案中是唯一名稱，允許回退使用舊版未帶類別之累計值
+        if ((nameCategoryCount.get(clean) || 0) <= 1) {
+          return byNameOnlyUnassigned.get(clean) || 0;
+        }
+        return 0;
+      },
+    };
+  }, [logs, workItemsConfig]);
 
   const now = new Date();
   const todayStartTs = new Date(
@@ -208,7 +261,7 @@ const ProjectTimelineInner: React.FC<ProjectTimelineProps> = ({
           const contractQty = Number(i.contractQuantity) || 0;
           const unit = i.unit || '式';
           const accumulated =
-            Math.round((accumulatedProgressMap.get(String(i.name).trim()) || 0) * 100) /
+            Math.round((accumulatedProgressMap.get(category, String(i.name).trim()) || 0) * 100) /
             100;
 
           let actualProgress = 0;
