@@ -1,5 +1,7 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import axios from 'axios';
 import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useAuthStore } from '../store/authStore';
 import {
   Settings,
   Maximize,
@@ -17,12 +19,14 @@ import {
   ArrowLeft,
   Sun,
   CheckCircle2,
+  FolderOpen,
 } from 'lucide-react';
 import SolarSite3DView, { type ProductTypeId } from '../components/SolarSite3DView';
 
 export interface SolarProductSpec {
   id: ProductTypeId;
   code: string;
+  groupCode: string;
   name: string;
   subtitle: string;
   application: string;
@@ -36,42 +40,54 @@ export interface SolarProductSpec {
   badgeColor: string;
 }
 
+export interface TopSolarProductGroup {
+  groupCode: string;
+  name: string;
+  subtitle: string;
+  application: string;
+  suitableFor: string;
+  badgeColor: string;
+  defaultId: ProductTypeId;
+  subTypes?: Array<{
+    id: ProductTypeId;
+    label: string;
+    shortDesc: string;
+  }>;
+}
+
+export interface ProductTemplatePreset {
+  id: string;
+  productType: ProductTypeId;
+  label: string;
+  badge: string;
+  siteWidth: number;
+  siteLength: number;
+  edgeClearance: number;
+  dripHeight: number;
+  tiltAngle: number;
+  slopeType: 'single' | 'gable';
+  buildingHeight?: number;
+  groundMountStyle?: 'rows' | 'canopy';
+  panelWidth: number;
+  panelLength: number;
+  panelPower: number;
+  panelSpacing: number;
+  orientation: 'portrait' | 'landscape';
+  hWalkwayCount: number;
+  hWalkwayWidth: number;
+  vWalkwayCount: number;
+  vWalkwayWidth: number;
+  scene3DPreset?: string;
+}
+
+// 全部具體產品細項規格（含第 6 項魚電共生拆分為室外型 6-1 與室內型 6-2）
 export const SOLAR_PRODUCTS: SolarProductSpec[] = [
   {
-    id: 'fish_outdoor',
-    code: '1',
-    name: '魚電共生室外型',
-    subtitle: '養殖池上方設置，於戶外環境',
-    application: '養殖漁業＋發電',
-    features: '大跨距、高抗風、不影響養殖作業',
-    suitableFor: '戶外魚塭、養殖場',
-    defaultDripHeight: 4.5,
-    defaultTiltAngle: 10,
-    defaultSlopeType: 'single',
-    defaultBuildingHeight: 0,
-    defaultGroundStyle: 'canopy',
-    badgeColor: 'from-sky-600 to-blue-800',
-  },
-  {
-    id: 'fish_indoor',
-    code: '2',
-    name: '魚電共生室內型',
-    subtitle: '養殖池結合室內養殖設施，如溫室/養殖棚',
-    application: '室內養殖＋發電',
-    features: '可控環境（溫度、光照）、兼顧發電收益',
-    suitableFor: '高值化養殖、育苗場',
-    defaultDripHeight: 4.0,
-    defaultTiltAngle: 12,
-    defaultSlopeType: 'gable',
-    defaultBuildingHeight: 0,
-    defaultGroundStyle: 'canopy',
-    badgeColor: 'from-teal-600 to-emerald-800',
-  },
-  {
     id: 'sport_court',
-    code: '3',
+    code: '1',
+    groupCode: '1',
     name: '風雨球場',
-    subtitle: '具頂棚遮蔽、可運動的多功能球場（嵵裡國小 156.75kWp 標準母版）',
+    subtitle: '具頂棚遮蔽、可運動的多功能球場（支援單跨雙坡、雙球場連跨、單斜看台等多套模板）',
     application: '運動設施＋發電',
     features: '22m大跨距無中柱、雙坡山形鋼構、+4.5m設備平台、護籠爬梯與母索步道',
     suitableFor: '校園、社區、公園、企業園區',
@@ -83,13 +99,30 @@ export const SOLAR_PRODUCTS: SolarProductSpec[] = [
     badgeColor: 'from-indigo-600 to-blue-900',
   },
   {
+    id: 'ground_mount',
+    code: '2',
+    groupCode: '2',
+    name: '地面型',
+    subtitle: '山坡地/平地 RC 基礎單雙柱支架與特高壓/低壓升壓併網',
+    application: '大型地面/山坡地光電案場',
+    features: 'A/B單柱順坡+C/D雙柱階梯、272座二次植筋加高柱墩、18×5m掛箱鋼棚(16逆變器)、2150kVA升壓站&開關站(MOF)、滯洪池DET1/2雙層溢水牆',
+    suitableFor: '山坡地變更、閒置農牧/工業用地、大型特高壓併網案場',
+    defaultDripHeight: 0.85,
+    defaultTiltAngle: 6,
+    defaultSlopeType: 'single',
+    defaultBuildingHeight: 0,
+    defaultGroundStyle: 'rows',
+    badgeColor: 'from-emerald-600 to-green-800',
+  },
+  {
     id: 'roof_canopy',
-    code: '4',
+    code: '3',
+    groupCode: '3',
     name: '屋頂棚架型',
-    subtitle: '在平屋頂上增設棚架架設模組',
+    subtitle: '在 RC 平屋頂上增設高架鋼構棚架架設模組',
     application: '屋頂空間活化＋發電',
-    features: '獨立棚架，提升屋頂利用率、便於維護',
-    suitableFor: 'RC 平屋頂、廠房、倉庫、辦公大樓',
+    features: '柱位對齊既有RC梁柱、防水混凝土墩、下方保留隔熱與檢修空間',
+    suitableFor: 'RC 平屋頂、廠房、倉庫、辦公大樓、公有廳舍',
     defaultDripHeight: 2.8,
     defaultTiltAngle: 10,
     defaultSlopeType: 'single',
@@ -99,9 +132,10 @@ export const SOLAR_PRODUCTS: SolarProductSpec[] = [
   },
   {
     id: 'roof_flush',
-    code: '5',
-    name: '屋頂平鋪型',
-    subtitle: '廠房斜屋頂平鋪標準母版（新市三廠 496.78kWp 四棟廠房 × 11m轉折爬梯平台）',
+    code: '4',
+    groupCode: '4',
+    name: '屋頂平舖型',
+    subtitle: '廠房斜屋頂平鋪模組（支援多棟廠區、轉折爬梯平台、通風球避讓等多套模板）',
     application: '大型鋼構廠房斜屋頂發電',
     features: 'C75平鋪軌+h/L腳座、11m高空+5.825m轉折爬梯平台、跨車道埋管、6台逆變器與300×100線槽',
     suitableFor: '鐵皮浪板廠房、多棟工業廠區、物流倉庫',
@@ -113,31 +147,477 @@ export const SOLAR_PRODUCTS: SolarProductSpec[] = [
     badgeColor: 'from-amber-600 to-orange-800',
   },
   {
-    id: 'ground_mount',
-    code: '6',
-    name: '地面型',
-    subtitle: '山坡地/平地 RC 基礎單雙柱支架與特高壓升壓併網',
-    application: '大型地面/山坡地光電案場',
-    features: 'A/B單柱順坡+C/D雙柱階梯、272座二次植筋加高柱墩、18×5m掛箱鋼棚(16逆變器)、2150kVA升壓站&開關站(MOF)、滯洪池DET1/2雙層溢水牆',
-    suitableFor: '山坡地變更、閒置農牧/工業用地、大型特高壓併網案場',
-    defaultDripHeight: 0.85,
-    defaultTiltAngle: 6,
+    id: 'agri_solar',
+    code: '5',
+    groupCode: '5',
+    name: '農電共生',
+    subtitle: '結合農業溫網室、菇舍或透光型高架農棚（兼顧作物受光與農業容許遮蔽率）',
+    application: '精緻農業耕作＋綠能發電',
+    features: '挑高 ≥4.0m 利於農機耕作、透光排佈(遮蔽率≤40%)、結合防蟲網溫室與自動微霧噴灌系統',
+    suitableFor: '有機蔬菜溫網室、茶園、香菇栽培寮、花卉育苗場、畜禽舍',
+    defaultDripHeight: 4.2,
+    defaultTiltAngle: 10,
+    defaultSlopeType: 'gable',
+    defaultBuildingHeight: 0,
+    defaultGroundStyle: 'canopy',
+    badgeColor: 'from-lime-600 to-emerald-800',
+  },
+  {
+    id: 'fish_outdoor',
+    code: '6-1',
+    groupCode: '6',
+    name: '魚電共生（室外型）',
+    subtitle: '戶外養殖魚塭上方設置高抗風熱浸鍍鋅大跨距棚架',
+    application: '戶外養殖漁業＋發電',
+    features: '滴水 ≥4.5m 預留清淤怪手與飼料車動線、HDG ≥100μm 高防蝕、符合 ≤40% 遮蔽率規範',
+    suitableFor: '戶外魚塭、文蛤池、虱目魚/吳郭魚混養池',
+    defaultDripHeight: 4.5,
+    defaultTiltAngle: 10,
     defaultSlopeType: 'single',
     defaultBuildingHeight: 0,
-    defaultGroundStyle: 'rows',
-    badgeColor: 'from-emerald-600 to-green-800',
+    defaultGroundStyle: 'canopy',
+    badgeColor: 'from-sky-600 to-blue-800',
+  },
+  {
+    id: 'fish_indoor',
+    code: '6-2',
+    groupCode: '6',
+    name: '魚電共生（室內型）',
+    subtitle: '結合室內雙斜山形溫室養殖棚與循環水圓桶養殖設施',
+    application: '室內精緻養殖＋發電',
+    features: '可控水溫與光照、防寒害強風、結合盛餘耐蝕浪板與採光通風帶',
+    suitableFor: '室內白蝦養殖場、石斑育苗場、高值化循環水養殖棚',
+    defaultDripHeight: 4.0,
+    defaultTiltAngle: 12,
+    defaultSlopeType: 'gable',
+    defaultBuildingHeight: 0,
+    defaultGroundStyle: 'canopy',
+    badgeColor: 'from-teal-600 to-cyan-800',
   },
 ];
 
+// 頂層「六大太陽能系統產品（1~6）」卡片定義（第 6 項魚電共生內建細分「室外型 / 室內型」）
+export const TOP_SOLAR_PRODUCT_GROUPS: TopSolarProductGroup[] = [
+  {
+    groupCode: '1',
+    name: '風雨球場',
+    subtitle: '多功能運動球場頂棚光電（支援單跨雙坡、雙連跨、單斜看台等多套模板）',
+    application: '運動設施＋發電',
+    suitableFor: '校園、社區、公園、企業園區',
+    badgeColor: 'from-indigo-600 to-blue-900',
+    defaultId: 'sport_court',
+  },
+  {
+    groupCode: '2',
+    name: '地面型',
+    subtitle: '山坡地/平地 RC 基礎單雙柱支架與特高壓/低壓升壓併網',
+    application: '大型地面/山坡地光電案場',
+    suitableFor: '山坡地變更、閒置農牧/工業用地',
+    badgeColor: 'from-emerald-600 to-green-800',
+    defaultId: 'ground_mount',
+  },
+  {
+    groupCode: '3',
+    name: '屋頂棚架型',
+    subtitle: 'RC 平屋頂增設高架鋼構棚架架設模組（免雜照 ≤4.5m / 挑高型）',
+    application: '屋頂空間活化＋發電',
+    suitableFor: 'RC 平屋頂、廠房、辦公大樓',
+    badgeColor: 'from-slate-700 to-slate-900',
+    defaultId: 'roof_canopy',
+  },
+  {
+    groupCode: '4',
+    name: '屋頂平舖型',
+    subtitle: '鋼構廠房斜屋頂平鋪模組（支援四棟廠區、轉折爬梯平台等多套模板）',
+    application: '鋼構廠房斜屋頂發電',
+    suitableFor: '鐵皮浪板廠房、多棟工業廠區、物流倉',
+    badgeColor: 'from-amber-600 to-orange-800',
+    defaultId: 'roof_flush',
+  },
+  {
+    groupCode: '5',
+    name: '農電共生',
+    subtitle: '農業溫網室、菇舍與透光型高架農棚（兼顧作物日照與綠能收益）',
+    application: '精緻農業耕作＋發電',
+    suitableFor: '有機蔬菜溫網室、茶園、菇舍、育苗場',
+    badgeColor: 'from-lime-600 to-emerald-800',
+    defaultId: 'agri_solar',
+  },
+  {
+    groupCode: '6',
+    name: '魚電共生',
+    subtitle: '細分為「室外型（戶外魚塭水車池）」與「室內型（室內溫室養殖棚）」',
+    application: '水產養殖＋發電（室外/室內）',
+    suitableFor: '戶外魚塭、室內白蝦/育苗循環水養殖場',
+    badgeColor: 'from-sky-600 to-teal-800',
+    defaultId: 'fish_outdoor',
+    subTypes: [
+      { id: 'fish_outdoor', label: '室外型', shortDesc: '戶外魚塭棚架' },
+      { id: 'fish_indoor', label: '室內型', shortDesc: '室內養殖溫室' },
+    ],
+  },
+];
+
+// 各產品內建多套範例模板預設參數（日後可無限擴充不同型式模板）
+export const PRODUCT_TEMPLATE_PRESETS: Record<ProductTypeId, ProductTemplatePreset[]> = {
+  sport_court: [
+    {
+      id: 'tpl_sport_shili',
+      productType: 'sport_court',
+      label: '模板① 嵵裡國小單座雙坡無中柱 (156.75kWp)',
+      badge: '標準母版 ①',
+      siteWidth: 35.8,
+      siteLength: 23.2,
+      edgeClearance: 0.95,
+      dripHeight: 7.0,
+      tiltAngle: 6,
+      slopeType: 'gable',
+      panelWidth: 1.34,
+      panelLength: 1.72,
+      panelPower: 550,
+      panelSpacing: 0.04,
+      orientation: 'landscape',
+      hWalkwayCount: 1,
+      hWalkwayWidth: 1.0,
+      vWalkwayCount: 0,
+      vWalkwayWidth: 0.8,
+      scene3DPreset: 'sport_shili_156kw',
+    },
+    {
+      id: 'tpl_sport_double_court',
+      productType: 'sport_court',
+      label: '模板② 雙籃球場連跨大跨距型 (313kWp)',
+      badge: '連跨模板 ②',
+      siteWidth: 36.5,
+      siteLength: 44.0,
+      edgeClearance: 1.0,
+      dripHeight: 7.2,
+      tiltAngle: 6,
+      slopeType: 'gable',
+      panelWidth: 1.134,
+      panelLength: 2.278,
+      panelPower: 590,
+      panelSpacing: 0.04,
+      orientation: 'landscape',
+      hWalkwayCount: 1,
+      hWalkwayWidth: 1.2,
+      vWalkwayCount: 1,
+      vWalkwayWidth: 1.0,
+      scene3DPreset: 'sport_double_313kw',
+    },
+    {
+      id: 'tpl_sport_single_slope',
+      productType: 'sport_court',
+      label: '模板③ 單斜懸臂社區球場型 (132kWp)',
+      badge: '單斜模板 ③',
+      siteWidth: 32.0,
+      siteLength: 20.0,
+      edgeClearance: 0.8,
+      dripHeight: 6.5,
+      tiltAngle: 7,
+      slopeType: 'single',
+      panelWidth: 1.134,
+      panelLength: 2.278,
+      panelPower: 580,
+      panelSpacing: 0.03,
+      orientation: 'landscape',
+      hWalkwayCount: 1,
+      hWalkwayWidth: 0.9,
+      vWalkwayCount: 0,
+      vWalkwayWidth: 0.8,
+      scene3DPreset: 'sport_single_132kw',
+    },
+  ],
+  ground_mount: [
+    {
+      id: 'tpl_gm_houli',
+      productType: 'ground_mount',
+      label: '模板① 后里牛稠坑山坡地單雙柱母版 (2,015kWp)',
+      badge: '山坡地母版 ①',
+      siteWidth: 60.0,
+      siteLength: 42.0,
+      edgeClearance: 1.2,
+      dripHeight: 0.85,
+      tiltAngle: 6,
+      slopeType: 'single',
+      groundMountStyle: 'rows',
+      panelWidth: 1.038,
+      panelLength: 1.755,
+      panelPower: 385,
+      panelSpacing: 0.025,
+      orientation: 'portrait',
+      hWalkwayCount: 2,
+      hWalkwayWidth: 2.4,
+      vWalkwayCount: 1,
+      vWalkwayWidth: 1.5,
+      scene3DPreset: 'gm_houli_2015kw',
+    },
+    {
+      id: 'tpl_gm_flat_499',
+      productType: 'ground_mount',
+      label: '模板② 平地前後雙柱低壓併網型 (499kWp級)',
+      badge: '平地雙柱 ②',
+      siteWidth: 58.0,
+      siteLength: 48.0,
+      edgeClearance: 1.5,
+      dripHeight: 0.9,
+      tiltAngle: 12,
+      slopeType: 'single',
+      groundMountStyle: 'rows',
+      panelWidth: 1.134,
+      panelLength: 2.278,
+      panelPower: 590,
+      panelSpacing: 0.03,
+      orientation: 'portrait',
+      hWalkwayCount: 3,
+      hWalkwayWidth: 2.2,
+      vWalkwayCount: 1,
+      vWalkwayWidth: 1.5,
+      scene3DPreset: 'gm_flat_499kw',
+    },
+  ],
+  roof_canopy: [
+    {
+      id: 'tpl_rc_low_45m',
+      productType: 'roof_canopy',
+      label: '模板① 免雜照 4.5m 以下單斜平屋頂棚架',
+      badge: '免雜照模板 ①',
+      siteWidth: 32.0,
+      siteLength: 20.0,
+      edgeClearance: 0.8,
+      dripHeight: 2.6,
+      tiltAngle: 8,
+      slopeType: 'single',
+      buildingHeight: 9.0,
+      panelWidth: 1.134,
+      panelLength: 2.278,
+      panelPower: 590,
+      panelSpacing: 0.03,
+      orientation: 'portrait',
+      hWalkwayCount: 1,
+      hWalkwayWidth: 0.8,
+      vWalkwayCount: 1,
+      vWalkwayWidth: 0.8,
+    },
+    {
+      id: 'tpl_rc_high_9m',
+      productType: 'roof_canopy',
+      label: '模板② 挑高 4.5m~9m 機電設備層高架棚',
+      badge: '挑高雜照 ②',
+      siteWidth: 42.0,
+      siteLength: 26.0,
+      edgeClearance: 1.0,
+      dripHeight: 4.5,
+      tiltAngle: 10,
+      slopeType: 'single',
+      buildingHeight: 12.0,
+      panelWidth: 1.134,
+      panelLength: 2.278,
+      panelPower: 590,
+      panelSpacing: 0.03,
+      orientation: 'portrait',
+      hWalkwayCount: 1,
+      hWalkwayWidth: 1.0,
+      vWalkwayCount: 1,
+      vWalkwayWidth: 1.0,
+    },
+  ],
+  roof_flush: [
+    {
+      id: 'tpl_rf_xinshi',
+      productType: 'roof_flush',
+      label: '模板① 新市三廠四棟廠房母版 (496.78kWp)',
+      badge: '四棟母版 ①',
+      siteWidth: 68.0,
+      siteLength: 19.2,
+      edgeClearance: 1.0,
+      dripHeight: 0.24,
+      tiltAngle: 6,
+      slopeType: 'gable',
+      buildingHeight: 10.35,
+      panelWidth: 1.134,
+      panelLength: 2.278,
+      panelPower: 590,
+      panelSpacing: 0.03,
+      orientation: 'landscape',
+      hWalkwayCount: 1,
+      hWalkwayWidth: 0.8,
+      vWalkwayCount: 2,
+      vWalkwayWidth: 0.35,
+      scene3DPreset: 'rf_xinshi_496kw',
+    },
+    {
+      id: 'tpl_rf_single_factory',
+      productType: 'roof_flush',
+      label: '模板② 單棟標準雙斜鋼構廠房型 (248kWp)',
+      badge: '單棟廠房 ②',
+      siteWidth: 48.0,
+      siteLength: 28.0,
+      edgeClearance: 0.9,
+      dripHeight: 0.24,
+      tiltAngle: 8,
+      slopeType: 'gable',
+      buildingHeight: 8.5,
+      panelWidth: 1.134,
+      panelLength: 2.278,
+      panelPower: 590,
+      panelSpacing: 0.03,
+      orientation: 'landscape',
+      hWalkwayCount: 1,
+      hWalkwayWidth: 0.8,
+      vWalkwayCount: 1,
+      vWalkwayWidth: 0.6,
+      scene3DPreset: 'rf_single_248kw',
+    },
+  ],
+  agri_solar: [
+    {
+      id: 'tpl_agri_greenhouse',
+      productType: 'agri_solar',
+      label: '模板① 透光型有機蔬菜溫網室 (遮蔽率≤40%)',
+      badge: '透光農棚 ①',
+      siteWidth: 36.0,
+      siteLength: 28.0,
+      edgeClearance: 1.0,
+      dripHeight: 4.2,
+      tiltAngle: 10,
+      slopeType: 'gable',
+      panelWidth: 1.134,
+      panelLength: 2.278,
+      panelPower: 580,
+      panelSpacing: 0.65,
+      orientation: 'landscape',
+      hWalkwayCount: 2,
+      hWalkwayWidth: 1.8,
+      vWalkwayCount: 2,
+      vWalkwayWidth: 1.8,
+    },
+    {
+      id: 'tpl_agri_mushroom',
+      productType: 'agri_solar',
+      label: '模板② 菇類栽培密閉環控農舍型',
+      badge: '環控菇舍 ②',
+      siteWidth: 40.0,
+      siteLength: 22.0,
+      edgeClearance: 0.8,
+      dripHeight: 4.0,
+      tiltAngle: 12,
+      slopeType: 'gable',
+      panelWidth: 1.134,
+      panelLength: 2.278,
+      panelPower: 590,
+      panelSpacing: 0.04,
+      orientation: 'portrait',
+      hWalkwayCount: 1,
+      hWalkwayWidth: 1.0,
+      vWalkwayCount: 1,
+      vWalkwayWidth: 1.2,
+    },
+  ],
+  fish_outdoor: [
+    {
+      id: 'tpl_fish_out_pond',
+      productType: 'fish_outdoor',
+      label: '模板① 戶外魚塭大跨距抗風棚架 (≤40%遮蔽)',
+      badge: '魚塭棚架 ①',
+      siteWidth: 45.0,
+      siteLength: 32.0,
+      edgeClearance: 1.2,
+      dripHeight: 4.5,
+      tiltAngle: 10,
+      slopeType: 'single',
+      panelWidth: 1.134,
+      panelLength: 2.278,
+      panelPower: 590,
+      panelSpacing: 0.45,
+      orientation: 'portrait',
+      hWalkwayCount: 2,
+      hWalkwayWidth: 2.2,
+      vWalkwayCount: 1,
+      vWalkwayWidth: 1.5,
+    },
+    {
+      id: 'tpl_fish_out_dike',
+      productType: 'fish_outdoor',
+      label: '模板② 魚塭池岸土堤帶狀架設型',
+      badge: '池岸土堤 ②',
+      siteWidth: 56.0,
+      siteLength: 16.0,
+      edgeClearance: 0.8,
+      dripHeight: 4.2,
+      tiltAngle: 10,
+      slopeType: 'single',
+      panelWidth: 1.134,
+      panelLength: 2.278,
+      panelPower: 590,
+      panelSpacing: 0.04,
+      orientation: 'portrait',
+      hWalkwayCount: 0,
+      hWalkwayWidth: 1.0,
+      vWalkwayCount: 1,
+      vWalkwayWidth: 1.2,
+    },
+  ],
+  fish_indoor: [
+    {
+      id: 'tpl_fish_in_gable',
+      productType: 'fish_indoor',
+      label: '模板① 雙斜山形室內白蝦/育苗溫室棚',
+      badge: '室內溫室 ①',
+      siteWidth: 38.0,
+      siteLength: 24.0,
+      edgeClearance: 0.8,
+      dripHeight: 4.0,
+      tiltAngle: 12,
+      slopeType: 'gable',
+      panelWidth: 1.134,
+      panelLength: 2.278,
+      panelPower: 590,
+      panelSpacing: 0.03,
+      orientation: 'landscape',
+      hWalkwayCount: 1,
+      hWalkwayWidth: 0.9,
+      vWalkwayCount: 1,
+      vWalkwayWidth: 0.9,
+    },
+    {
+      id: 'tpl_fish_in_ras',
+      productType: 'fish_indoor',
+      label: '模板② 大型循環水養殖廠房型 (RAS)',
+      badge: '循環水廠 ②',
+      siteWidth: 52.0,
+      siteLength: 28.0,
+      edgeClearance: 1.0,
+      dripHeight: 4.8,
+      tiltAngle: 8,
+      slopeType: 'gable',
+      panelWidth: 1.134,
+      panelLength: 2.278,
+      panelPower: 590,
+      panelSpacing: 0.03,
+      orientation: 'landscape',
+      hWalkwayCount: 1,
+      hWalkwayWidth: 1.0,
+      vWalkwayCount: 2,
+      vWalkwayWidth: 0.8,
+    },
+  ],
+};
+
 export default function SolarModuleSim() {
+  const { token } = useAuthStore();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  // --- 六大產品選擇狀態 ---
-  const initialProduct = (searchParams.get('product') as ProductTypeId) || 'fish_outdoor';
+  // --- 六大產品選擇狀態 (1.風雨球場 ~ 6.魚電共生[室外/室內]) ---
+  const initialProduct = (searchParams.get('product') as ProductTypeId) || 'sport_court';
   const [productType, setProductType] = useState<ProductTypeId>(
-    SOLAR_PRODUCTS.some(p => p.id === initialProduct) ? initialProduct : 'fish_outdoor'
+    SOLAR_PRODUCTS.some(p => p.id === initialProduct) ? initialProduct : 'sport_court'
   );
+  const [activeTemplateId, setActiveTemplateId] = useState<string>(
+    searchParams.get('template') || PRODUCT_TEMPLATE_PRESETS[initialProduct]?.[0]?.id || 'tpl_sport_shili'
+  );
+  const [kbTemplates, setKbTemplates] = useState<any[]>([]);
   const [showRefImageModal, setShowRefImageModal] = useState(false);
   const [viewMode, setViewMode] = useState<'split' | '3d' | '2d'>('split');
 
@@ -181,68 +661,105 @@ export default function SolarModuleSim() {
     [productType]
   );
 
-  // 當切換產品時，自動套用該產品的預設結構與範例母版參數
-  const handleSelectProduct = (prod: SolarProductSpec) => {
-    setProductType(prod.id);
-    setDripHeight(prod.defaultDripHeight);
-    setTiltAngle(prod.defaultTiltAngle);
-    setSlopeType(prod.defaultSlopeType);
-    if (prod.defaultBuildingHeight > 0) {
-      setBuildingHeight(prod.defaultBuildingHeight);
+  // 載入知識庫中各產品已建立的多套範例模板清單（讓知識庫新增的模板也能在模擬器顯示）
+  useEffect(() => {
+    if (!token) return;
+    axios
+      .get('/api/knowledge-base', { headers: { Authorization: `Bearer ${token}` } })
+      .then(res => {
+        if (Array.isArray(res.data?.templates)) {
+          setKbTemplates(res.data.templates);
+        }
+      })
+      .catch(() => {});
+  }, [token]);
+
+  const applyTemplatePreset = useCallback((tpl: ProductTemplatePreset) => {
+    setProductType(tpl.productType);
+    setActiveTemplateId(tpl.id);
+    setSiteWidth(tpl.siteWidth);
+    setSiteLength(tpl.siteLength);
+    setEdgeClearance(tpl.edgeClearance);
+    setDripHeight(tpl.dripHeight);
+    setTiltAngle(tpl.tiltAngle);
+    setSlopeType(tpl.slopeType);
+    if (tpl.buildingHeight !== undefined && tpl.buildingHeight > 0) {
+      setBuildingHeight(tpl.buildingHeight);
     }
-    setGroundMountStyle(prod.defaultGroundStyle);
-    if (prod.id === 'sport_court') {
-      // 嚴格對齊《風雨球場設計模板》（澎湖嵵裡國小 156.75kWp：19排 × 15列 = 285片 × 550Wp）
-      // 西側 G 軸山牆端預留橫向維修走道區、中央軸 3 屋脊預留縱向維修走道區，確保走道與 285 片模組零重疊
-      setSiteWidth(35.8);
-      setSiteLength(23.2);
-      setEdgeClearance(0.95);
-      setPanelWidth(1.34);
-      setPanelLength(1.72);
-      setPanelPower(550);
-      setPanelSpacing(0.04);
-      setOrientation('landscape');
-      setHWalkwayCount(1);
-      setHWalkwayWidth(1.0);
-      setVWalkwayCount(0);
-    } else if (prod.id === 'roof_flush') {
-      // 嚴格對齊《屋頂平鋪型設計模板》（台南新市三廠 496.78kWp：同昱 GTEC-590Wp 2.278×1.134m，屋脊與橫向 300~600mm 檢修分隔步道）
-      setSiteWidth(68.0);
-      setSiteLength(19.2);
-      setEdgeClearance(1.0);
-      setPanelWidth(1.134);
-      setPanelLength(2.278);
-      setPanelPower(590);
-      setPanelSpacing(0.03);
-      setOrientation('landscape');
-      setHWalkwayCount(1);
-      setHWalkwayWidth(0.8);
-      setVWalkwayCount(2);
-      setVWalkwayWidth(0.35);
-    } else if (prod.id === 'ground_mount') {
-      // 嚴格對齊《地面型設計模板》（台中后里牛稠坑段 2,015.475kWp：385Wp 模組 1.755×1.038m、單/雙柱 RH150×75 支架、6° 傾角、檢修農路）
-      setSiteWidth(60.0);
-      setSiteLength(42.0);
-      setEdgeClearance(1.2);
-      setPanelWidth(1.038);
-      setPanelLength(1.755);
-      setPanelPower(385);
-      setPanelSpacing(0.025);
-      setOrientation('portrait');
-      setHWalkwayCount(2);
-      setHWalkwayWidth(2.4);
-      setVWalkwayCount(1);
-      setVWalkwayWidth(1.5);
+    if (tpl.groundMountStyle) {
+      setGroundMountStyle(tpl.groundMountStyle);
     }
-  };
+    setPanelWidth(tpl.panelWidth);
+    setPanelLength(tpl.panelLength);
+    setPanelPower(tpl.panelPower);
+    setPanelSpacing(tpl.panelSpacing);
+    setOrientation(tpl.orientation);
+    setHWalkwayCount(tpl.hWalkwayCount);
+    setHWalkwayWidth(tpl.hWalkwayWidth);
+    setVWalkwayCount(tpl.vWalkwayCount);
+    setVWalkwayWidth(tpl.vWalkwayWidth);
+  }, []);
+
+  // 當切換產品時，自動套用該產品第一套範例母版參數
+  const handleSelectProduct = useCallback(
+    (prod: SolarProductSpec, preferredTemplateId?: string) => {
+      const presets = PRODUCT_TEMPLATE_PRESETS[prod.id] || [];
+      const targetPreset =
+        (preferredTemplateId && presets.find(t => t.id === preferredTemplateId)) || presets[0];
+      if (targetPreset) {
+        applyTemplatePreset(targetPreset);
+        if (preferredTemplateId) {
+          setActiveTemplateId(preferredTemplateId);
+        }
+        return;
+      }
+      setProductType(prod.id);
+      setDripHeight(prod.defaultDripHeight);
+      setTiltAngle(prod.defaultTiltAngle);
+      setSlopeType(prod.defaultSlopeType);
+      if (prod.defaultBuildingHeight > 0) {
+        setBuildingHeight(prod.defaultBuildingHeight);
+      }
+      setGroundMountStyle(prod.defaultGroundStyle);
+    },
+    [applyTemplatePreset]
+  );
 
   useEffect(() => {
-    const paramProd = searchParams.get('product') as ProductTypeId;
-    const found = SOLAR_PRODUCTS.find(p => p.id === paramProd);
+    const paramProd = (searchParams.get('product') as ProductTypeId) || 'sport_court';
+    const paramTpl = searchParams.get('template') || undefined;
+    const found = SOLAR_PRODUCTS.find(p => p.id === paramProd) || SOLAR_PRODUCTS[0];
     if (found) {
-      handleSelectProduct(found);
+      handleSelectProduct(found, paramTpl);
     }
-  }, [searchParams]);
+  }, [searchParams, handleSelectProduct]);
+
+  // 合併內建範例模板與知識庫自訂新增之模板套組
+  const availableTemplatesForCurrentProduct = useMemo(() => {
+    const builtIns = PRODUCT_TEMPLATE_PRESETS[productType] || [];
+    const builtInIds = new Set(builtIns.map(b => b.id));
+    const extraKbTpls: ProductTemplatePreset[] = kbTemplates
+      .filter(kt => kt.categoryId === productType && !builtInIds.has(kt.id))
+      .map((kt, idx) => {
+        const base = builtIns[0] || PRODUCT_TEMPLATE_PRESETS.sport_court[0];
+        return {
+          ...base,
+          id: kt.id,
+          productType,
+          label: `${kt.shortName || kt.name}${kt.capacityKw ? ` (${kt.capacityKw})` : ''}`,
+          badge: `知識庫自訂模板 #${idx + 1}`,
+          scene3DPreset: kt.scene3DPreset || 'custom_kb',
+        };
+      });
+    return [...builtIns, ...extraKbTpls];
+  }, [productType, kbTemplates]);
+
+  const currentActiveTemplate = useMemo(
+    () =>
+      availableTemplatesForCurrentProduct.find(t => t.id === activeTemplateId) ||
+      availableTemplatesForCurrentProduct[0],
+    [availableTemplatesForCurrentProduct, activeTemplateId]
+  );
 
   // --- 互動邏輯 ---
   const togglePanel = useCallback(
@@ -586,6 +1103,51 @@ export default function SolarModuleSim() {
       );
     }
 
+    if (productType === 'agri_solar') {
+      // ⑤ 農電共生：挑高農棚溫網室 + 作物土壟畦溝與透光模組排佈
+      const yWallTop = yGround - 16;
+      const yRidge = yWallTop - rise;
+      return (
+        <g>
+          {/* 農業畦溝與作物示意 */}
+          {[24, 34, 44, 56, 66, 76].map((bx, i) => (
+            <g key={i}>
+              <rect x={bx - 3} y={yGround - 2.2} width="6" height="2.2" rx="0.8" fill="#78350f" />
+              <circle cx={bx - 1.2} cy={yGround - 3.2} r="1.4" fill="#16a34a" />
+              <circle cx={bx + 1.2} cy={yGround - 3.4} r="1.5" fill="#22c55e" />
+            </g>
+          ))}
+          <line x1={spanLeft} y1={yGround} x2={spanLeft} y2={yWallTop} stroke="#334155" strokeWidth="1.2" />
+          <line x1={spanRight} y1={yGround} x2={spanRight} y2={slopeType === 'gable' ? yWallTop : yRidge} stroke="#334155" strokeWidth="1.2" />
+          {slopeType === 'gable' ? (
+            <>
+              <polyline
+                points={`${spanLeft - 2},${yWallTop + 0.4} ${cx},${yRidge} ${spanRight + 2},${yWallTop + 0.4}`}
+                fill="none"
+                stroke="#334155"
+                strokeWidth="1.2"
+              />
+              <polyline
+                points={`${spanLeft - 1},${yWallTop - 0.5} ${cx},${yRidge - 0.9} ${spanRight + 1},${yWallTop - 0.5}`}
+                fill="none"
+                stroke="#2563eb"
+                strokeWidth="1.8"
+                strokeDasharray="5,2.5"
+              />
+            </>
+          ) : (
+            <>
+              <line x1={spanLeft - 2} y1={yWallTop + 0.4} x2={spanRight + 2} y2={yRidge} stroke="#334155" strokeWidth="1.2" />
+              <line x1={spanLeft - 1} y1={yWallTop - 0.5} x2={spanRight + 1} y2={yRidge - 0.9} stroke="#2563eb" strokeWidth="1.8" strokeDasharray="5,2.5" />
+            </>
+          )}
+          <text x={cx} y={yGround + 4} fontSize="2.6" fill="#334155" fontWeight="bold" textAnchor="middle">
+            農電共生透光溫網室棚架（挑高 {dripHeight}m / 傾角 {tiltAngle}°）
+          </text>
+        </g>
+      );
+    }
+
     // ⑥ 地面型：於地面設置支架架設模組 (約 10°~30°)
     const yLow = yGround - 8;
     const yHigh = yLow - rise * 1.1;
@@ -657,28 +1219,36 @@ export default function SolarModuleSim() {
       </header>
 
       <div className="max-w-[1440px] mx-auto px-4 lg:px-6 pt-5 space-y-5">
-        {/* 步驟 1：六大太陽能系統型態選擇器 */}
-        <section className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        {/* 步驟 1：六大太陽能系統型態選擇器（1.風雨球場 ~ 6.魚電共生[室外/室內]）+ 多套範例模板切換 */}
+        <section className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
               <Box size={18} className="text-blue-600" />
-              STEP 1. 選擇太陽能系統產品型態（六大產品）
+              STEP 1. 選擇太陽能系統產品型態（六大產品）與範例模板
             </h2>
             <span className="text-xs text-slate-500">
-              目前選用：<strong className="text-blue-700">{currentProductSpec.code}. {currentProductSpec.name}</strong> — {currentProductSpec.subtitle}
+              目前選用：<strong className="text-blue-700">{currentProductSpec.code}. {currentProductSpec.name}</strong>
+              {currentActiveTemplate ? ` ｜ 範例模板：${currentActiveTemplate.label}` : ''}
             </span>
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-            {SOLAR_PRODUCTS.map(prod => {
-              const isSelected = prod.id === productType;
+            {TOP_SOLAR_PRODUCT_GROUPS.map(grp => {
+              const isGroupSelected = currentProductSpec.groupCode === grp.groupCode;
+              const targetSpec = SOLAR_PRODUCTS.find(p => p.id === grp.defaultId) || SOLAR_PRODUCTS[0];
+
               return (
-                <button
-                  key={prod.id}
-                  type="button"
-                  onClick={() => handleSelectProduct(prod)}
+                <div
+                  key={grp.groupCode}
+                  onClick={() => {
+                    if (!grp.subTypes) {
+                      handleSelectProduct(targetSpec);
+                    } else if (!isGroupSelected) {
+                      handleSelectProduct(targetSpec);
+                    }
+                  }}
                   className={`text-left rounded-xl p-3 border transition-all relative flex flex-col justify-between cursor-pointer ${
-                    isSelected
+                    isGroupSelected
                       ? 'border-blue-600 bg-blue-50/70 ring-2 ring-blue-500/30 shadow-sm'
                       : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50'
                   }`}
@@ -686,28 +1256,96 @@ export default function SolarModuleSim() {
                   <div>
                     <div className="flex items-center justify-between gap-1 mb-1.5">
                       <span
-                        className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-extrabold text-white bg-gradient-to-br ${prod.badgeColor}`}
+                        className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-extrabold text-white bg-gradient-to-br ${grp.badgeColor}`}
                       >
-                        {prod.code}
+                        {grp.groupCode}
                       </span>
-                      {isSelected && <CheckCircle2 size={16} className="text-blue-600 shrink-0" />}
+                      {isGroupSelected && <CheckCircle2 size={16} className="text-blue-600 shrink-0" />}
                     </div>
-                    <div className="font-bold text-sm text-slate-800 leading-snug">{prod.name}</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-2">{prod.subtitle}</div>
+                    <div className="font-bold text-sm text-slate-800 leading-snug">{grp.name}</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-2">{grp.subtitle}</div>
+
+                    {/* 第 6 項「魚電共生」內建室外型 / 室內型細分切換鈕 */}
+                    {grp.subTypes && grp.subTypes.length > 0 && (
+                      <div className="mt-2 grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-lg">
+                        {grp.subTypes.map(sub => {
+                          const subActive = productType === sub.id;
+                          const subSpec = SOLAR_PRODUCTS.find(p => p.id === sub.id)!;
+                          return (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                handleSelectProduct(subSpec);
+                              }}
+                              className={`py-1 px-1.5 rounded text-[11px] font-extrabold transition-all cursor-pointer ${
+                                subActive
+                                  ? 'bg-blue-600 text-white shadow-2xs'
+                                  : 'text-slate-600 hover:bg-white hover:text-blue-700'
+                              }`}
+                            >
+                              {sub.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                   <div className="mt-2 pt-2 border-t border-slate-200/70 text-[11px] text-slate-600 space-y-0.5">
                     <div className="truncate">
                       <span className="font-semibold text-slate-700">應用：</span>
-                      {prod.application}
+                      {grp.application}
                     </div>
                     <div className="truncate">
                       <span className="font-semibold text-slate-700">適用：</span>
-                      {prod.suitableFor}
+                      {grp.suitableFor}
                     </div>
                   </div>
-                </button>
+                </div>
               );
             })}
+          </div>
+
+          {/* 同一產品之多套範例模板切換列 */}
+          <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-extrabold text-slate-700 flex items-center gap-1 mr-1">
+                <FolderOpen size={14} className="text-indigo-600" />
+                【{currentProductSpec.name}】範例模板切換（共 {availableTemplatesForCurrentProduct.length} 套）：
+              </span>
+              {availableTemplatesForCurrentProduct.map(tpl => {
+                const isTplActive = currentActiveTemplate?.id === tpl.id;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => applyTemplatePreset(tpl)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
+                      isTplActive
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50'
+                    }`}
+                  >
+                    <span
+                      className={`text-[10px] px-1.5 py-0.2 rounded font-extrabold ${
+                        isTplActive ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-800'
+                      }`}
+                    >
+                      {tpl.badge}
+                    </span>
+                    <span>{tpl.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate(`/simulators?product=${productType}`)}
+              className="text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer"
+            >
+              前往知識庫管理/上傳更多【{currentProductSpec.name}】模板圖說 ➔
+            </button>
           </div>
         </section>
 
@@ -816,7 +1454,10 @@ export default function SolarModuleSim() {
                   </div>
                 </div>
 
-                {(productType === 'sport_court' || productType === 'roof_flush' || productType === 'fish_indoor') && (
+                {(productType === 'sport_court' ||
+                  productType === 'roof_flush' ||
+                  productType === 'agri_solar' ||
+                  productType === 'fish_indoor') && (
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1.5">屋面斜度型態</label>
                     <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-lg">
@@ -1221,6 +1862,7 @@ export default function SolarModuleSim() {
                 <div className={viewMode === '3d' ? 'h-[620px]' : 'h-[480px]'}>
                   <SolarSite3DView
                     productType={productType}
+                    activeTemplatePreset={currentActiveTemplate?.scene3DPreset}
                     siteWidth={siteWidth}
                     siteLength={siteLength}
                     edgeClearance={edgeClearance}

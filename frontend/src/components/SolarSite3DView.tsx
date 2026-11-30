@@ -4,12 +4,13 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RotateCcw, Camera, Eye, Play, Pause, Layers, Zap, Maximize2, Minimize2 } from 'lucide-react';
 
 export type ProductTypeId =
-  | 'fish_outdoor'
-  | 'fish_indoor'
   | 'sport_court'
+  | 'ground_mount'
   | 'roof_canopy'
   | 'roof_flush'
-  | 'ground_mount';
+  | 'agri_solar'
+  | 'fish_outdoor'
+  | 'fish_indoor';
 
 export interface PanelItem2D {
   id: string;
@@ -23,6 +24,7 @@ export interface PanelItem2D {
 
 export interface SolarSite3DProps {
   productType: ProductTypeId;
+  activeTemplatePreset?: string;
   siteWidth: number;
   siteLength: number;
   edgeClearance: number;
@@ -114,6 +116,7 @@ function createHBeamBetween(
 
 export default function SolarSite3DView({
   productType,
+  activeTemplatePreset,
   siteWidth,
   siteLength,
   siteShape,
@@ -143,10 +146,20 @@ export default function SolarSite3DView({
   const [showEnvironment, setShowEnvironment] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [cssFullscreenFallback, setCssFullscreenFallback] = useState(false);
-  // 屋頂平鋪型專屬模式：'master_4bldgs' = 新市三廠四棟廠房 496.78kWp 標準母版全景 3D 演示；'custom_single' = 依左側自訂尺寸單棟即時模擬
+  // 屋頂平舖型專屬模式：'master_4bldgs' = 新市三廠四棟廠房 496.78kWp 標準母版全景 3D 演示；'custom_single' = 依左側自訂或切換其他模板模擬
   const [roofFlushSceneMode, setRoofFlushSceneMode] = useState<'master_4bldgs' | 'custom_single'>('master_4bldgs');
-  // 地面型專屬模式：'master_houli' = 台中后里牛稠坑段山坡地 2,015.475kWp (5,235片 / 468柱) 標準母版全景 3D 演示；'custom_single' = 依左側自訂尺寸單區即時模擬
+  // 地面型專屬模式：'master_houli' = 台中后里牛稠坑段山坡地 2,015.475kWp 標準母版全景 3D 演示；'custom_single' = 依左側自訂或切換其他模板模擬
   const [groundMountSceneMode, setGroundMountSceneMode] = useState<'master_houli' | 'custom_single'>('master_houli');
+
+  // 當外層切換不同範例模板預設時，自動同步 3D 母版全景 / 參數化模板模式
+  useEffect(() => {
+    if (!activeTemplatePreset) return;
+    if (productType === 'roof_flush') {
+      setRoofFlushSceneMode(activeTemplatePreset === 'rf_xinshi_496kw' ? 'master_4bldgs' : 'custom_single');
+    } else if (productType === 'ground_mount') {
+      setGroundMountSceneMode(activeTemplatePreset === 'gm_houli_2015kw' ? 'master_houli' : 'custom_single');
+    }
+  }, [activeTemplatePreset, productType]);
 
   const W = Math.max(2, Number(siteWidth) || 20);
   const L = Math.max(2, Number(siteLength) || 15);
@@ -2332,7 +2345,13 @@ export default function SolarSite3DView({
     const worldGroundGeo = new THREE.PlaneGeometry(W + pad * 2, L + pad * 2);
     worldGroundGeo.rotateX(-Math.PI / 2);
     const worldGroundMat = new THREE.MeshStandardMaterial({
-      color: productType === 'ground_mount' || productType === 'sport_court' || productType === 'fish_outdoor' ? 0x86efac : 0xcbd5e1,
+      color:
+        productType === 'ground_mount' ||
+        productType === 'sport_court' ||
+        productType === 'agri_solar' ||
+        productType === 'fish_outdoor'
+          ? 0x86efac
+          : 0xcbd5e1,
       roughness: 0.95,
     });
     const worldGround = new THREE.Mesh(worldGroundGeo, worldGroundMat);
@@ -2649,6 +2668,91 @@ export default function SolarSite3DView({
       } else if (productType === 'ground_mount') {
         const gravelPad = buildExtrudedSlab(0.12, 0, 0x9ca3af, -0.3);
         group.add(gravelPad);
+      } else if (productType === 'agri_solar') {
+        // =====================================================================
+        // ⑤ 農電共生：農業耕作土壟畦溝 + 有機蔬菜/茶樹作物列 + 中央農機通道 + 自動噴灌水管 + 防蟲網溫網室圍網
+        // =====================================================================
+        const soilBase = buildExtrudedSlab(0.14, 0, 0x78350f, -0.4);
+        group.add(soilBase);
+
+        // 中央農機耕作與採收碎石通道
+        const aisleMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(Math.min(2.6, W * 0.14), 0.16, L - 0.6),
+          new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.88 })
+        );
+        aisleMesh.position.set(0, 0.09, 0);
+        aisleMesh.receiveShadow = true;
+        group.add(aisleMesh);
+
+        // 東西兩側栽培土壟畦溝與綠色經濟作物列 + 懸吊微霧噴灌管線
+        const ridgeBedMat = new THREE.MeshStandardMaterial({ color: 0x5c2d0c, roughness: 0.95 });
+        const cropLeafMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.75 });
+        const cropLightMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.7 });
+        const pipeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.3 });
+
+        const halfAisle = Math.min(1.3, W * 0.07) + 0.6;
+        const bedLenX = Math.max(1.5, W / 2 - halfAisle - 0.8);
+        const bedPitchZ = 1.65;
+
+        for (const sideX of [-1, 1]) {
+          const bedCenterX = sideX * (halfAisle + bedLenX / 2);
+          for (let bz = -L / 2 + 1.2; bz <= L / 2 - 1.2; bz += bedPitchZ) {
+            const y2d = bz + L / 2;
+            if (!isInsideFootprint(bedCenterX + W / 2, y2d)) continue;
+
+            // 土壟畦床
+            const bed = new THREE.Mesh(new THREE.BoxGeometry(bedLenX, 0.22, 0.92), ridgeBedMat);
+            bed.position.set(bedCenterX, 0.22, bz);
+            bed.receiveShadow = true;
+            bed.castShadow = true;
+            group.add(bed);
+
+            // 作物植株叢
+            const cropStepX = 0.95;
+            for (let cx = bedCenterX - bedLenX / 2 + 0.45; cx <= bedCenterX + bedLenX / 2 - 0.45; cx += cropStepX) {
+              const bush = new THREE.Mesh(
+                new THREE.SphereGeometry(0.32, 8, 6),
+                Math.abs(Math.round(cx + bz)) % 2 === 0 ? cropLeafMat : cropLightMat
+              );
+              bush.scale.set(1.1, 0.85, 1.0);
+              bush.position.set(cx, 0.46, bz);
+              bush.castShadow = true;
+              group.add(bush);
+            }
+          }
+
+          // 懸吊噴灌支管 (高度 2.3m)
+          group.add(
+            createMemberBetween(
+              new THREE.Vector3(bedCenterX, Math.min(2.3, clearH * 0.62), -L / 2 + 0.8),
+              new THREE.Vector3(bedCenterX, Math.min(2.3, clearH * 0.62), L / 2 - 0.8),
+              0.045,
+              0.045,
+              pipeMat,
+              true
+            )
+          );
+        }
+
+        // 四周半透明農業防蟲網圍網 (高度至簷高)
+        const netMat = new THREE.MeshStandardMaterial({
+          color: 0xecfccb,
+          transparent: true,
+          opacity: 0.24,
+          roughness: 0.6,
+          side: THREE.DoubleSide,
+        });
+        const netH = clearH;
+        const frontNet = new THREE.Mesh(new THREE.PlaneGeometry(W, netH), netMat);
+        frontNet.position.set(0, netH / 2, L / 2);
+        const backNet = frontNet.clone();
+        backNet.position.set(0, netH / 2, -L / 2);
+        const leftNet = new THREE.Mesh(new THREE.PlaneGeometry(L, netH), netMat);
+        leftNet.rotation.y = Math.PI / 2;
+        leftNet.position.set(-W / 2, netH / 2, 0);
+        const rightNet = leftNet.clone();
+        rightNet.position.set(W / 2, netH / 2, 0);
+        group.add(frontNet, backNet, leftNet, rightNet);
       }
     }
 
