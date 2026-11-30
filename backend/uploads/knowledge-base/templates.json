@@ -1,0 +1,14 @@
+[
+  {
+    "id": "tpl_1796027911657_6947",
+    "categoryId": "roof_canopy",
+    "name": "台南保時捷",
+    "shortName": "台南保時捷",
+    "capacityKw": "406.35kwp",
+    "structureType": "W型雙山形5°浪板棚架(RH200/RH250) + R1F/R2F雙屋突 + SUS304護籠梯A/B",
+    "scene3DPreset": "rc_porsche_406kw",
+    "summary": "台南保時捷中心太陽光電系統工程（945片 430Wp / 406.35kWp：主屋頂W型雙山形棚架826片 + R1F/R2F雙屋突119片 + 護籠爬梯A/B）",
+    "isBuiltIn": false,
+    "createdAt": "2026-11-30T08:38:31.657Z"
+  }
+]

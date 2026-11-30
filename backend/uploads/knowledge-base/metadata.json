@@ -1,4 +1,56 @@
-﻿[
+[
+  {
+    "id": "custom_1796028388809_520060",
+    "originalName": "1140425 保時捷 護籠爬梯位置圖 V2.1.pdf",
+    "storedFileName": "1796028388793-575398333.pdf",
+    "categoryId": "roof_canopy",
+    "templateId": "tpl_1796027911657_6947",
+    "templateName": "台南保時捷",
+    "folderKey": "5.拆料圖及組裝圖",
+    "subFolder": "",
+    "note": "",
+    "sizeBytes": 659031,
+    "uploadedAt": "2026-11-30T08:46:28.809Z"
+  },
+  {
+    "id": "custom_1796028271068_934343",
+    "originalName": "1140410 保時捷中心-太陽光電系統工程-簽證圖.pdf",
+    "storedFileName": "1796028271047-47695532.pdf",
+    "categoryId": "roof_canopy",
+    "templateId": "tpl_1796027911657_6947",
+    "templateName": "台南保時捷",
+    "folderKey": "4.結構簽證圖",
+    "subFolder": "",
+    "note": "",
+    "sizeBytes": 2881307,
+    "uploadedAt": "2026-11-30T08:44:31.068Z"
+  },
+  {
+    "id": "custom_1796028271068_436686",
+    "originalName": "1140223保時捷-結構配置圖說v5.dwg",
+    "storedFileName": "1796028270614-527800707.dwg",
+    "categoryId": "roof_canopy",
+    "templateId": "tpl_1796027911657_6947",
+    "templateName": "台南保時捷",
+    "folderKey": "4.結構簽證圖",
+    "subFolder": "",
+    "note": "",
+    "sizeBytes": 53037701,
+    "uploadedAt": "2026-11-30T08:44:31.068Z"
+  },
+  {
+    "id": "custom_1796028199790_11720",
+    "originalName": "1140225保時捷-模組配置圖v3.pdf",
+    "storedFileName": "1796028199779-22548639.pdf",
+    "categoryId": "roof_canopy",
+    "templateId": "tpl_1796027911657_6947",
+    "templateName": "台南保時捷",
+    "folderKey": "1.預算書及模配圖",
+    "subFolder": "",
+    "note": "",
+    "sizeBytes": 414131,
+    "uploadedAt": "2026-11-30T08:43:19.790Z"
+  },
   {
     "id": "custom_civil_f1_rebar",
     "originalName": "基礎鋼筋綁紮示意圖.pdf",
