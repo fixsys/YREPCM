@@ -3247,7 +3247,7 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <label className="text-sm font-bold text-teal-800 flex items-center gap-1.5">
                           <FileText size={16} className="text-teal-600" />
-                          開案執行書 — 加工圖面 & BOM表 查閱與選擇 (可複選)
+                          開案執行書 — 加工圖面 / 機電 / BOM表 查閱與選擇 (可複選)
                         </label>
                         <span className="text-xs text-slate-500">
                           勾選檔名將自動帶入下方「圖號 / 查閱檔案」，點擊右側「查閱」可開啟檔案
@@ -3264,10 +3264,13 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
                         const drawingFiles = projectExecFiles.filter(f =>
                           ['加工圖面', '六、加工圖面'].includes((f.category || '').trim())
                         );
-                        const bomFiles = projectExecFiles.filter(f =>
-                          ['Bom表', 'BOM表', '七、Bom表'].includes((f.category || '').trim())
+                        const mepFiles = projectExecFiles.filter(f =>
+                          ['機電', '七、機電', '機電圖面', '機電施工圖'].includes((f.category || '').trim())
                         );
-                        const allExecFileNames = [...drawingFiles, ...bomFiles]
+                        const bomFiles = projectExecFiles.filter(f =>
+                          ['Bom表', 'BOM表', '七、Bom表', '八、Bom表', '八、BOM表'].includes((f.category || '').trim())
+                        );
+                        const allExecFileNames = [...drawingFiles, ...mepFiles, ...bomFiles]
                           .map(f => (f.file_name || '').trim())
                           .filter(Boolean);
 
@@ -3297,10 +3300,10 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
                           setLaborForm({ ...laborForm, drawing_number: nextAll.join(' ｜ ') });
                         };
 
-                        if (drawingFiles.length === 0 && bomFiles.length === 0) {
+                        if (drawingFiles.length === 0 && mepFiles.length === 0 && bomFiles.length === 0) {
                           return (
                             <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                              此專案之「開案執行書」目前尚未上傳「六、加工圖面」或「七、BOM表」檔案，您可直接於下方手動輸入圖號。
+                              此專案之「開案執行書」目前尚未上傳「六、加工圖面」、「七、機電」或「八、BOM表」檔案，您可直接於下方手動輸入圖號。
                             </div>
                           );
                         }
@@ -3365,7 +3368,20 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
 
                             <div>
                               <div className="text-xs font-bold text-slate-600 mb-1.5">
-                                📋 七、BOM表 ({bomFiles.length} 份)
+                                ⚡ 七、機電 ({mepFiles.length} 份)
+                              </div>
+                              {mepFiles.length > 0 ? (
+                                <div className="space-y-1.5">
+                                  {mepFiles.map(f => renderFileRow(f, '機電', 'bg-amber-100 text-amber-800'))}
+                                </div>
+                              ) : (
+                                <div className="text-xs text-slate-400 pl-2">尚無上傳機電檔案</div>
+                              )}
+                            </div>
+
+                            <div>
+                              <div className="text-xs font-bold text-slate-600 mb-1.5">
+                                📋 八、BOM表 ({bomFiles.length} 份)
                               </div>
                               {bomFiles.length > 0 ? (
                                 <div className="space-y-1.5">

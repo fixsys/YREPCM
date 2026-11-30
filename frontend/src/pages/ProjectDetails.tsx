@@ -5,7 +5,7 @@ import { useAuthStore } from '../store/authStore';
 import RequirementForm from './crm/RequirementForm';
 import ProjectTimeline from '../components/ProjectTimeline';
 import DispatchOrdersTab from '../components/DispatchOrdersTab';
-import { ArrowLeft, Clock, Calendar, User, FileText, Plus, Edit2, Trash2, Paperclip, Building2, AlignLeft, CheckCircle2, UploadCloud, File as FileIcon, Download } from 'lucide-react';
+import { ArrowLeft, Clock, Calendar, User, FileText, Plus, Edit2, Trash2, Paperclip, Building2, AlignLeft, CheckCircle2, UploadCloud, File as FileIcon, Download, GripVertical } from 'lucide-react';
 import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import ProjectWorkflowTab from '../components/ProjectWorkflowTab';
 
@@ -65,8 +65,9 @@ const EXECUTION_BOOK_ITEMS = [
   { indexLabel: '四', category: '採購計畫', departments: ['採購'], legacyAliases: ['採購計畫', '四、採購計畫', '追加項目'] },
   { indexLabel: '五', category: '結構計算書', departments: ['工務部'], legacyAliases: ['結構計算書', '五、結構計算書', '結構計算書及圖說', '結構簽證'] },
   { indexLabel: '六', category: '加工圖面', departments: ['設計部'], legacyAliases: ['加工圖面', '六、加工圖面'] },
-  { indexLabel: '七', category: 'Bom表', departments: ['設計部'], legacyAliases: ['Bom表', 'BOM表', '七、Bom表'] },
-  { indexLabel: '八', category: '內部異常單', departments: [''], legacyAliases: ['內部異常單', '八、內部異常單'] },
+  { indexLabel: '七', category: '機電', departments: ['設計部'], legacyAliases: ['機電', '七、機電', '機電圖面', '機電施工圖'] },
+  { indexLabel: '八', category: 'Bom表', departments: ['設計部'], legacyAliases: ['Bom表', 'BOM表', '七、Bom表', '八、Bom表', '八、BOM表'] },
+  { indexLabel: '九', category: '內部異常單', departments: [''], legacyAliases: ['內部異常單', '八、內部異常單', '九、內部異常單'] },
 ];
 
 const FILE_CATEGORIES = EXECUTION_BOOK_ITEMS.map(item => item.category);
@@ -359,12 +360,19 @@ const ProjectDetails = () => {
   const [templates, setTemplates] = useState<any[]>([]);
   const [projectWorkflow, setProjectWorkflow] = useState<any>(null);
 
-  // File Modal State
+  // File Modal & Drag-and-Drop State
   const [isFileModalOpen, setIsFileModalOpen] = useState(false);
   const [fileCategory, setFileCategory] = useState(FILE_CATEGORIES[0]);
   const [uploadFiles, setUploadFiles] = useState<File[]>([]);
   const [isUploadingFiles, setIsUploadingFiles] = useState(false);
   const [fileSubmitError, setFileSubmitError] = useState('');
+  const [draggingFileId, setDraggingFileId] = useState<string | null>(null);
+  const [dragOverCategory, setDragOverCategory] = useState<string | null>(null);
+  const [moveBannerMsg, setMoveBannerMsg] = useState<string>('');
+
+  const canManageExecutionBookFiles = Boolean(
+    (user?.level && user.level >= 50) || user?.role === 'SystemAdmin'
+  );
 
   // Task Modal State
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -689,6 +697,36 @@ const ProjectDetails = () => {
       fetchData();
     } catch (error: any) {
       alert(error.response?.data?.error || '刪除失敗');
+    }
+  };
+
+  const handleMoveFileToCategory = async (fileId: string, targetCategory: string) => {
+    if (!canManageExecutionBookFiles) return;
+    const targetFile = projectFiles.find((f: any) => f.id === fileId);
+    const targetItemMeta = EXECUTION_BOOK_ITEMS.find(it => it.category === targetCategory);
+    if (!targetFile || !targetItemMeta) return;
+    if (targetItemMeta.legacyAliases.includes(targetFile.category)) return;
+
+    // 樂觀更新畫面，讓拖曳切換零延遲
+    const prevFiles = [...projectFiles];
+    setProjectFiles((curr: any[]) =>
+      curr.map(f => (f.id === fileId ? { ...f, category: targetCategory } : f))
+    );
+
+    try {
+      const res = await axios.patch(
+        `/api/projects/${id}/files/${fileId}/move`,
+        { category: targetCategory },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setProjectFiles((curr: any[]) => curr.map(f => (f.id === fileId ? res.data : f)));
+      setMoveBannerMsg(
+        `已將「${targetFile.file_name}」移至【項次${targetItemMeta.indexLabel}：${targetCategory}】`
+      );
+      setTimeout(() => setMoveBannerMsg(''), 3500);
+    } catch (error: any) {
+      setProjectFiles(prevFiles);
+      alert(error.response?.data?.error || '變更檔案目錄失敗');
     }
   };
 
@@ -1387,6 +1425,12 @@ const ProjectDetails = () => {
                   <p className="text-sm text-slate-500 mt-1">
                     依開案執行書目錄順序由各負責部門同仁分項協作上傳與更新，自動記錄上傳人名稱與時間，並支援整份執行書依序整合成單一 PDF 匯出（含封面、目錄、各章節分隔頁與附件）。
                   </p>
+                  {canManageExecutionBookFiles && (
+                    <p className="text-xs font-semibold text-indigo-600 mt-1.5 flex items-center gap-1.5">
+                      <GripVertical size={14} className="shrink-0" />
+                      管理者提示：可直接按住已上傳檔案卡片「上下拖曳」至任一目標目錄項次放開以變更歸屬目錄（亦支援從電腦直接拖拉檔案進任一項次列上傳）。
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-3">
                   <button
@@ -1406,7 +1450,23 @@ const ProjectDetails = () => {
                 </div>
               </div>
 
-              {/* 開案執行書目錄與分項協作總表 (對照 新目錄v7.docx) */}
+              {moveBannerMsg && (
+                <div className="px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-bold flex items-center justify-between">
+                  <span className="flex items-center gap-2">
+                    <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                    {moveBannerMsg}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMoveBannerMsg('')}
+                    className="text-emerald-600 hover:text-emerald-900 text-xs font-bold cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
+
+              {/* 開案執行書目錄與分項協作總表 */}
               <div className="text-xs text-slate-400 sm:hidden flex items-center gap-1">
                 <span>💡 手機版提示：表格可左右滑動檢視完整欄位與上傳紀錄</span>
               </div>
@@ -1418,7 +1478,9 @@ const ProjectDetails = () => {
                       <th className="py-3 px-4 w-32 min-w-[110px] whitespace-nowrap border-r border-slate-200">項目</th>
                       <th className="py-3 px-3 w-28 min-w-[96px] text-center whitespace-nowrap border-r border-slate-200">負責部門</th>
                       <th className="py-3 px-3 w-28 min-w-[100px] text-center whitespace-nowrap border-r border-slate-200">負責人員</th>
-                      <th className="py-3 px-4 min-w-[280px] border-r border-slate-200">已上傳檔案與協作更新紀錄 (上傳人 / 時間)</th>
+                      <th className="py-3 px-4 min-w-[300px] border-r border-slate-200">
+                        已上傳檔案與協作更新紀錄{canManageExecutionBookFiles ? ' (管理者可按住拖曳更換目錄)' : ' (上傳人 / 時間)'}
+                      </th>
                       <th className="py-3 px-3 w-32 min-w-[124px] text-center whitespace-nowrap">分項上傳</th>
                     </tr>
                   </thead>
@@ -1433,19 +1495,64 @@ const ProjectDetails = () => {
                       if (item.category === '合約') defaultRep = project.salesRep?.name || '';
                       else if (item.category === '施工計畫' || item.category === '結構計算書') defaultRep = project.engRep?.name || '';
                       else if (item.category === '採購計畫') defaultRep = project.procurementRep?.name || '';
-                      else if (item.category === '加工圖面' || item.category === 'Bom表') defaultRep = project.designRep?.name || '';
+                      else if (item.category === '加工圖面' || item.category === '機電' || item.category === 'Bom表') defaultRep = project.designRep?.name || '';
 
                       const responsibleDisplay = uniqueUploaders.length > 0
                         ? uniqueUploaders.join('、')
                         : (defaultRep || '待上傳');
 
+                      const isDropTarget = dragOverCategory === item.category;
+
                       return (
-                        <tr key={item.category} className="hover:bg-slate-50/70 transition-colors">
+                        <tr
+                          key={item.category}
+                          onDragOver={e => {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = draggingFileId ? 'move' : 'copy';
+                            if (dragOverCategory !== item.category) {
+                              setDragOverCategory(item.category);
+                            }
+                          }}
+                          onDragLeave={e => {
+                            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                              setDragOverCategory(prev => (prev === item.category ? null : prev));
+                            }
+                          }}
+                          onDrop={e => {
+                            e.preventDefault();
+                            setDragOverCategory(null);
+                            const movedFileId = e.dataTransfer.getData('application/x-yrpm-file-id');
+                            if (movedFileId && canManageExecutionBookFiles) {
+                              setDraggingFileId(null);
+                              handleMoveFileToCategory(movedFileId, item.category);
+                              return;
+                            }
+                            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                              const externalFiles = Array.from(e.dataTransfer.files);
+                              setFileCategory(item.category);
+                              setUploadFiles(externalFiles);
+                              setFileSubmitError('');
+                              setIsFileModalOpen(true);
+                            }
+                          }}
+                          className={`transition-all ${
+                            isDropTarget
+                              ? 'bg-indigo-50/90 ring-2 ring-inset ring-indigo-500'
+                              : 'hover:bg-slate-50/70'
+                          }`}
+                        >
                           <td className="py-4 px-3 text-center font-bold text-slate-700 whitespace-nowrap border-r border-slate-200 bg-slate-50/50">
                             {item.indexLabel}
                           </td>
                           <td className="py-4 px-4 font-bold text-slate-800 whitespace-nowrap border-r border-slate-200">
-                            {item.category}
+                            <div className="flex flex-col gap-1">
+                              <span>{item.category}</span>
+                              {isDropTarget && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded bg-indigo-600 text-white text-[11px] font-bold animate-pulse w-fit">
+                                  📥 放開移入此目錄
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="py-4 px-3 text-center text-slate-600 whitespace-nowrap border-r border-slate-200">
                             {item.departments.filter(Boolean).length > 0 ? (
@@ -1465,7 +1572,17 @@ const ProjectDetails = () => {
                           </td>
                           <td className="py-3 px-4 border-r border-slate-200">
                             {itemFiles.length === 0 ? (
-                              <span className="text-xs text-slate-400 italic">尚無上傳紀錄</span>
+                              <div
+                                className={`text-xs rounded-lg px-3 py-2 transition-colors ${
+                                  isDropTarget
+                                    ? 'border-2 border-dashed border-indigo-400 bg-white text-indigo-700 font-bold text-center'
+                                    : 'text-slate-400 italic'
+                                }`}
+                              >
+                                {isDropTarget
+                                  ? `放開滑鼠將檔案歸入「項次${item.indexLabel}：${item.category}」`
+                                  : '尚無上傳紀錄'}
+                              </div>
                             ) : (
                               <div className="space-y-2">
                                 {itemFiles.map((file: any) => {
@@ -1478,18 +1595,49 @@ const ProjectDetails = () => {
                                     second: '2-digit',
                                     hour12: false
                                   });
+                                  const isBeingDragged = draggingFileId === file.id;
+
                                   return (
                                     <div
                                       key={file.id}
-                                      className="flex items-center justify-between gap-3 p-2.5 rounded-lg border border-slate-200 bg-white hover:border-blue-300 transition-colors"
+                                      draggable={canManageExecutionBookFiles}
+                                      onDragStart={e => {
+                                        if (!canManageExecutionBookFiles) return;
+                                        e.dataTransfer.effectAllowed = 'move';
+                                        e.dataTransfer.setData('application/x-yrpm-file-id', file.id);
+                                        setDraggingFileId(file.id);
+                                      }}
+                                      onDragEnd={() => {
+                                        setDraggingFileId(null);
+                                        setDragOverCategory(null);
+                                      }}
+                                      title={
+                                        canManageExecutionBookFiles
+                                          ? '按住可拖曳此檔案至其他執行書目錄項次'
+                                          : undefined
+                                      }
+                                      className={`flex items-center justify-between gap-3 p-2.5 rounded-lg border transition-all ${
+                                        isBeingDragged
+                                          ? 'opacity-45 border-indigo-400 bg-indigo-50 scale-[0.99]'
+                                          : 'border-slate-200 bg-white hover:border-blue-300'
+                                      } ${canManageExecutionBookFiles ? 'cursor-grab active:cursor-grabbing' : ''}`}
                                     >
-                                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                                      <div className="flex items-start gap-2 min-w-0 flex-1">
+                                        {canManageExecutionBookFiles && (
+                                          <span
+                                            className="text-slate-400 hover:text-indigo-600 mt-0.5 shrink-0"
+                                            title="按住拖曳以更換目錄"
+                                          >
+                                            <GripVertical size={16} />
+                                          </span>
+                                        )}
                                         <FileIcon size={18} className="text-blue-500 flex-shrink-0 mt-0.5" />
                                         <div className="min-w-0 flex-1">
                                           <a
                                             href={`${file.file_path}`}
                                             target="_blank"
                                             rel="noopener noreferrer"
+                                            draggable={false}
                                             className="text-sm font-semibold text-blue-600 hover:underline break-all block"
                                           >
                                             {file.file_name}
@@ -1504,15 +1652,33 @@ const ProjectDetails = () => {
                                           </div>
                                         </div>
                                       </div>
-                                      {((user?.level && user.level >= 100) || user?.role === 'SystemAdmin' || user?.id === file.uploaded_by) && (
-                                        <button
-                                          onClick={() => handleDeleteFile(file.id)}
-                                          title="刪除此檔案"
-                                          className="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors flex-shrink-0"
-                                        >
-                                          <Trash2 size={15} />
-                                        </button>
-                                      )}
+
+                                      <div className="flex items-center gap-1.5 shrink-0">
+                                        {canManageExecutionBookFiles && (
+                                          <select
+                                            value={item.category}
+                                            onClick={e => e.stopPropagation()}
+                                            onChange={e => handleMoveFileToCategory(file.id, e.target.value)}
+                                            title="快速切換此檔案所屬目錄"
+                                            className="text-xs border border-slate-200 hover:border-indigo-300 bg-slate-50 text-slate-600 rounded-md px-1.5 py-1 outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+                                          >
+                                            {EXECUTION_BOOK_ITEMS.map(opt => (
+                                              <option key={opt.category} value={opt.category}>
+                                                {opt.indexLabel}、{opt.category}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        )}
+                                        {((user?.level && user.level >= 100) || user?.role === 'SystemAdmin' || user?.id === file.uploaded_by) && (
+                                          <button
+                                            onClick={() => handleDeleteFile(file.id)}
+                                            title="刪除此檔案"
+                                            className="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors flex-shrink-0"
+                                          >
+                                            <Trash2 size={15} />
+                                          </button>
+                                        )}
+                                      </div>
                                     </div>
                                   );
                                 })}

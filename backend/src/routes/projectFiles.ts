@@ -36,8 +36,9 @@ export const EXECUTION_BOOK_ITEMS = [
   { indexLabel: '四', category: '採購計畫', departments: ['採購'], legacyAliases: ['採購計畫', '四、採購計畫', '追加項目'] },
   { indexLabel: '五', category: '結構計算書', departments: ['工務部'], legacyAliases: ['結構計算書', '五、結構計算書', '結構計算書及圖說'] },
   { indexLabel: '六', category: '加工圖面', departments: ['設計部'], legacyAliases: ['加工圖面', '六、加工圖面'] },
-  { indexLabel: '七', category: 'Bom表', departments: ['設計部'], legacyAliases: ['Bom表', 'BOM表', '七、Bom表'] },
-  { indexLabel: '八', category: '內部異常單', departments: [''], legacyAliases: ['內部異常單', '八、內部異常單'] },
+  { indexLabel: '七', category: '機電', departments: ['設計部'], legacyAliases: ['機電', '七、機電', '機電圖面', '機電施工圖'] },
+  { indexLabel: '八', category: 'Bom表', departments: ['設計部'], legacyAliases: ['Bom表', 'BOM表', '七、Bom表', '八、Bom表', '八、BOM表'] },
+  { indexLabel: '九', category: '內部異常單', departments: [''], legacyAliases: ['內部異常單', '八、內部異常單', '九、內部異常單'] },
 ];
 
 // Get files for project
@@ -226,7 +227,7 @@ router.get('/export-pdf', authenticateToken, async (req: AuthRequest, res) => {
 
       if (item.category === '採購計畫') return project.procurementRep?.name || '';
       if (item.category === '結構計算書') return project.engRep?.name || '';
-      if (item.category === '加工圖面' || item.category === 'Bom表') return project.designRep?.name || '';
+      if (item.category === '加工圖面' || item.category === '機電' || item.category === 'Bom表') return project.designRep?.name || '';
       return '';
     };
 
@@ -819,9 +820,9 @@ router.get('/export-pdf', authenticateToken, async (req: AuthRequest, res) => {
       }
     }
 
-    updateProgress(95, '正在封裝並壓縮最終 PDF 執行書...', '寫入完整頁面索引與輸出串流', 8);
+    updateProgress(95, '正在封裝並壓縮最終 PDF 執行書...', '寫入完整頁面索引與輸出串流', EXECUTION_BOOK_ITEMS.length);
     const finalPdfBytes = await mergedPdf.save();
-    updateProgress(100, '匯出完成！正在啟動瀏覽器下載...', `${project.project_code}_開案執行書.pdf`, 8);
+    updateProgress(100, '匯出完成！正在啟動瀏覽器下載...', `${project.project_code}_開案執行書.pdf`, EXECUTION_BOOK_ITEMS.length);
 
     const safeFilename = encodeURIComponent(`${project.project_code}_開案執行書.pdf`);
     res.setHeader('Content-Type', 'application/pdf');
@@ -834,6 +835,53 @@ router.get('/export-pdf', authenticateToken, async (req: AuthRequest, res) => {
     if (browser) {
       await browser.close().catch(() => {});
     }
+  }
+});
+
+// Move file to another execution book category (Managers / Admins only)
+router.patch('/:fileId/move', authenticateToken, async (req: AuthRequest, res) => {
+  if (!req.user) return res.status(401).json({ error: '未授權' });
+  const isManagerOrAdmin =
+    (typeof req.user.level === 'number' && req.user.level >= 50) ||
+    req.user.role === 'SystemAdmin';
+
+  if (!isManagerOrAdmin) {
+    return res.status(403).json({ error: '權限不足，僅管理者可調整檔案所屬目錄' });
+  }
+
+  try {
+    const projectId = req.params.projectId as string;
+    const fileId = req.params.fileId as string;
+    const targetCategory = String(req.body.category || '').trim();
+
+    const validCategories = EXECUTION_BOOK_ITEMS.map(i => i.category);
+    if (!targetCategory || !validCategories.includes(targetCategory)) {
+      return res.status(400).json({ error: '無效的目標目錄項次' });
+    }
+
+    const existing = await prisma.projectFile.findUnique({ where: { id: fileId } });
+    if (!existing || existing.project_id !== projectId) {
+      return res.status(404).json({ error: '找不到指定的檔案' });
+    }
+
+    const updated = await prisma.projectFile.update({
+      where: { id: fileId },
+      data: { category: targetCategory },
+      include: {
+        uploader: {
+          select: {
+            id: true,
+            name: true,
+            department: { select: { name: true } },
+          },
+        },
+      },
+    });
+
+    res.json(updated);
+  } catch (error) {
+    console.error('Move project file error:', error);
+    res.status(500).json({ error: '變更檔案所屬目錄失敗' });
   }
 });
 
