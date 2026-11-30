@@ -145,6 +145,8 @@ export default function SolarSite3DView({
   const [cssFullscreenFallback, setCssFullscreenFallback] = useState(false);
   // 屋頂平鋪型專屬模式：'master_4bldgs' = 新市三廠四棟廠房 496.78kWp 標準母版全景 3D 演示；'custom_single' = 依左側自訂尺寸單棟即時模擬
   const [roofFlushSceneMode, setRoofFlushSceneMode] = useState<'master_4bldgs' | 'custom_single'>('master_4bldgs');
+  // 地面型專屬模式：'master_houli' = 台中后里牛稠坑段山坡地 2,015.475kWp (5,235片 / 468柱) 標準母版全景 3D 演示；'custom_single' = 依左側自訂尺寸單區即時模擬
+  const [groundMountSceneMode, setGroundMountSceneMode] = useState<'master_houli' | 'custom_single'>('master_houli');
 
   const W = Math.max(2, Number(siteWidth) || 20);
   const L = Math.max(2, Number(siteLength) || 15);
@@ -266,12 +268,15 @@ export default function SolarSite3DView({
     }
   }, [autoRotate]);
 
-  // Auto-adjust camera distance nicely when switching productType or roofFlushSceneMode
+  // Auto-adjust camera distance nicely when switching productType or scene modes
   useEffect(() => {
     if (!cameraRef.current || !controlsRef.current) return;
     if (productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs') {
       controlsRef.current.target.set(0, 6.5, 0);
       cameraRef.current.position.set(58, 42, 68);
+    } else if (productType === 'ground_mount' && groundMountSceneMode === 'master_houli') {
+      controlsRef.current.target.set(0, 4.0, -2);
+      cameraRef.current.position.set(86, 56, 98);
     } else {
       const maxDim = Math.max(W, L);
       const targetY = productType === 'roof_canopy' || productType === 'roof_flush' ? bldgH * 0.7 : 3.2;
@@ -279,7 +284,7 @@ export default function SolarSite3DView({
       cameraRef.current.position.set(maxDim * 0.95, maxDim * 0.65 + targetY, maxDim * 1.05);
     }
     controlsRef.current.update();
-  }, [productType, roofFlushSceneMode]);
+  }, [productType, roofFlushSceneMode, groundMountSceneMode]);
 
   // Rebuild 3D geometry whenever parameters or layout change
   useEffect(() => {
@@ -1230,6 +1235,1094 @@ export default function SolarSite3DView({
       frameInst.instanceMatrix.needsUpdate = true;
       cellInst.instanceMatrix.needsUpdate = true;
       group.add(frameInst, cellInst);
+
+      return;
+    }
+
+    // =========================================================================
+    // ★ 產品 6「地面型」標準母版全景模式：台中后里牛稠坑段 115-104 地號 (2,015.475 kWp / 5,235 片 / 468 柱)
+    // 嚴格依據《地面型設計模板》全套圖說繪製：
+    //   1. 山坡地順坡地形 (EL+302.60~EL+308.8) + 貫穿檢修農路 + U型水保排水溝 + 滯洪沉砂池 + 20座雙層溢水牆 (DET-1×9 圓孔Ø135 + DET-2×11 方孔350×180)
+    //   2. A區(1,704片/156單柱) & B區(1,936片/168單柱) 順坡單柱構架 + C區(1,345片/116雙柱) & D區(250片/28雙柱) 階梯前後雙柱構架
+    //   3. 468座 1.0×1.0×0.85m RC重力式獨立基礎 + 272座 C~H型式 300×300 二次植筋加高柱墩 (琥珀橘色高程補償標示) + RH150×75 支架與 C125 檁條
+    //   4. 中央 18.0×5.0m 設備掛箱站雙坡鋼棚 (16台逆變器 INV1-1~2-8 + 16座DC箱 + 監控箱 + 6尺菱形網圍籬)
+    //   5. 中央西側 8.95×5.0m 22.8kV 自設升壓站 (AC1/AC2 + 3770A匯流排 + 3Φ 2150kVA 非晶質油浸變壓器 + VCB + DS+PT + 6尺圍籬)
+    //   6. 北側入口 6.4×5.0m 自設開關站 (DS + MOF計量箱 + LBS) + 5.0×2.0m 台電四路配電場所 + 200m 地下25kV高壓管溝 + #A~#J線槽與跨道路門型高架橋 V2.0
+    // =========================================================================
+    if (productType === 'ground_mount' && groundMountSceneMode === 'master_houli') {
+      // 山坡地地形高程函數：北高(Z負, EL+308.8) 南低(Z正, EL+302.6)，東側(A/B區)坡度較陡、西側(C/D區)階梯緩坡，設備站與滯洪池局部整平
+      const getBaseSlopeY = (x: number, z: number): number => {
+        // 東西向平滑過渡權重 (x=-6..+5 為中央農路過渡帶)
+        const tEast = THREE.MathUtils.clamp((x + 6) / 11, 0, 1);
+        const yWest = 2.75 - z * 0.026; // 西側 C/D 緩坡台地 (北 ~4.2m -> 南 ~1.3m)
+        const yEast = 4.05 - z * 0.058; // 東側 A/B 順坡山坡地 (北 ~7.3m -> 南 ~0.9m)
+        let y = THREE.MathUtils.lerp(yWest, yEast, tEast);
+
+        // 真實山坡地局部微起伏 (解釋為何現場需施作 272 座 C~H 型式二次植筋加高柱墩以維持支架梁面平順)
+        const undulation = 0.24 * Math.sin(x * 0.16 + z * 0.13) + 0.14 * Math.cos(x * 0.27 - z * 0.19);
+        // 農路與設備站周邊減小起伏
+        const roadDist = Math.min(Math.abs(x - 0.5), Math.abs(z + 2.5));
+        const undFactor = THREE.MathUtils.clamp((roadDist - 4.0) / 5.0, 0, 1);
+        y += undulation * undFactor;
+
+        // 1) 中央 18×5m 掛箱站整平平台 (x: 6..27, z: -7..2)
+        if (x >= 5.5 && x <= 28.0 && z >= -7.2 && z <= 2.2) {
+          return 4.15;
+        }
+        // 2) 西側 8.95×5m 升壓站整平平台 (x: -19..-6, z: -7..2)
+        if (x >= -19.5 && x <= -5.5 && z >= -7.2 && z <= 2.2) {
+          return 2.85;
+        }
+        // 3) 北側入口 6.4×5m 開關站 + 台電配電場所整平平台 (x: -24..-5, z: -61..-51)
+        if (x >= -24.5 && x <= -4.5 && z >= -61.5 && z <= -50.5) {
+          return 4.2;
+        }
+        // 4) 西南側水保滯洪沉砂池開挖盆地 (x: -68..-10, z: 34..57)
+        if (x >= -68.5 && x <= -9.5 && z >= 34.0 && z <= 57.5) {
+          const dx = Math.min(x - -68.5, -9.5 - x);
+          const dz = Math.min(z - 34.0, 57.5 - z);
+          const edgeDist = Math.min(dx, dz);
+          if (edgeDist < 2.6) {
+            return THREE.MathUtils.lerp(1.85, 0.35, edgeDist / 2.6);
+          }
+          return 0.35;
+        }
+        return Math.max(0.2, y);
+      };
+
+      // 1. 山坡地環境、農路、U型水保排水溝與滯洪沉砂池 (DET-1/DET-2 雙層溢水牆)
+      if (showEnvironment) {
+        // 外圍遠景基底草坡
+        const outerGroundGeo = new THREE.PlaneGeometry(340, 290);
+        outerGroundGeo.rotateX(-Math.PI / 2);
+        const outerGround = new THREE.Mesh(
+          outerGroundGeo,
+          new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.96 })
+        );
+        outerGround.position.y = -0.35;
+        outerGround.receiveShadow = true;
+        group.add(outerGround);
+
+        // 山坡地主地形網格 (204m × 140m, 頂點高程精準貼合 getBaseSlopeY + 頂點色彩區分草坡/碎石台地/池底)
+        const terrainW = 204;
+        const terrainL = 140;
+        const segX = 88;
+        const segZ = 64;
+        const terrainGeo = new THREE.PlaneGeometry(terrainW, terrainL, segX, segZ);
+        terrainGeo.rotateX(-Math.PI / 2);
+        const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
+        const colors: number[] = [];
+        const cGrassSteep = new THREE.Color(0x65a30d);
+        const cGrassGentle = new THREE.Color(0x84cc16);
+        const cPadGravel = new THREE.Color(0x94a3b8);
+        const cPondBasin = new THREE.Color(0x64748b);
+        const tmpColor = new THREE.Color();
+
+        for (let i = 0; i < posAttr.count; i++) {
+          const vx = posAttr.getX(i) + 8; // 中心略偏東以涵蓋 A/B 廣域坡面 (x: -94..+110)
+          const vz = posAttr.getZ(i);
+          posAttr.setX(i, vx);
+          const vy = getBaseSlopeY(vx, vz);
+          posAttr.setY(i, vy);
+
+          if (vx >= -68.5 && vx <= -9.5 && vz >= 34.0 && vz <= 57.5) {
+            tmpColor.copy(cPondBasin);
+          } else if (
+            Math.abs(vx - 0.5) < 4.2 ||
+            (vz >= -7.2 && vz <= 2.2 && vx >= -20 && vx <= 29) ||
+            (vz >= -61.5 && vz <= -50.5 && vx >= -25 && vx <= -4)
+          ) {
+            tmpColor.copy(cPadGravel);
+          } else {
+            const tH = THREE.MathUtils.clamp((vy - 1.0) / 6.2, 0, 1);
+            tmpColor.copy(cGrassGentle).lerp(cGrassSteep, tH);
+          }
+          colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
+        }
+        terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        terrainGeo.computeVertexNormals();
+        const terrainMesh = new THREE.Mesh(
+          terrainGeo,
+          new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.04 })
+        );
+        terrainMesh.receiveShadow = true;
+        group.add(terrainMesh);
+
+        // 貫穿南北向中央 6m 混凝土檢修農路 (順坡貼地分段鋪設) + 北側聯外道路
+        const roadMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 });
+        const ditchWallMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.8 });
+        const ditchWaterMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.25 });
+        for (let rz = -62; rz < 54; rz += 4) {
+          const z1 = rz;
+          const z2 = rz + 4;
+          const y1 = (getBaseSlopeY(0.5, z1) + getBaseSlopeY(0.5, z1)) * 0.5 + 0.08;
+          const y2 = getBaseSlopeY(0.5, z2) + 0.08;
+          group.add(
+            createMemberBetween(new THREE.Vector3(0.5, y1, z1), new THREE.Vector3(0.5, y2, z2), 5.6, 0.14, roadMat)
+          );
+          // 農路兩側水保 U 型混凝土排水明溝 (收集山坡逕流導入南側滯洪沉砂池)
+          for (const dx of [-3.35, 3.35]) {
+            group.add(
+              createMemberBetween(
+                new THREE.Vector3(0.5 + dx, y1 - 0.04, z1),
+                new THREE.Vector3(0.5 + dx, y2 - 0.04, z2),
+                0.75,
+                0.22,
+                ditchWallMat
+              ),
+              createMemberBetween(
+                new THREE.Vector3(0.5 + dx, y1 + 0.03, z1),
+                new THREE.Vector3(0.5 + dx, y2 + 0.03, z2),
+                0.42,
+                0.1,
+                ditchWaterMat
+              )
+            );
+          }
+        }
+
+        // 北側聯外柏油馬路 (連接開關站與台電配電場所)
+        const northRoadY = getBaseSlopeY(0, -64) + 0.1;
+        const northRoad = new THREE.Mesh(
+          new THREE.BoxGeometry(196, 0.16, 7.0),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 })
+        );
+        northRoad.position.set(6, northRoadY, -64.5);
+        northRoad.receiveShadow = true;
+        group.add(northRoad);
+        const roadCenterLine = new THREE.Mesh(
+          new THREE.BoxGeometry(190, 0.18, 0.18),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+        );
+        roadCenterLine.position.set(6, northRoadY + 0.01, -64.5);
+        group.add(roadCenterLine);
+
+        // =====================================================================
+        // ★ 水保滯洪沉砂池 + 20 座雙層 RC 溢水牆 (DET-1 × 9 座 Ø135 圓孔SUS板 + DET-2 × 11 座 350×180 方孔SUS板)
+        // =====================================================================
+        const pondWater = new THREE.Mesh(
+          new THREE.BoxGeometry(55.0, 0.75, 19.8),
+          new THREE.MeshStandardMaterial({ color: 0x0284c7, transparent: true, opacity: 0.82, roughness: 0.18 })
+        );
+        pondWater.position.set(-39.0, 0.78, 45.8);
+        group.add(pondWater);
+
+        // 滯洪池四周 RC 護岸擋土牆
+        const pondWallMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.8 });
+        const pwNorth = new THREE.Mesh(new THREE.BoxGeometry(57.6, 1.65, 0.35), pondWallMat);
+        pwNorth.position.set(-39.0, 1.18, 35.6);
+        const pwSouth = pwNorth.clone();
+        pwSouth.position.set(-39.0, 1.18, 56.0);
+        const pwWest = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.65, 20.8), pondWallMat);
+        pwWest.position.set(-67.6, 1.18, 45.8);
+        const pwEast = pwWest.clone();
+        pwEast.position.set(-10.4, 1.18, 45.8);
+        group.add(pwNorth, pwSouth, pwWest, pwEast);
+
+        // 雙層 RC 溢水牆建構器 (嚴格依據 DET-1 160×230×15cm 圓孔Ø135mm & DET-2 200×180×15cm 方孔350×180mm 圖面)
+        const rcWallMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.72 });
+        const susPlateMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.88, roughness: 0.18 });
+        const orificeHoleMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+
+        const buildDoubleOverflowWall = (wx: number, wy: number, wz: number, isDet1: boolean, rotY = 0) => {
+          const wg = new THREE.Group();
+          wg.position.set(wx, wy, wz);
+          wg.rotation.y = rotY;
+          const wallW = isDet1 ? 1.6 : 2.0;
+          const wallH = isDet1 ? 2.3 : 1.8;
+          const wallT = 0.15;
+          const gap = 0.52; // 雙層牆淨距
+
+          // 底版基礎
+          const baseSlab = new THREE.Mesh(new THREE.BoxGeometry(wallW + 0.4, 0.22, gap + wallT * 2 + 0.4), rcWallMat);
+          baseSlab.position.y = 0.11;
+          wg.add(baseSlab);
+
+          // 前後雙層 RC 牆體 + 頂部溢流缺口 + 兩側翼牆連接版
+          for (const side of [-1, 1]) {
+            const zOff = side * (gap / 2 + wallT / 2);
+            const mainWall = new THREE.Mesh(new THREE.BoxGeometry(wallW, wallH * 0.82, wallT), rcWallMat);
+            mainWall.position.set(0, 0.22 + (wallH * 0.82) / 2, zOff);
+            mainWall.castShadow = true;
+            wg.add(mainWall);
+
+            // 頂部兩側溢流肩牆 (形成中央矩形溢流堰口)
+            for (const sx of [-1, 1]) {
+              const shoulder = new THREE.Mesh(new THREE.BoxGeometry(wallW * 0.28, wallH * 0.18, wallT), rcWallMat);
+              shoulder.position.set(sx * wallW * 0.36, 0.22 + wallH * 0.91, zOff);
+              wg.add(shoulder);
+            }
+          }
+
+          // 兩側封邊連牆
+          for (const sx of [-1, 1]) {
+            const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.15, wallH * 0.85, gap), rcWallMat);
+            sideWall.position.set(sx * (wallW / 2 - 0.075), 0.22 + (wallH * 0.85) / 2, 0);
+            wg.add(sideWall);
+          }
+
+          // 5mm SUS304 不鏽鋼節流孔口板 (DET-1: Ø135mm 圓孔；DET-2: 350×180mm 方孔)
+          const susPlate = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.56, 0.03), susPlateMat);
+          susPlate.position.set(0, 0.72, gap / 2 + wallT + 0.02);
+          wg.add(susPlate);
+
+          if (isDet1) {
+            const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 18), orificeHoleMat);
+            hole.rotation.x = Math.PI / 2;
+            hole.position.set(0, 0.72, gap / 2 + wallT + 0.025);
+            wg.add(hole);
+          } else {
+            const hole = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.18, 0.05), orificeHoleMat);
+            hole.position.set(0, 0.72, gap / 2 + wallT + 0.025);
+            wg.add(hole);
+          }
+          return wg;
+        };
+
+        // 配置 9 座 DET-1 (滯洪沉砂池內部雙排分艙消能溢水牆)
+        for (let i = 0; i < 9; i++) {
+          const wx = -61.5 + i * 5.6;
+          const wz = i % 2 === 0 ? 41.8 : 49.8;
+          group.add(buildDoubleOverflowWall(wx, 0.35, wz, true, Math.PI / 2));
+        }
+        // 配置 11 座 DET-2 (沿山坡截水溝與沉砂池北側入流消能跌水牆)
+        for (let i = 0; i < 11; i++) {
+          const wx = -63.0 + i * 5.2;
+          const wz = 35.8;
+          group.add(buildDoubleOverflowWall(wx, 0.55, wz, false, 0));
+        }
+      }
+
+      // =======================================================================
+      // 2. 全場 A / B / C / D 四大分區：468 座 RC 基礎 + 272 座二次植筋加高柱墩 + 單/雙柱 RH150×75 鋼構 + 5,235 片模組
+      // =======================================================================
+      interface FootingInstance {
+        x: number;
+        groundY: number;
+        z: number;
+        pedHeight: number; // > 0 代表屬於 272 座 C~H 型式二次植筋加高柱墩
+        postTopY: number;
+      }
+      interface PvModuleInstance {
+        x: number;
+        y: number;
+        z: number;
+        tiltX: number;
+      }
+
+      const footings: FootingInstance[] = [];
+      const pvModules: PvModuleInstance[] = [];
+      const rafterSegments: Array<{ p1: THREE.Vector3; p2: THREE.Vector3 }> = [];
+      const purlinBoxes: Array<{ x: number; y: number; z: number; lenX: number; tiltX: number }> = [];
+
+      const modW = 1.038;
+      const modL = 1.755;
+      const pitchX = 1.055;
+      const pitchSlope = 1.775;
+
+      // 輔助：統計並精準控制 272 座二次植筋加高柱墩數量 (C~H 型式: 530mm ~ 1,280mm)
+      let secondaryPedestalCounter = 0;
+      const TARGET_SECONDARY_PEDESTALS = 272;
+
+      // -----------------------------------------------------------------------
+      // (A) A區 & B區：順坡單柱構架 (Zones A & B Single-Post Sloped Racking)
+      //   - A區：12 排 × 13 單柱 = 156 柱；12 排 × 71 列 × 2 層直鋪 = 1,704 片
+      //   - B區：12 排 × 14 單柱 = 168 柱；(11排×81列 + 1排×77列) × 2 層直鋪 = 1,936 片
+      // -----------------------------------------------------------------------
+      const singleTiltRad = (8.0 * Math.PI) / 180; // 順坡單柱朝南 (+Z) 傾角 8° (北高南低, rotation.x = +singleTiltRad)
+
+      const buildSinglePostZone = (
+        rowsCount: number,
+        postsPerRow: number,
+        colsPerRowFn: (r: number) => number,
+        xStart: number,
+        zStart: number,
+        rowStepZ: number,
+        preferSecondaryMod: number
+      ) => {
+        for (let r = 0; r < rowsCount; r++) {
+          const zCenter = zStart + r * rowStepZ;
+          const cols = colsPerRowFn(r);
+          const rowWidth = cols * pitchX;
+          const xRowCenter = xStart + rowWidth / 2;
+
+          // 計算該排基準線高程 (取該排各柱位最高地面高程 + 單柱標準淨高 1.35m，讓低窪處自然由二次植筋柱墩 C~H 補償！)
+          const postXs: number[] = [];
+          const postGroundYs: number[] = [];
+          const postSpan = (rowWidth - 2.4) / Math.max(1, postsPerRow - 1);
+          for (let ip = 0; ip < postsPerRow; ip++) {
+            const px = xStart + 1.2 + ip * postSpan;
+            postXs.push(px);
+            postGroundYs.push(getBaseSlopeY(px, zCenter));
+          }
+          const maxGroundInRow = Math.max(...postGroundYs);
+          const tableCenterY = maxGroundInRow + 1.32;
+
+          // 建立本排單柱基礎、C~H 二次加高柱墩、SC: RH150×75 單立柱與 SG: RH150×75 順坡斜梁
+          const halfChord = pitchSlope * 1.02; // 2P 單柱斜梁半長 ~1.81m
+          for (let ip = 0; ip < postsPerRow; ip++) {
+            const px = postXs[ip];
+            const gy = postGroundYs[ip];
+            const totalClear = tableCenterY - 0.14 - gy;
+
+            let pedH = 0;
+            const remainingSlots = 468 - footings.length;
+            const neededPedestals = TARGET_SECONDARY_PEDESTALS - secondaryPedestalCounter;
+            const shouldHavePedestal =
+              neededPedestals > 0 &&
+              (neededPedestals >= remainingSlots || (ip + r) % preferSecondaryMod !== 0 || totalClear > 1.38);
+
+            if (shouldHavePedestal) {
+              // C~H 型式二次植筋加高柱墩高度 0.53m ~ 1.28m
+              pedH = THREE.MathUtils.clamp(0.53 + ((ip * 3 + r * 5) % 6) * 0.14, 0.53, Math.max(0.55, totalClear - 0.52));
+              secondaryPedestalCounter++;
+            }
+
+            footings.push({
+              x: px,
+              groundY: gy,
+              z: zCenter,
+              pedHeight: pedH,
+              postTopY: tableCenterY - 0.12,
+            });
+
+            // 順坡斜梁 SG (北高 -Z -> 南低 +Z，與模組傾角 +singleTiltRad 100% 平行貼合)
+            const pNorth = new THREE.Vector3(
+              px,
+              tableCenterY - 0.11 + halfChord * Math.sin(singleTiltRad),
+              zCenter - halfChord * Math.cos(singleTiltRad)
+            );
+            const pSouth = new THREE.Vector3(
+              px,
+              tableCenterY - 0.11 - halfChord * Math.sin(singleTiltRad),
+              zCenter + halfChord * Math.cos(singleTiltRad)
+            );
+            rafterSegments.push({ p1: pNorth, p2: pSouth });
+          }
+
+          // 4 道 C125×50×20×2.3 橫向鍍鋅檁條
+          for (const uFrac of [-0.72, -0.26, 0.26, 0.72]) {
+            const u = uFrac * halfChord;
+            purlinBoxes.push({
+              x: xRowCenter,
+              y: tableCenterY - 0.05 - u * Math.sin(singleTiltRad),
+              z: zCenter + u * Math.cos(singleTiltRad),
+              lenX: rowWidth,
+              tiltX: singleTiltRad,
+            });
+          }
+
+          // 2 層直鋪太陽能模組 (u = -0.5*pitchSlope 北上層, +0.5*pitchSlope 南下層)
+          for (let tier = 0; tier < 2; tier++) {
+            const u = (tier - 0.5) * pitchSlope;
+            const py = tableCenterY + 0.02 - u * Math.sin(singleTiltRad);
+            const pz = zCenter + u * Math.cos(singleTiltRad);
+            for (let c = 0; c < cols; c++) {
+              const px = xStart + (c + 0.5) * pitchX;
+              pvModules.push({ x: px, y: py, z: pz, tiltX: singleTiltRad });
+            }
+          }
+        }
+      };
+
+      // A區：北東側山坡 (12排 × 13柱 = 156柱；12 × 71 × 2 = 1,704片)
+      buildSinglePostZone(12, 13, () => 71, 8.0, -54.0, 3.85, 3);
+      // B區：南東側山坡 (12排 × 14柱 = 168柱；(11×81 + 77) × 2 = 1,936片)
+      buildSinglePostZone(12, 14, r => (r < 11 ? 81 : 77), 8.0, 5.2, 3.95, 3);
+
+      // -----------------------------------------------------------------------
+      // (B) C區 & D區：階梯前後雙柱構架 (Zones C & D Stepped Double-Post Racking, 6° 傾角, 8,240mm 斜梁, 5層直鋪)
+      //   - C區：5 排，共 58 榀雙柱 (4排×12榀 + 1排×10榀 = 116柱)；(4排×56列 + 1排×45列) × 5層 = 1,345 片
+      //   - D區：2 排，共 14 榀雙柱 (2排×7榀 = 28柱)；2排 × 25列 × 5層 = 250 片
+      // -----------------------------------------------------------------------
+      const doubleTiltRad = (6.0 * Math.PI) / 180; // 朝南 (+Z) 傾角 6°：北側後長柱高、南側前短柱低
+
+      const buildDoublePostZone = (
+        rowSpecs: Array<{ zCenter: number; xStart: number; bents: number; cols: number }>
+      ) => {
+        const halfRafter = 4.42; // 8.84m 模組坡面 (8,240mm 主斜梁支撐 5 層直鋪模組)
+        const uRear = -2.85; // 北側後長柱支撐點 (較高)
+        const uFront = 2.85; // 南側前短柱支撐點 (較低)
+
+        rowSpecs.forEach((spec, rIdx) => {
+          const rowWidth = spec.cols * pitchX;
+          const xRowCenter = spec.xStart + rowWidth / 2;
+          const bentSpan = (rowWidth - 2.6) / Math.max(1, spec.bents - 1);
+
+          // 決定本排階梯斜梁中心高程，確保南側前短柱離地 >= 0.78m、北側後長柱離地 ~1.55m
+          let maxFrontGround = -Infinity;
+          for (let ib = 0; ib < spec.bents; ib++) {
+            const bx = spec.xStart + 1.3 + ib * bentSpan;
+            const gyF = getBaseSlopeY(bx, spec.zCenter + uFront * Math.cos(doubleTiltRad));
+            if (gyF > maxFrontGround) maxFrontGround = gyF;
+          }
+          const tableCenterY = maxFrontGround + 1.18 + uFront * Math.sin(doubleTiltRad);
+
+          for (let ib = 0; ib < spec.bents; ib++) {
+            const bx = spec.xStart + 1.3 + ib * bentSpan;
+
+            // 北側後長柱 (Rear Tall Post) 與 南側前短柱 (Front Short Post)
+            for (const uPost of [uRear, uFront]) {
+              const pz = spec.zCenter + uPost * Math.cos(doubleTiltRad);
+              const pyTop = tableCenterY - 0.12 - uPost * Math.sin(doubleTiltRad);
+              const gy = getBaseSlopeY(bx, pz);
+              const clearPost = pyTop - gy;
+
+              let pedH = 0;
+              const remainingSlots = 468 - footings.length;
+              const neededPedestals = TARGET_SECONDARY_PEDESTALS - secondaryPedestalCounter;
+              const shouldHavePedestal =
+                neededPedestals > 0 &&
+                (neededPedestals >= remainingSlots || (ib + rIdx + (uPost < 0 ? 1 : 0)) % 3 === 0);
+
+              if (shouldHavePedestal) {
+                pedH = THREE.MathUtils.clamp(0.53 + ((ib * 2 + rIdx) % 5) * 0.13, 0.53, Math.max(0.53, clearPost - 0.42));
+                secondaryPedestalCounter++;
+              }
+
+              footings.push({
+                x: bx,
+                groundY: gy,
+                z: pz,
+                pedHeight: pedH,
+                postTopY: pyTop,
+              });
+            }
+
+            // 8,240mm RH150×75 雙柱主斜梁
+            const pNorth = new THREE.Vector3(
+              bx,
+              tableCenterY - 0.11 + halfRafter * Math.sin(doubleTiltRad),
+              spec.zCenter - halfRafter * Math.cos(doubleTiltRad)
+            );
+            const pSouth = new THREE.Vector3(
+              bx,
+              tableCenterY - 0.11 - halfRafter * Math.sin(doubleTiltRad),
+              spec.zCenter + halfRafter * Math.cos(doubleTiltRad)
+            );
+            rafterSegments.push({ p1: pNorth, p2: pSouth });
+          }
+
+          // 8 道 C125×50×20×2.3 鍍鋅檁條
+          for (let ip = 0; ip < 8; ip++) {
+            const u = -3.85 + (ip / 7) * 7.7;
+            purlinBoxes.push({
+              x: xRowCenter,
+              y: tableCenterY - 0.05 - u * Math.sin(doubleTiltRad),
+              z: spec.zCenter + u * Math.cos(doubleTiltRad),
+              lenX: rowWidth,
+              tiltX: doubleTiltRad,
+            });
+          }
+
+          // 5 層直鋪太陽能模組
+          for (let tier = 0; tier < 5; tier++) {
+            const u = (tier - 2.0) * pitchSlope;
+            const py = tableCenterY + 0.02 - u * Math.sin(doubleTiltRad);
+            const pz = spec.zCenter + u * Math.cos(doubleTiltRad);
+            for (let c = 0; c < spec.cols; c++) {
+              const px = spec.xStart + (c + 0.5) * pitchX;
+              pvModules.push({ x: px, y: py, z: pz, tiltX: doubleTiltRad });
+            }
+          }
+        });
+      };
+
+      // C區：北西側階梯台地 (第0排避開北側開關站，共 58 榀 = 116 柱；1,345 片)
+      buildDoublePostZone([
+        { zCenter: -53.5, xStart: -76.5, bents: 10, cols: 45 },
+        { zCenter: -43.0, xStart: -76.5, bents: 12, cols: 56 },
+        { zCenter: -32.5, xStart: -76.5, bents: 12, cols: 56 },
+        { zCenter: -22.0, xStart: -76.5, bents: 12, cols: 56 },
+        { zCenter: -11.8, xStart: -76.5, bents: 12, cols: 56 },
+      ]);
+
+      // D區：西南中段階梯台地，位於升壓站南側、滯洪沉砂池北側 (共 14 榀 = 28 柱；250 片)
+      buildDoublePostZone([
+        { zCenter: 10.5, xStart: -52.0, bents: 7, cols: 25 },
+        { zCenter: 22.0, xStart: -52.0, bents: 7, cols: 25 },
+      ]);
+
+      // 2.1 使用 InstancedMesh 高效繪製 468 座 RC 重力基礎 + 272 座二次植筋加高柱墩 + 468 支 RH150×75 鋼柱 + 斜梁與檁條
+      if (showStructure) {
+        const fdnGeo = new THREE.BoxGeometry(1.0, 0.85, 1.0);
+        const fdnMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.86 });
+        const fdnInst = new THREE.InstancedMesh(fdnGeo, fdnMat, footings.length);
+        fdnInst.receiveShadow = true;
+
+        // 272 座 C~H 型式二次植筋加高柱墩 (300×300mm，以醒目琥珀橘混凝土色標示二次植筋加高段 + 頂部 PL16 基礎鐵件)
+        const pedFootings = footings.filter(f => f.pedHeight > 0.01);
+        const pedGeo = new THREE.BoxGeometry(0.32, 1.0, 0.32);
+        const pedMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.68 });
+        const pedInst = new THREE.InstancedMesh(pedGeo, pedMat, Math.max(1, pedFootings.length));
+        pedInst.castShadow = true;
+
+        const collarGeo = new THREE.BoxGeometry(0.42, 0.06, 0.42);
+        const collarMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, metalness: 0.4, roughness: 0.4 });
+        const collarInst = new THREE.InstancedMesh(collarGeo, collarMat, Math.max(1, pedFootings.length));
+
+        const bpGeo = new THREE.BoxGeometry(0.22, 0.03, 0.2);
+        const bpMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.3 });
+        const bpInst = new THREE.InstancedMesh(bpGeo, bpMat, footings.length);
+
+        const postGeo = new THREE.BoxGeometry(0.1, 1.0, 0.16); // RH150×75 熱浸鍍鋅鋼柱
+        const galvSteelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.68, roughness: 0.3 });
+        const postInst = new THREE.InstancedMesh(postGeo, galvSteelMat, footings.length);
+        postInst.castShadow = true;
+
+        const dummyObj = new THREE.Object3D();
+        let pedIdx = 0;
+        footings.forEach((f, idx) => {
+          // 1.0×1.0×0.85m RC 重力式基礎 (微露地面 0.18m 以利檢視柱位)
+          const fdnTopY = f.groundY + 0.18;
+          dummyObj.position.set(f.x, fdnTopY - 0.425, f.z);
+          dummyObj.rotation.set(0, 0, 0);
+          dummyObj.scale.set(1, 1, 1);
+          dummyObj.updateMatrix();
+          fdnInst.setMatrixAt(idx, dummyObj.matrix);
+
+          const steelBaseY = fdnTopY + f.pedHeight;
+          if (f.pedHeight > 0.01) {
+            // 300×300mm 二次植筋加高柱墩
+            dummyObj.position.set(f.x, fdnTopY + f.pedHeight / 2, f.z);
+            dummyObj.scale.set(1, f.pedHeight, 1);
+            dummyObj.updateMatrix();
+            pedInst.setMatrixAt(pedIdx, dummyObj.matrix);
+
+            // 8-#4 化學植筋交界環帶標記
+            dummyObj.position.set(f.x, fdnTopY + 0.03, f.z);
+            dummyObj.scale.set(1, 1, 1);
+            dummyObj.updateMatrix();
+            collarInst.setMatrixAt(pedIdx, dummyObj.matrix);
+            pedIdx++;
+          }
+
+          // PL16×175×150 柱底板 + 4-M16 錨栓座
+          dummyObj.position.set(f.x, steelBaseY + 0.015, f.z);
+          dummyObj.scale.set(1, 1, 1);
+          dummyObj.updateMatrix();
+          bpInst.setMatrixAt(idx, dummyObj.matrix);
+
+          // SC: RH150×75×5×7 立柱
+          const postLen = Math.max(0.25, f.postTopY - steelBaseY);
+          dummyObj.position.set(f.x, steelBaseY + postLen / 2, f.z);
+          dummyObj.scale.set(1, postLen, 1);
+          dummyObj.updateMatrix();
+          postInst.setMatrixAt(idx, dummyObj.matrix);
+        });
+
+        fdnInst.instanceMatrix.needsUpdate = true;
+        pedInst.instanceMatrix.needsUpdate = true;
+        collarInst.instanceMatrix.needsUpdate = true;
+        bpInst.instanceMatrix.needsUpdate = true;
+        postInst.instanceMatrix.needsUpdate = true;
+        group.add(fdnInst, pedInst, collarInst, bpInst, postInst);
+
+        // SG: RH150×75 斜梁 InstancedMesh
+        const rafterGeo = new THREE.BoxGeometry(0.08, 0.15, 1.0);
+        const rafterInst = new THREE.InstancedMesh(rafterGeo, galvSteelMat, rafterSegments.length);
+        const zAxis = new THREE.Vector3(0, 0, 1);
+        rafterSegments.forEach((seg, idx) => {
+          const dir = new THREE.Vector3().subVectors(seg.p2, seg.p1);
+          const len = dir.length();
+          dummyObj.position.addVectors(seg.p1, seg.p2).multiplyScalar(0.5);
+          dummyObj.quaternion.setFromUnitVectors(zAxis, dir.normalize());
+          dummyObj.scale.set(1, 1, len);
+          dummyObj.updateMatrix();
+          rafterInst.setMatrixAt(idx, dummyObj.matrix);
+        });
+        rafterInst.instanceMatrix.needsUpdate = true;
+        group.add(rafterInst);
+
+        // SB: C125×50×20×2.3 鍍鋅 C 型鋼檁條 InstancedMesh
+        const purlinGeo = new THREE.BoxGeometry(1.0, 0.065, 0.055);
+        const purlinMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.62, roughness: 0.32 });
+        const purlinInst = new THREE.InstancedMesh(purlinGeo, purlinMat, purlinBoxes.length);
+        purlinBoxes.forEach((pb, idx) => {
+          dummyObj.position.set(pb.x, pb.y, pb.z);
+          dummyObj.rotation.set(pb.tiltX, 0, 0);
+          dummyObj.scale.set(pb.lenX, 1, 1);
+          dummyObj.updateMatrix();
+          purlinInst.setMatrixAt(idx, dummyObj.matrix);
+        });
+        purlinInst.instanceMatrix.needsUpdate = true;
+        group.add(purlinInst);
+      }
+
+      // 2.2 繪製全場 5,235 片 385Wp 太陽能模組 (1755×1038×35mm，總容量 2,015.475 kWp)
+      const gmFrameGeo = new THREE.BoxGeometry(modW, 0.04, modL);
+      const gmCellGeo = new THREE.BoxGeometry(modW - 0.05, 0.046, modL - 0.05);
+      const gmFrameMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.72, roughness: 0.24 });
+      const gmCellMat = new THREE.MeshStandardMaterial({
+        color: 0x172554,
+        metalness: 0.5,
+        roughness: 0.18,
+        emissive: 0x0f172a,
+        emissiveIntensity: 0.16,
+      });
+      const gmFrameInst = new THREE.InstancedMesh(gmFrameGeo, gmFrameMat, pvModules.length);
+      const gmCellInst = new THREE.InstancedMesh(gmCellGeo, gmCellMat, pvModules.length);
+      gmFrameInst.castShadow = true;
+      gmFrameInst.receiveShadow = true;
+
+      const pvDummy = new THREE.Object3D();
+      pvModules.forEach((m, idx) => {
+        pvDummy.position.set(m.x, m.y, m.z);
+        pvDummy.rotation.set(m.tiltX, 0, 0);
+        pvDummy.scale.set(1, 1, 1);
+        pvDummy.updateMatrix();
+        gmFrameInst.setMatrixAt(idx, pvDummy.matrix);
+        gmCellInst.setMatrixAt(idx, pvDummy.matrix);
+      });
+      gmFrameInst.instanceMatrix.needsUpdate = true;
+      gmCellInst.instanceMatrix.needsUpdate = true;
+      group.add(gmFrameInst, gmCellInst);
+
+      // =======================================================================
+      // 3. 三大機電設備站 (18×5m掛箱站雙坡鋼棚 + 8.95×5m升壓站 + 6.4×5m開關站/台電配電室) + 6尺菱形網圍籬 + #A~#J線槽與跨路高架橋
+      // =======================================================================
+      if (showMepAndRoof) {
+        const rcSlabMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.8 });
+        const fencePostMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.28 });
+        const fenceMeshMat = new THREE.MeshStandardMaterial({
+          color: 0xd1d5db,
+          metalness: 0.65,
+          roughness: 0.35,
+          transparent: true,
+          opacity: 0.38,
+          side: THREE.DoubleSide,
+        });
+        const trayMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.78, roughness: 0.25 });
+
+        // 共用輔助：建立 40cm RC 筏基台 + 6尺(1.85m)熱浸鍍鋅菱形網圍籬與雙開門
+        const buildFencedStationPad = (cx: number, yGround: number, cz: number, w: number, l: number) => {
+          const sg = new THREE.Group();
+          sg.position.set(cx, yGround, cz);
+
+          // 40cm RC 基礎版 + 入口階梯
+          const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.4, l), rcSlabMat);
+          slab.position.y = 0.2;
+          slab.receiveShadow = true;
+          slab.castShadow = true;
+          const step = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.2, 0.9), rcSlabMat);
+          step.position.set(-w / 2 - 0.45, 0.1, 0);
+          sg.add(slab, step);
+
+          // 6尺 (1.85m) 鍍鋅菱形網圍籬
+          const fH = 1.85;
+          const corners: Array<[number, number]> = [
+            [-w / 2 + 0.08, -l / 2 + 0.08],
+            [w / 2 - 0.08, -l / 2 + 0.08],
+            [w / 2 - 0.08, l / 2 - 0.08],
+            [-w / 2 + 0.08, l / 2 - 0.08],
+          ];
+          for (let i = 0; i < 4; i++) {
+            const [x1, z1] = corners[i];
+            const [x2, z2] = corners[(i + 1) % 4];
+            const segLen = Math.hypot(x2 - x1, z2 - z1);
+            const steps = Math.max(2, Math.round(segLen / 2.2));
+            for (let s = 0; s <= steps; s++) {
+              const px = THREE.MathUtils.lerp(x1, x2, s / steps);
+              const pz = THREE.MathUtils.lerp(z1, z2, s / steps);
+              sg.add(
+                createMemberBetween(
+                  new THREE.Vector3(px, 0.4, pz),
+                  new THREE.Vector3(px, 0.4 + fH, pz),
+                  0.06,
+                  0.06,
+                  fencePostMat,
+                  true
+                )
+              );
+            }
+            // 上下橫桿
+            for (const ry of [0.4 + 0.12, 0.4 + fH * 0.52, 0.4 + fH]) {
+              sg.add(
+                createMemberBetween(
+                  new THREE.Vector3(x1, ry, z1),
+                  new THREE.Vector3(x2, ry, z2),
+                  0.04,
+                  0.04,
+                  fencePostMat,
+                  true
+                )
+              );
+            }
+            // 半透明鍍鋅菱形網面
+            const panel = createMemberBetween(
+              new THREE.Vector3(x1, 0.4 + fH / 2, z1),
+              new THREE.Vector3(x2, 0.4 + fH / 2, z2),
+              0.02,
+              fH - 0.12,
+              fenceMeshMat
+            );
+            sg.add(panel);
+          }
+          return sg;
+        };
+
+        // ---------------------------------------------------------------------
+        // 3.1 中央 18.0m × 5.0m 設備掛箱站雙坡鋼棚 (16台逆變器 + 16座DC箱 + 監控箱)
+        // ---------------------------------------------------------------------
+        const canopyX = 16.8;
+        const canopyZ = -2.5;
+        const canopyBaseY = 4.15;
+        const canopyStation = buildFencedStationPad(canopyX, canopyBaseY, canopyZ, 18.0, 5.0);
+
+        const canopySteelMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.3 });
+        const canopyRoofMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.45, roughness: 0.38 });
+        // 4 跨 (4423+3888+3888+4423 = 16,622mm) × 寬 4,900mm 雙坡門型鋼架 (柱高 2.864m，屋脊 3.073m)
+        const bayXs = [-8.311, -3.888, 0, 3.888, 8.311];
+        bayXs.forEach(bx => {
+          for (const bz of [-2.35, 2.35]) {
+            canopyStation.add(
+              createHBeamBetween(
+                new THREE.Vector3(bx, 0.4, bz),
+                new THREE.Vector3(bx, 0.4 + 2.86, bz),
+                0.12,
+                0.12,
+                0.018,
+                0.024,
+                canopySteelMat
+              )
+            );
+          }
+          // 雙坡屋頂斜梁 SB1 / SB2 (RH100×100)
+          canopyStation.add(
+            createHBeamBetween(
+              new THREE.Vector3(bx, 0.4 + 2.86, -2.55),
+              new THREE.Vector3(bx, 0.4 + 3.12, 0),
+              0.12,
+              0.1,
+              0.016,
+              0.022,
+              canopySteelMat
+            ),
+            createHBeamBetween(
+              new THREE.Vector3(bx, 0.4 + 3.12, 0),
+              new THREE.Vector3(bx, 0.4 + 2.86, 2.55),
+              0.12,
+              0.1,
+              0.016,
+              0.022,
+              canopySteelMat
+            )
+          );
+        });
+
+        // 藍色雙坡烤漆浪板屋頂 (總高 3,404mm)
+        const roofTilt = Math.atan2(0.26, 2.55);
+        const roofSlopeLen = Math.hypot(2.65, 0.26);
+        const roofNorth = new THREE.Mesh(new THREE.BoxGeometry(17.4, 0.07, roofSlopeLen), canopyRoofMat);
+        roofNorth.position.set(0, 0.4 + 3.03, -1.32);
+        roofNorth.rotation.x = -roofTilt;
+        roofNorth.castShadow = true;
+        const roofSouth = new THREE.Mesh(new THREE.BoxGeometry(17.4, 0.07, roofSlopeLen), canopyRoofMat);
+        roofSouth.position.set(0, 0.4 + 3.03, 1.32);
+        roofSouth.rotation.x = roofTilt;
+        roofSouth.castShadow = true;
+        canopyStation.add(roofNorth, roofSouth);
+
+        // 中央 750mm 寬雙面 C125 掛箱背架 + 上下層 300×100mm DC/AC 鋁製線槽
+        const rackFrame = new THREE.Mesh(
+          new THREE.BoxGeometry(15.6, 2.25, 0.72),
+          new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.6, roughness: 0.35 })
+        );
+        rackFrame.position.set(0, 0.4 + 1.15, 0);
+        const upperDcTray = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.14, 0.92), trayMat);
+        upperDcTray.position.set(0, 0.4 + 2.42, 0);
+        const lowerAcTray = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.14, 0.92), trayMat);
+        lowerAcTray.position.set(0, 0.4 + 0.35, 0);
+        canopyStation.add(rackFrame, upperDcTray, lowerAcTray);
+
+        // 南北雙面共 16 台 PrimeVOLT 逆變器 (15×125kW + 1×75kW = 1,950kW AC) + 16 座 DC 箱 + 1 座監控箱
+        const invBodyMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.32, metalness: 0.25 });
+        const invDoorMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28 });
+        const dcBoxMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.5, roughness: 0.35 });
+        const lcdMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+
+        for (let i = 0; i < 8; i++) {
+          const ix = -6.6 + i * 1.88;
+          for (const side of [-1, 1]) {
+            // 逆變器主機 (INV 1-1~1-8 南面, INV 2-1~2-8 北面)
+            const invBody = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.76, 0.34), invBodyMat);
+            invBody.position.set(ix, 0.4 + 1.62, side * 0.54);
+            invBody.castShadow = true;
+            const invPanel = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.54, 0.04), invDoorMat);
+            invPanel.position.set(ix, 0.4 + 1.64, side * 0.72);
+            const lcd = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.05), lcdMat);
+            lcd.position.set(ix, 0.4 + 1.72, side * 0.73);
+
+            // 下方 DC 直流開關箱 (DC 1-1~2-8)
+            const dcBox = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.48, 0.26), dcBoxMat);
+            dcBox.position.set(ix, 0.4 + 0.84, side * 0.5);
+            canopyStation.add(invBody, invPanel, lcd, dcBox);
+          }
+        }
+        // 西端監控箱 (Monitoring Box)
+        const monBox = new THREE.Mesh(
+          new THREE.BoxGeometry(0.65, 0.85, 0.35),
+          new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35 })
+        );
+        monBox.position.set(-7.65, 0.4 + 1.5, 0.55);
+        canopyStation.add(monBox);
+        group.add(canopyStation);
+
+        // ---------------------------------------------------------------------
+        // 3.2 中央西側 8.95m × 5.0m 22.8kV 自設升壓站 (AC2 -> AC1 -> 3770A匯流排 -> 2150kVA TR -> VCB -> DS+PT)
+        // ---------------------------------------------------------------------
+        const subX = -12.5;
+        const subZ = -2.5;
+        const subBaseY = 2.85;
+        const subStation = buildFencedStationPad(subX, subBaseY, subZ, 8.95, 5.0);
+
+        const panelLvMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.55, roughness: 0.35 });
+        const panelHvMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.32 });
+        const trBodyMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, metalness: 0.5, roughness: 0.38 });
+        const bushingMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.25 });
+
+        // AC2 & AC1 低壓盤 (各寬 1.15m × 深 1.2m × 高 2.1m)
+        for (const [px, isAc1] of [
+          [3.2, false],
+          [1.85, true],
+        ] as Array<[number, boolean]>) {
+          const lvCub = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.1, 1.25), panelLvMat);
+          lvCub.position.set(px, 0.4 + 1.05, 0);
+          lvCub.castShadow = true;
+          subStation.add(lvCub);
+          if (isAc1) {
+            // 3770A 銅匯流排槽 (Busbar Duct) 銜接至變壓器低壓側
+            const busduct = new THREE.Mesh(
+              new THREE.BoxGeometry(1.2, 0.36, 0.45),
+              new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.7, roughness: 0.25 })
+            );
+            busduct.position.set(0.95, 0.4 + 1.92, 0);
+            subStation.add(busduct);
+          }
+        }
+
+        // 3Φ 2,150 kVA 非晶質油浸式升壓變壓器 (480V -> 22.8kV，含兩側散熱鰭片、儲油枕與 3 支高壓瓷套管)
+        const trCore = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.85, 1.55), trBodyMat);
+        trCore.position.set(-0.05, 0.4 + 0.925, 0);
+        trCore.castShadow = true;
+        subStation.add(trCore);
+        for (let fin = -3; fin <= 3; fin++) {
+          const finMesh = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.45, 1.88), trBodyMat);
+          finMesh.position.set(-0.05 + fin * 0.2, 0.4 + 0.92, 0);
+          subStation.add(finMesh);
+        }
+        const conservator = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.25, 16), trBodyMat);
+        conservator.rotation.z = Math.PI / 2;
+        conservator.position.set(-0.05, 0.4 + 2.12, -0.35);
+        subStation.add(conservator);
+        for (const bx of [-0.42, -0.05, 0.32]) {
+          const bush = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.48, 12), bushingMat);
+          bush.position.set(bx, 0.4 + 2.08, 0.28);
+          subStation.add(bush);
+        }
+
+        // VCB 真空斷路器盤 & DS+PT 隔離開關比壓器盤
+        for (const px of [-1.75, -3.15]) {
+          const hvCub = new THREE.Mesh(new THREE.BoxGeometry(1.18, 2.15, 1.45), panelHvMat);
+          hvCub.position.set(px, 0.4 + 1.075, 0);
+          hvCub.castShadow = true;
+          const dangerBadge = new THREE.Mesh(
+            new THREE.BoxGeometry(0.32, 0.22, 0.04),
+            new THREE.MeshBasicMaterial({ color: 0xef4444 })
+          );
+          dangerBadge.position.set(px, 0.4 + 1.55, 0.74);
+          subStation.add(hvCub, dangerBadge);
+        }
+        group.add(subStation);
+
+        // ---------------------------------------------------------------------
+        // 3.3 北側入口 6.4m × 5.0m 自設開關站 (DS + MOF計量箱 + LBS) + 5.0m × 2.0m 台電四路配電場所
+        // ---------------------------------------------------------------------
+        const swX = -10.5;
+        const swZ = -56.0;
+        const swBaseY = 4.2;
+        const swStation = buildFencedStationPad(swX, swBaseY, swZ, 6.4, 5.0);
+
+        // DS (1.2m) -> MOF (1.6m×1.8m×2.1m 綠色台電計量箱) -> LBS (1.2m)
+        const dsCub = new THREE.Mesh(new THREE.BoxGeometry(1.18, 2.1, 1.55), panelHvMat);
+        dsCub.position.set(1.75, 0.4 + 1.05, 0);
+        const mofCub = new THREE.Mesh(
+          new THREE.BoxGeometry(1.6, 2.15, 1.8),
+          new THREE.MeshStandardMaterial({ color: 0x059669, metalness: 0.45, roughness: 0.35 })
+        );
+        mofCub.position.set(0, 0.4 + 1.075, 0);
+        mofCub.castShadow = true;
+        const lbsCub = new THREE.Mesh(new THREE.BoxGeometry(1.18, 2.1, 1.55), panelHvMat);
+        lbsCub.position.set(-1.75, 0.4 + 1.05, 0);
+        swStation.add(dsCub, mofCub, lbsCub);
+        group.add(swStation);
+
+        // 毗鄰 5.0m × 2.0m 台電配電場所 (RC 配電室 + 百葉鐵門 + 22.8kV 併網電桿)
+        const tpRoom = new THREE.Group();
+        tpRoom.position.set(-18.5, swBaseY, -56.0);
+        const tpSlab = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.35, 2.6), rcSlabMat);
+        tpSlab.position.y = 0.175;
+        const tpBldg = new THREE.Mesh(
+          new THREE.BoxGeometry(5.0, 2.9, 2.0),
+          new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65 })
+        );
+        tpBldg.position.y = 0.35 + 1.45;
+        tpBldg.castShadow = true;
+        const tpRoof = new THREE.Mesh(
+          new THREE.BoxGeometry(5.35, 0.18, 2.35),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 })
+        );
+        tpRoof.position.y = 0.35 + 2.99;
+        const tpDoor = new THREE.Mesh(
+          new THREE.BoxGeometry(1.8, 2.2, 0.08),
+          new THREE.MeshStandardMaterial({ color: 0x047857, metalness: 0.5, roughness: 0.35 })
+        );
+        tpDoor.position.set(0, 0.35 + 1.1, 1.02);
+        // 台電責任分界併網電桿
+        const utilityPole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.16, 0.22, 9.5, 14),
+          new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.75 })
+        );
+        utilityPole.position.set(-3.4, 4.75, -1.8);
+        const crossArm = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 0.12), canopySteelMat);
+        crossArm.position.set(-3.4, 8.8, -1.8);
+        tpRoom.add(tpSlab, tpBldg, tpRoof, tpDoor, utilityPole, crossArm);
+        group.add(tpRoom);
+
+        // ---------------------------------------------------------------------
+        // 3.4 #A~#J 鋁製主幹線槽 + 2 座跨道路線槽門型高架橋 (V2.0) + 200m 地下 25kV 特高壓橘色管溝
+        // ---------------------------------------------------------------------
+        const gantrySteelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.28 });
+        const warnBarMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
+
+        // 跨道路線槽門型高架橋建構器 (淨高 4.2m 跨越中央 6m 農路，讓工程車通行)
+        const buildRoadCrossingTrayBridge = (zPos: number, spanX1: number, spanX2: number) => {
+          const bg = new THREE.Group();
+          const y1 = getBaseSlopeY(spanX1, zPos);
+          const y2 = getBaseSlopeY(spanX2, zPos);
+          const topY = Math.max(y1, y2) + 4.35;
+
+          for (const [px, py] of [
+            [spanX1, y1],
+            [spanX2, y2],
+          ] as Array<[number, number]>) {
+            const fdn = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.45, 0.75), rcSlabMat);
+            fdn.position.set(px, py + 0.15, zPos);
+            bg.add(
+              fdn,
+              createHBeamBetween(
+                new THREE.Vector3(px, py + 0.35, zPos),
+                new THREE.Vector3(px, topY, zPos),
+                0.16,
+                0.16,
+                0.02,
+                0.028,
+                gantrySteelMat
+              )
+            );
+          }
+          // 頂部跨路橫梁 + 300×200mm 雙層鋁線槽 + 限高 4.2m 黃色防撞警示桿
+          bg.add(
+            createHBeamBetween(
+              new THREE.Vector3(spanX1, topY, zPos),
+              new THREE.Vector3(spanX2, topY, zPos),
+              0.18,
+              0.15,
+              0.02,
+              0.028,
+              gantrySteelMat
+            ),
+            createMemberBetween(
+              new THREE.Vector3(spanX1, topY + 0.18, zPos),
+              new THREE.Vector3(spanX2, topY + 0.18, zPos),
+              0.42,
+              0.22,
+              trayMat
+            ),
+            createMemberBetween(
+              new THREE.Vector3(spanX1 + 0.4, topY - 0.38, zPos),
+              new THREE.Vector3(spanX2 - 0.4, topY - 0.38, zPos),
+              0.08,
+              0.08,
+              warnBarMat,
+              true
+            )
+          );
+          return bg;
+        };
+
+        // 第 1 座跨道路高架線槽橋：連接中央 18×5m 掛箱站 (16台逆變器 AC 幹管) 跨越農路至 8.95×5m 升壓站 AC1/AC2
+        group.add(buildRoadCrossingTrayBridge(-2.5, -5.2, 6.2));
+        // 第 2 座跨道路高架線槽橋：匯集 C 區 / D 區 DC 串列線槽 (#E~#H) 跨越農路進入 18×5m 掛箱站
+        group.add(buildRoadCrossingTrayBridge(-14.5, -5.2, 6.2));
+
+        // 掛箱站與升壓站兩端線槽立管銜接段
+        group.add(
+          createMemberBetween(
+            new THREE.Vector3(7.6, canopyBaseY + 2.6, -2.5),
+            new THREE.Vector3(6.2, getBaseSlopeY(6.2, -2.5) + 4.5, -2.5),
+            0.38,
+            0.2,
+            trayMat
+          ),
+          createMemberBetween(
+            new THREE.Vector3(-5.2, getBaseSlopeY(-5.2, -2.5) + 4.5, -2.5),
+            new THREE.Vector3(-8.2, subBaseY + 2.3, -2.5),
+            0.38,
+            0.2,
+            trayMat
+          )
+        );
+
+        // A/B/C/D 區主幹線槽 (#A~#J 300×200mm 沿農路兩側架高走線匯入 18×5m 掛箱站)
+        for (let tz = -48; tz <= 44; tz += 6) {
+          const zNext = Math.min(46, tz + 6);
+          // 東側 A/B 區匯流線槽
+          const ye1 = getBaseSlopeY(6.2, tz) + 1.05;
+          const ye2 = getBaseSlopeY(6.2, zNext) + 1.05;
+          group.add(
+            createMemberBetween(new THREE.Vector3(6.2, ye1, tz), new THREE.Vector3(6.2, ye2, zNext), 0.32, 0.16, trayMat)
+          );
+          // 西側 C/D 區匯流線槽
+          if (tz >= -48 && tz <= 22) {
+            const yw1 = getBaseSlopeY(-6.2, tz) + 1.05;
+            const yw2 = getBaseSlopeY(-6.2, zNext) + 1.05;
+            group.add(
+              createMemberBetween(
+                new THREE.Vector3(-6.2, yw1, tz),
+                new THREE.Vector3(-6.2, yw2, zNext),
+                0.32,
+                0.16,
+                trayMat
+              )
+            );
+          }
+        }
+
+        // 200m 地下 25kV XLPE 特高壓電纜管溝 (5"Ø PVC × 2，鮮橘色警示路徑：自升壓站 DS+PT 沿農路北上直達開關站 DS -> MOF -> LBS -> 台電配電室)
+        const hvConduitMat = new THREE.MeshStandardMaterial({
+          color: 0xf97316,
+          emissive: 0xea580c,
+          emissiveIntensity: 0.25,
+          roughness: 0.4,
+        });
+        const hvPts: THREE.Vector3[] = [
+          new THREE.Vector3(-15.6, subBaseY + 0.22, -2.5),
+          new THREE.Vector3(-4.2, getBaseSlopeY(-4.2, -5.0) + 0.18, -5.0),
+        ];
+        for (let hz = -10; hz >= -52; hz -= 6) {
+          hvPts.push(new THREE.Vector3(-4.2, getBaseSlopeY(-4.2, hz) + 0.18, hz));
+        }
+        hvPts.push(
+          new THREE.Vector3(-8.8, swBaseY + 0.22, -56.0),
+          new THREE.Vector3(-12.5, swBaseY + 0.22, -56.0),
+          new THREE.Vector3(-18.5, swBaseY + 0.22, -56.0),
+          new THREE.Vector3(-21.9, swBaseY + 0.22, -57.8)
+        );
+        for (let i = 0; i < hvPts.length - 1; i++) {
+          group.add(createMemberBetween(hvPts[i], hvPts[i + 1], 0.28, 0.14, hvConduitMat));
+        }
+      }
 
       return;
     }
@@ -2498,7 +3591,10 @@ export default function SolarSite3DView({
             rowsByY.get(key)!.push(p);
           });
 
-          rowsByY.forEach(rowPanels => {
+          const pedAmberMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.68 });
+          const bpDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.3 });
+
+          rowsByY.forEach((rowPanels, rowKey) => {
             if (rowPanels.length === 0) return;
             const minX = Math.min(...rowPanels.map(p => p.x));
             const maxX = Math.max(...rowPanels.map(p => p.x + p.w));
@@ -2510,33 +3606,116 @@ export default function SolarSite3DView({
             const zFront = y0 + ph * 0.82 - L / 2;
             const zBack = y0 + ph * 0.18 - L / 2;
 
-            const postStep = Math.max(2.5, (maxX - minX) / Math.max(1, Math.ceil((maxX - minX) / 3.5)));
-            for (let px = minX + 0.3; px <= maxX - 0.1; px += postStep) {
+            // 6.0m 標準柱距 (對齊《地面型設計模板》RH150×75 前後雙柱/二次植筋加高柱墩與 1.0×1.0m RC 基礎)
+            const postStep = Math.max(3.2, (maxX - minX) / Math.max(1, Math.ceil((maxX - minX) / 5.8)));
+            let colIdx = 0;
+            for (let px = minX + 0.4; px <= maxX - 0.1; px += postStep) {
               const x3d = px - W / 2;
-              const pierF = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.3, 0.35), pierMat);
-              pierF.position.set(x3d, 0.15, zFront);
-              const postF = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, lowH, 8), steelMat);
-              postF.position.set(x3d, lowH / 2, zFront);
+              const useSecondaryPed = (colIdx + Math.round(Number(rowKey))) % 2 === 0;
+              const pedH = useSecondaryPed ? Math.min(0.45, lowH * 0.42) : 0.22;
 
-              const pierB = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.3, 0.35), pierMat);
-              pierB.position.set(x3d, 0.15, zBack);
-              const postB = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, highH, 8), steelMat);
-              postB.position.set(x3d, highH / 2, zBack);
+              // 1.0×1.0m RC 基礎座 + 二次植筋加高柱墩
+              const fdnF = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.22, 0.85), pierMat);
+              fdnF.position.set(x3d, 0.11, zFront);
+              const pedF = new THREE.Mesh(
+                new THREE.BoxGeometry(0.3, pedH, 0.3),
+                useSecondaryPed ? pedAmberMat : pierMat
+              );
+              pedF.position.set(x3d, 0.22 + pedH / 2, zFront);
+              const bpF = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, 0.18), bpDarkMat);
+              bpF.position.set(x3d, 0.22 + pedH + 0.015, zFront);
 
-              const rafter = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, ph * 0.95), steelMat);
-              rafter.position.set(x3d, (lowH + highH) / 2 - 0.04, y0 + ph / 2 - L / 2);
+              const fdnB = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.22, 0.85), pierMat);
+              fdnB.position.set(x3d, 0.11, zBack);
+              const pedB = new THREE.Mesh(
+                new THREE.BoxGeometry(0.3, pedH, 0.3),
+                useSecondaryPed ? pedAmberMat : pierMat
+              );
+              pedB.position.set(x3d, 0.22 + pedH / 2, zBack);
+              const bpB = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, 0.18), bpDarkMat);
+              bpB.position.set(x3d, 0.22 + pedH + 0.015, zBack);
+
+              // RH150×75 前短柱與後長柱 + 斜梁
+              const postF = createHBeamBetween(
+                new THREE.Vector3(x3d, 0.22 + pedH + 0.03, zFront),
+                new THREE.Vector3(x3d, lowH, zFront),
+                0.15,
+                0.08,
+                0.014,
+                0.02,
+                steelMat
+              );
+              const postB = createHBeamBetween(
+                new THREE.Vector3(x3d, 0.22 + pedH + 0.03, zBack),
+                new THREE.Vector3(x3d, highH, zBack),
+                0.15,
+                0.08,
+                0.014,
+                0.02,
+                steelMat
+              );
+              const rafter = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.15, ph * 0.98), steelMat);
+              rafter.position.set(x3d, (lowH + highH) / 2 - 0.05, y0 + ph / 2 - L / 2);
               rafter.rotation.x = tiltRad;
 
-              group.add(pierF, postF, pierB, postB, rafter);
+              group.add(fdnF, pedF, bpF, postF, fdnB, pedB, bpB, postB, rafter);
+              colIdx++;
             }
 
             const rowSpan = maxX - minX;
-            const purlin1 = new THREE.Mesh(new THREE.BoxGeometry(rowSpan, 0.06, 0.06), steelMat);
-            purlin1.position.set((minX + maxX) / 2 - W / 2, lowH + (highH - lowH) * 0.25, zFront);
-            const purlin2 = new THREE.Mesh(new THREE.BoxGeometry(rowSpan, 0.06, 0.06), steelMat);
-            purlin2.position.set((minX + maxX) / 2 - W / 2, lowH + (highH - lowH) * 0.75, zBack);
+            const purlin1 = new THREE.Mesh(new THREE.BoxGeometry(rowSpan, 0.065, 0.055), steelMat);
+            purlin1.position.set((minX + maxX) / 2 - W / 2, lowH + (highH - lowH) * 0.22, zFront);
+            purlin1.rotation.x = tiltRad;
+            const purlin2 = new THREE.Mesh(new THREE.BoxGeometry(rowSpan, 0.065, 0.055), steelMat);
+            purlin2.position.set((minX + maxX) / 2 - W / 2, lowH + (highH - lowH) * 0.78, zBack);
+            purlin2.rotation.x = tiltRad;
             group.add(purlin1, purlin2);
           });
+
+          if (showMepAndRoof) {
+            // 自訂尺寸地面型外圍 6 尺鍍鋅菱形網圍籬 + 簡易掛箱逆變器與升壓設備台
+            const fPostMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.3 });
+            const stepF = 4.0;
+            for (let fx = -W / 2; fx <= W / 2; fx += stepF) {
+              for (const fz of [-L / 2, L / 2]) {
+                group.add(
+                  createMemberBetween(
+                    new THREE.Vector3(fx, 0, fz),
+                    new THREE.Vector3(fx, 1.85, fz),
+                    0.05,
+                    0.05,
+                    fPostMat,
+                    true
+                  )
+                );
+              }
+            }
+            for (const fz of [-L / 2, L / 2]) {
+              group.add(
+                createMemberBetween(
+                  new THREE.Vector3(-W / 2, 1.82, fz),
+                  new THREE.Vector3(W / 2, 1.82, fz),
+                  0.035,
+                  0.035,
+                  fPostMat,
+                  true
+                )
+              );
+            }
+            const eqPad = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.35, 3.2), pierMat);
+            eqPad.position.set(W / 2 + 3.4, 0.175, 0);
+            const trBox = new THREE.Mesh(
+              new THREE.BoxGeometry(1.5, 1.75, 1.4),
+              new THREE.MeshStandardMaterial({ color: 0x0f766e, metalness: 0.5, roughness: 0.38 })
+            );
+            trBox.position.set(W / 2 + 2.6, 0.35 + 0.875, 0);
+            const mofBox = new THREE.Mesh(
+              new THREE.BoxGeometry(1.3, 1.9, 1.4),
+              new THREE.MeshStandardMaterial({ color: 0x059669, metalness: 0.45, roughness: 0.35 })
+            );
+            mofBox.position.set(W / 2 + 4.4, 0.35 + 0.95, 0);
+            group.add(eqPad, trBox, mofBox);
+          }
         } else {
           // ① 魚電室外、② 魚電室內、④ 屋頂棚架、⑥ 地面型(連續棚架)
           const numColsX = Math.max(2, Math.round(W / 5.5) + 1);
@@ -2703,12 +3882,76 @@ export default function SolarSite3DView({
     showMepAndRoof,
     showEnvironment,
     roofFlushSceneMode,
+    groundMountSceneMode,
   ]);
 
   const setCameraPreset = (
-    preset: 'iso' | 'front' | 'side' | 'top' | 'ladder' | 'rf_mep' | 'rf_vent' | 'rf_cd'
+    preset:
+      | 'iso'
+      | 'front'
+      | 'side'
+      | 'top'
+      | 'ladder'
+      | 'rf_mep'
+      | 'rf_vent'
+      | 'rf_cd'
+      | 'gm_array'
+      | 'gm_canopy'
+      | 'gm_substation'
+      | 'gm_sw_mof'
+      | 'gm_pond'
   ) => {
     if (!cameraRef.current || !controlsRef.current) return;
+
+    if (productType === 'ground_mount' && groundMountSceneMode === 'master_houli') {
+      if (preset === 'gm_array') {
+        // 特寫聚焦於 A/B 單柱順坡構架、C/D 階梯雙柱構架與琥珀橘色 272 座二次植筋加高柱墩
+        controlsRef.current.target.set(16.0, 5.2, -16.0);
+        cameraRef.current.position.set(2.5, 9.2, -4.5);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'gm_canopy') {
+        // 特寫聚焦於中央 18.0×5.0m 設備掛箱站雙坡鋼棚 (16台逆變器 INV1-1~2-8 + 16座DC箱 + 跨路高架線槽橋 V2.0)
+        controlsRef.current.target.set(14.5, 5.6, -2.5);
+        cameraRef.current.position.set(1.5, 10.2, 11.5);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'gm_substation') {
+        // 特寫聚焦於 8.95×5.0m 22.8kV 升壓站 (AC1/AC2 + 3770A匯流排 + 3Φ 2150kVA 油浸變壓器 + VCB + DS+PT)
+        controlsRef.current.target.set(-12.5, 4.2, -2.5);
+        cameraRef.current.position.set(-4.0, 8.8, 10.5);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'gm_sw_mof') {
+        // 特寫聚焦於北側入口 6.4×5.0m 開關站 (DS + MOF計量箱 + LBS) 與 5.0×2.0m 台電四路配電場所 + 200m 25kV 高壓埋管
+        controlsRef.current.target.set(-14.0, 5.4, -56.0);
+        cameraRef.current.position.set(-2.5, 10.5, -43.0);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'gm_pond') {
+        // 特寫聚焦於西南側水保滯洪沉砂池與 20 座雙層 RC 溢水牆 (DET-1 Ø135圓孔 × 9 + DET-2 350×180方孔 × 11)
+        controlsRef.current.target.set(-42.0, 1.8, 43.5);
+        cameraRef.current.position.set(-22.0, 11.5, 62.0);
+        controlsRef.current.update();
+        return;
+      }
+      controlsRef.current.target.set(0, 4.0, -2);
+      if (preset === 'iso') {
+        cameraRef.current.position.set(86, 56, 98);
+      } else if (preset === 'front') {
+        cameraRef.current.position.set(4, 34, 122);
+      } else if (preset === 'side') {
+        cameraRef.current.position.set(126, 32, -2);
+      } else if (preset === 'top') {
+        cameraRef.current.position.set(6, 168, -1.99);
+      }
+      controlsRef.current.update();
+      return;
+    }
 
     if (productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs') {
       if (preset === 'rf_cd') {
@@ -2911,6 +4154,45 @@ export default function SolarSite3DView({
               </button>
             </>
           )}
+          {productType === 'ground_mount' && groundMountSceneMode === 'master_houli' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('gm_array')}
+                className="px-2.5 py-1 rounded bg-amber-500/95 hover:bg-amber-400 text-slate-950 transition-colors font-extrabold cursor-pointer"
+              >
+                ⛰️ 單雙柱&272加高柱墩
+              </button>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('gm_canopy')}
+                className="px-2.5 py-1 rounded bg-blue-500/95 hover:bg-blue-400 text-white transition-colors font-extrabold cursor-pointer"
+              >
+                🏠 18×5m掛箱鋼棚(16逆變器)
+              </button>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('gm_substation')}
+                className="px-2.5 py-1 rounded bg-rose-600/95 hover:bg-rose-500 text-white transition-colors font-extrabold cursor-pointer"
+              >
+                ⚡ 2150kVA升壓站&跨路橋
+              </button>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('gm_sw_mof')}
+                className="px-2.5 py-1 rounded bg-emerald-500/95 hover:bg-emerald-400 text-slate-950 transition-colors font-extrabold cursor-pointer"
+              >
+                🔌 開關站(MOF)&台電室
+              </button>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('gm_pond')}
+                className="px-2.5 py-1 rounded bg-cyan-500/95 hover:bg-cyan-400 text-slate-950 transition-colors font-extrabold cursor-pointer"
+              >
+                🌊 滯洪池&DET1/2溢水牆
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setCameraPreset('iso')}
@@ -2940,6 +4222,24 @@ export default function SolarSite3DView({
                 : '📐 切換回四棟母版全景'}
             </button>
           )}
+          {productType === 'ground_mount' && (
+            <button
+              type="button"
+              onClick={() =>
+                setGroundMountSceneMode(m => (m === 'master_houli' ? 'custom_single' : 'master_houli'))
+              }
+              className={`px-2.5 py-1 rounded flex items-center gap-1 transition-colors font-extrabold cursor-pointer ${
+                groundMountSceneMode === 'master_houli'
+                  ? 'bg-emerald-400 text-slate-950'
+                  : 'bg-slate-700 text-emerald-300 hover:bg-slate-600'
+              }`}
+              title="切換后里山坡地 2,015.475kWp (5,235片/468柱) 標準母版全景演示 或 左側自訂尺寸單區模擬"
+            >
+              {groundMountSceneMode === 'master_houli'
+                ? '⛰️ 后里山坡地母版全景 (5,235片)'
+                : '📐 切換回山坡地母版全景'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowStructure(v => !v)}
@@ -2947,9 +4247,14 @@ export default function SolarSite3DView({
               showStructure ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-slate-700'
             }`}
           >
-            <Layers size={13} /> {productType === 'roof_flush' ? 'C75支架/轉折平台/爬梯' : 'Tekla 鋼構與平台'}
+            <Layers size={13} />{' '}
+            {productType === 'roof_flush'
+              ? 'C75支架/轉折平台/爬梯'
+              : productType === 'ground_mount'
+              ? '468柱RC基礎/二次加高柱墩/RH150鋼構'
+              : 'Tekla 鋼構與平台'}
           </button>
-          {(productType === 'sport_court' || productType === 'roof_flush') && (
+          {(productType === 'sport_court' || productType === 'roof_flush' || productType === 'ground_mount') && (
             <button
               type="button"
               onClick={() => setShowMepAndRoof(v => !v)}
@@ -2960,6 +4265,8 @@ export default function SolarSite3DView({
               <Zap size={13} />{' '}
               {productType === 'roof_flush'
                 ? '母索/300×100線槽/跨棟埋管/6逆變器'
+                : productType === 'ground_mount'
+                ? '掛箱鋼棚(16逆變器)/升壓站/MOF開關站/跨路線槽'
                 : '浪板/母索/機電表箱'}
             </button>
           )}
@@ -2970,7 +4277,7 @@ export default function SolarSite3DView({
               showEnvironment ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:bg-slate-700'
             }`}
           >
-            場域環境
+            {productType === 'ground_mount' ? '山坡地形/農路/滯洪池溢水牆' : '場域環境'}
           </button>
           <button
             type="button"
@@ -3018,6 +4325,11 @@ export default function SolarSite3DView({
               （已套用新市三廠母版：A/B/C/D四棟廠房842片+B棟6通風球避讓+2座11m高空+5.825m轉折爬梯平台+跨車道埋管+6台逆變器）
             </span>
           )}
+          {productType === 'ground_mount' && groundMountSceneMode === 'master_houli' && (
+            <span className="ml-2 text-emerald-300 font-bold">
+              （已套用后里牛稠坑母版：A/B順坡單柱+C/D階梯雙柱468柱+272座二次加高柱墩+18×5m掛箱鋼棚16逆變器+2150kVA升壓站+MOF開關站+滯洪池20座溢水牆）
+            </span>
+          )}
         </div>
         <div className="bg-slate-900/80 backdrop-blur-md text-white px-3.5 py-1.5 rounded-lg border border-slate-700/70 flex items-center gap-3 font-medium">
           {productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs' ? (
@@ -3027,6 +4339,14 @@ export default function SolarSite3DView({
               <span className="text-sky-400">模組：842 片 (590Wp)</span>
               <span className="text-slate-400">|</span>
               <span className="text-amber-400 font-bold">總容量：496.78 kWp (&lt;500kW)</span>
+            </>
+          ) : productType === 'ground_mount' && groundMountSceneMode === 'master_houli' ? (
+            <>
+              <span>場域：A/B/C/D 四區山坡地 (17,631 m² · 468柱/272加高墩)</span>
+              <span className="text-slate-400">|</span>
+              <span className="text-sky-400">模組：5,235 片 (385Wp)</span>
+              <span className="text-slate-400">|</span>
+              <span className="text-emerald-400 font-bold">總容量：2,015.475 kWp (22.8kV併網)</span>
             </>
           ) : (
             <>

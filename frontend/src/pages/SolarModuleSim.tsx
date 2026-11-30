@@ -116,12 +116,12 @@ export const SOLAR_PRODUCTS: SolarProductSpec[] = [
     id: 'ground_mount',
     code: '6',
     name: '地面型',
-    subtitle: '於地面設置支架架設模組',
-    application: '地面場域發電',
-    features: '設計彈性大、容量可擴充、維護便利',
-    suitableFor: '閒置土地、工業用地、農業用地（依法規評估）',
-    defaultDripHeight: 1.2,
-    defaultTiltAngle: 18,
+    subtitle: '山坡地/平地 RC 基礎單雙柱支架與特高壓升壓併網',
+    application: '大型地面/山坡地光電案場',
+    features: 'A/B單柱順坡+C/D雙柱階梯、272座二次植筋加高柱墩、18×5m掛箱鋼棚(16逆變器)、2150kVA升壓站&開關站(MOF)、滯洪池DET1/2雙層溢水牆',
+    suitableFor: '山坡地變更、閒置農牧/工業用地、大型特高壓併網案場',
+    defaultDripHeight: 0.85,
+    defaultTiltAngle: 6,
     defaultSlopeType: 'single',
     defaultBuildingHeight: 0,
     defaultGroundStyle: 'rows',
@@ -219,9 +219,20 @@ export default function SolarModuleSim() {
       setHWalkwayWidth(0.8);
       setVWalkwayCount(2);
       setVWalkwayWidth(0.35);
-    } else if (prod.id === 'ground_mount' && hWalkwayCount === 0) {
-      setHWalkwayCount(1);
-      setHWalkwayWidth(1.2);
+    } else if (prod.id === 'ground_mount') {
+      // 嚴格對齊《地面型設計模板》（台中后里牛稠坑段 2,015.475kWp：385Wp 模組 1.755×1.038m、單/雙柱 RH150×75 支架、6° 傾角、檢修農路）
+      setSiteWidth(60.0);
+      setSiteLength(42.0);
+      setEdgeClearance(1.2);
+      setPanelWidth(1.038);
+      setPanelLength(1.755);
+      setPanelPower(385);
+      setPanelSpacing(0.025);
+      setOrientation('portrait');
+      setHWalkwayCount(2);
+      setHWalkwayWidth(2.4);
+      setVWalkwayCount(1);
+      setVWalkwayWidth(1.5);
     }
   };
 
