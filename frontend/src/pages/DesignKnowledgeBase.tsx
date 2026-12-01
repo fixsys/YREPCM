@@ -461,7 +461,7 @@ const DesignKnowledgeBase: React.FC = () => {
   const [uploadNewTplName, setUploadNewTplName] = useState<string>('');
   const [uploadNewTplCapacity, setUploadNewTplCapacity] = useState<string>('');
   const [uploadNewTplStructure, setUploadNewTplStructure] = useState<string>('');
-  const [uploadFolderKey, setUploadFolderKey] = useState<string>('1.模配圖');
+  const [uploadFolderKey, setUploadFolderKey] = useState<string>('1.收方與模配');
   const [uploadSubFolder, setUploadSubFolder] = useState<string>('');
   const [uploadNote, setUploadNote] = useState<string>('');
   const [uploadFileList, setUploadFileList] = useState<File[]>([]);
@@ -551,10 +551,10 @@ const DesignKnowledgeBase: React.FC = () => {
   }, [searchParams]);
 
   const getDefaultFolderForCategory = (catId: IndependentCategoryId) => {
-    if (catId === 'CIVIL') return '1.模配圖';
+    if (catId === 'CIVIL') return '1.收方與模配';
     if (catId === 'STEEL') return '3.拆料圖';
     if (catId === 'MEP') return '4.機電相關圖';
-    return '1.模配圖';
+    return '1.收方與模配';
   };
 
   const handleOpenNewTemplateModal = (catId: IndependentCategoryId) => {
@@ -1865,7 +1865,7 @@ const DesignKnowledgeBase: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 pt-2">
               {[
                 { step: 'STAGE 0', title: '0. 設計規範', folder: '0.設計規範', desc: '核對法規退縮、免雜照高度、遮蔽率、結構風壓耐震與重防蝕檢核表' },
-                { step: 'STAGE 1', title: '1. 模配圖', folder: '1.模配圖', desc: '現場收方套圖、模組排佈配置圖、航拍底圖與檢修步道/爬梯定位' },
+                { step: 'STAGE 1', title: '1. 收方與模配', folder: '1.收方與模配', desc: '現場收方套圖、模組排佈配置圖、航拍底圖與檢修步道/爬梯定位' },
                 { step: 'STAGE 2', title: '2. 簽證圖', folder: '2.簽證圖', desc: '業主簽確圖、結構技師簽證設計圖、結構計算書與基礎加高補強圖' },
                 { step: 'STAGE 3', title: '3. 拆料圖', folder: '3.拆料圖', desc: 'Tekla鋼構拆料總圖、一二次/板加工製造圖、爬梯平台圖與支架分料單' },
                 { step: 'STAGE 4', title: '4. 機電相關圖', folder: '4.機電相關圖', desc: '台電送審/審訖圖、機電施工圖、單線串併線槽檢討與各類盤體圖' },
@@ -2114,7 +2114,7 @@ const DesignKnowledgeBase: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setUploadCategoryId(prod.id);
-                          setUploadFolderKey('1.模配圖');
+                          setUploadFolderKey('1.收方與模配');
                           const tpls = templates.filter(t => t.categoryId === prod.id);
                           if (tpls.length > 0) {
                             setUploadTemplateMode('existing');

@@ -106,7 +106,7 @@ const BUILTIN_TEMPLATES: KnowledgeTemplatePack[] = [
     shortName: '台南保時捷',
     capacityKw: '406.35 kWp',
     structureType: 'W型雙山形5°浪板棚架(RH200/RH250) + R1F/R2F雙屋突 + SUS304護籠梯A/B',
-    summary: '台南保時捷中心太陽光電系統工程（945片 430Wp / 406.35kWp：含 0.設計規範、1.模配圖、2.簽證圖、3.護籠爬梯拆料圖）',
+    summary: '台南保時捷中心太陽光電系統工程（945片 430Wp / 406.35kWp：含 0.設計規範、1.收方與模配、2.簽證圖、3.護籠爬梯拆料圖）',
     scene3DPreset: 'rc_porsche_406kw',
     isBuiltIn: true,
     createdAt: '2026-11-30T08:38:31.657Z',
@@ -180,7 +180,7 @@ const SEEDED_CUSTOM_METADATA: CustomUploadedEntry[] = [
     categoryId: 'roof_canopy',
     templateId: 'tpl_1796027911657_6947',
     templateName: '台南保時捷',
-    folderKey: '1.模配圖',
+    folderKey: '1.收方與模配',
     subFolder: '',
     note: '945片 430Wp 模組配置圖（主屋頂826片 + R1F/R2F雙屋突119片）',
     sizeBytes: 414131,
@@ -356,10 +356,10 @@ const STAGE_DESCRIPTIONS: Record<
     order: 0,
     checkPoint: '開案設計前先行核對法規退縮、免雜照高度（≤4.5m）、農漁業容許遮蔽率（≤40%）、防蝕等級與安全母索/爬梯規範。',
   },
-  '1.模配圖': {
-    title: '1. 模配圖（模組配置圖、收方套圖與排佈模型）',
-    subtitle: '模組配置圖 (.dwg/.pdf)、現場收方及柱位套圖 (.dwg/.pdf)、航拍底圖 (.png) 與 SketchUp 排佈模型 (.skp)',
-    badge: '1. 模配圖',
+  '1.收方與模配': {
+    title: '1. 收方與模配（現場收方套圖、模組配置圖與排佈模型）',
+    subtitle: '現場收方及柱位套圖 (.dwg/.pdf)、模組配置圖 (.dwg/.pdf)、航拍底圖 (.png) 與 SketchUp 排佈模型 (.skp)',
+    badge: '1. 收方與模配',
     order: 1,
     checkPoint: '套疊地籍圖與收方邊界、確認指北針方位、周邊遮陰退縮、模組排佈片數、留設檢修步道與安全爬梯登頂位置。',
   },
@@ -475,9 +475,9 @@ const normalizeStageFolderKey = (folderNameOrKey: string, fileName = ''): string
   if (key.startsWith('0.') || fn.includes('設計規範') || fn.includes('施工規範書') || fn.startsWith('00_')) {
     return '0.設計規範';
   }
-  if (key === '1.模配圖' || key === '7.收方圖') return '1.模配圖';
+  if (key === '1.收方與模配' || key === '1.模配圖' || key === '7.收方圖') return '1.收方與模配';
   if (key === '1.預算書及模配圖') {
-    return fn.includes('預算書') || fn.includes('規格書') ? '5.其他補充資料' : '1.模配圖';
+    return fn.includes('預算書') || fn.includes('規格書') ? '5.其他補充資料' : '1.收方與模配';
   }
   if (key === '4.結構簽證圖' || key.startsWith('4.結構簽證') || key === '2.簽證圖') return '2.簽證圖';
   if (key.startsWith('5.拆料圖') || key === '3.拆料圖') return '3.拆料圖';
@@ -493,11 +493,11 @@ const normalizeStageFolderKey = (folderNameOrKey: string, fileName = ''): string
     if (fn.includes('台電審訖') || fn.includes('電力系統計算書') || fn.includes('電錶箱') || fn.includes('監控箱')) {
       return '4.機電相關圖';
     }
-    if (fn.includes('收方')) return '1.模配圖';
+    if (fn.includes('收方')) return '1.收方與模配';
     return '5.其他補充資料';
   }
 
-  if (key.startsWith('1.')) return '1.模配圖';
+  if (key.startsWith('1.')) return '1.收方與模配';
   if (key.startsWith('2.')) return '2.簽證圖';
   if (key.startsWith('3.')) return '3.拆料圖';
   if (key.startsWith('4.')) return '4.機電相關圖';
@@ -777,7 +777,7 @@ router.get('/', authenticateToken, async (_req, res) => {
 
       const normalizedFolder = isDiscipline
         ? '知識庫'
-        : normalizeStageFolderKey(item.folderKey || '1.模配圖', item.originalName);
+        : normalizeStageFolderKey(item.folderKey || '1.收方與模配', item.originalName);
 
       const kbItem: KnowledgeFileItem = {
         id: item.id,
@@ -899,7 +899,7 @@ router.post('/upload', authenticateToken, upload.any(), async (req, res) => {
 
     const categoryId = (req.body.categoryId as IndependentCategoryId) || 'CIVIL';
     const isDiscipline = categoryId === 'CIVIL' || categoryId === 'STEEL' || categoryId === 'MEP';
-    const folderKey = isDiscipline ? '知識庫' : normalizeStageFolderKey(req.body.folderKey || '1.模配圖');
+    const folderKey = isDiscipline ? '知識庫' : normalizeStageFolderKey(req.body.folderKey || '1.收方與模配');
     const subFolder = isDiscipline ? '' : req.body.subFolder || '';
     const note = req.body.note || '';
 

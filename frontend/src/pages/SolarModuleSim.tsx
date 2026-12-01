@@ -1376,7 +1376,7 @@ export default function SolarModuleSim() {
             <span className="text-slate-500 font-bold mr-1">📂 此模板知識庫圖說直達：</span>
             {[
               '0.設計規範',
-              '1.模配圖',
+              '1.收方與模配',
               '2.簽證圖',
               '3.拆料圖',
               '4.機電相關圖',
