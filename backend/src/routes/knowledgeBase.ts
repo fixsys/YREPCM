@@ -111,21 +111,113 @@ const BUILTIN_TEMPLATES: KnowledgeTemplatePack[] = [
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00.000Z',
   },
+  {
+    id: 'tpl_1796027911657_6947',
+    categoryId: 'roof_canopy',
+    name: '台南保時捷中心 406.35kWp（W型雙山形5°浪板棚架＋雙屋突母版）',
+    shortName: '台南保時捷',
+    capacityKw: '406.35 kWp',
+    structureType: 'W型雙山形5°浪板棚架(RH200/RH250) + R1F/R2F雙屋突 + SUS304護籠梯A/B',
+    summary: '台南保時捷中心太陽光電系統工程（945片 430Wp / 406.35kWp：主屋頂W型雙山形棚架826片 + R1F/R2F雙屋突119片 + 護籠爬梯A/B）',
+    scene3DPreset: 'rc_porsche_406kw',
+    isBuiltIn: true,
+    createdAt: '2026-11-30T08:38:31.657Z',
+  },
+];
+
+// 隨 Git 倉庫同步之預設上傳檔案索引（當實體檔案存在時自動併入，避免部署端 metadata.json 衝突或遺失）
+const SEEDED_CUSTOM_METADATA: CustomUploadedEntry[] = [
+  {
+    id: 'custom_1796028388809_520060',
+    originalName: '1140425 保時捷 護籠爬梯位置圖 V2.1.pdf',
+    storedFileName: '1796028388793-575398333.pdf',
+    categoryId: 'roof_canopy',
+    templateId: 'tpl_1796027911657_6947',
+    templateName: '台南保時捷',
+    folderKey: '5.拆料圖及組裝圖',
+    subFolder: '',
+    note: '',
+    sizeBytes: 659031,
+    uploadedAt: '2026-11-30T08:46:28.809Z',
+  },
+  {
+    id: 'custom_1796028271068_934343',
+    originalName: '1140410 保時捷中心-太陽光電系統工程-簽證圖.pdf',
+    storedFileName: '1796028271047-47695532.pdf',
+    categoryId: 'roof_canopy',
+    templateId: 'tpl_1796027911657_6947',
+    templateName: '台南保時捷',
+    folderKey: '4.結構簽證圖',
+    subFolder: '',
+    note: '',
+    sizeBytes: 2881307,
+    uploadedAt: '2026-11-30T08:44:31.068Z',
+  },
+  {
+    id: 'custom_1796028271068_436686',
+    originalName: '1140223保時捷-結構配置圖說v5.dwg',
+    storedFileName: '1796028270614-527800707.dwg',
+    categoryId: 'roof_canopy',
+    templateId: 'tpl_1796027911657_6947',
+    templateName: '台南保時捷',
+    folderKey: '4.結構簽證圖',
+    subFolder: '',
+    note: '',
+    sizeBytes: 53037701,
+    uploadedAt: '2026-11-30T08:44:31.068Z',
+  },
+  {
+    id: 'custom_1796028199790_11720',
+    originalName: '1140225保時捷-模組配置圖v3.pdf',
+    storedFileName: '1796028199779-22548639.pdf',
+    categoryId: 'roof_canopy',
+    templateId: 'tpl_1796027911657_6947',
+    templateName: '台南保時捷',
+    folderKey: '1.預算書及模配圖',
+    subFolder: '',
+    note: '',
+    sizeBytes: 414131,
+    uploadedAt: '2026-11-30T08:43:19.790Z',
+  },
+  {
+    id: 'custom_civil_f1_rebar',
+    originalName: '基礎鋼筋綁紮示意圖.pdf',
+    storedFileName: 'civil-f1-foundation-rebar-diagram.pdf',
+    categoryId: 'CIVIL',
+    folderKey: '知識庫',
+    subFolder: '',
+    note: '基礎鋼筋綁紮示意圖(F1)：2000x2000x300底版(#4@15) + 700x700柱墩(#6主筋16支、#4箍筋5支、#3繫筋30支) + 8-M25 L=600基礎螺栓 + PL-19x500x500',
+    sizeBytes: 457007,
+    uploadedAt: '2026-11-27T05:33:02.000Z',
+  },
 ];
 
 const readCustomMetadata = (): CustomUploadedEntry[] => {
+  let diskItems: CustomUploadedEntry[] = [];
   try {
-    if (!fs.existsSync(CUSTOM_META_FILE)) return [];
-    const raw = fs.readFileSync(CUSTOM_META_FILE, 'utf-8');
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.map((item: any) => ({
-      ...item,
-      categoryId: item.categoryId || item.discipline || 'STEEL',
-    }));
+    if (fs.existsSync(CUSTOM_META_FILE)) {
+      const raw = fs.readFileSync(CUSTOM_META_FILE, 'utf-8').replace(/^\uFEFF/, '');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        diskItems = parsed.map((item: any) => ({
+          ...item,
+          categoryId: item.categoryId || item.discipline || 'STEEL',
+        }));
+      }
+    }
   } catch {
-    return [];
+    diskItems = [];
   }
+  const seenIds = new Set(diskItems.map(i => i.id));
+  const seenFiles = new Set(diskItems.map(i => i.storedFileName));
+  for (const seed of SEEDED_CUSTOM_METADATA) {
+    if (!seenIds.has(seed.id) && !seenFiles.has(seed.storedFileName)) {
+      if (fs.existsSync(path.join(CUSTOM_UPLOAD_DIR, seed.storedFileName))) {
+        diskItems.push(seed);
+      }
+    }
+  }
+  return diskItems;
 };
 
 const writeCustomMetadata = (entries: CustomUploadedEntry[]) => {
@@ -135,10 +227,11 @@ const writeCustomMetadata = (entries: CustomUploadedEntry[]) => {
 const readCustomTemplates = (): KnowledgeTemplatePack[] => {
   try {
     if (!fs.existsSync(CUSTOM_TEMPLATES_FILE)) return [];
-    const raw = fs.readFileSync(CUSTOM_TEMPLATES_FILE, 'utf-8');
+    const raw = fs.readFileSync(CUSTOM_TEMPLATES_FILE, 'utf-8').replace(/^\uFEFF/, '');
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed;
+    const builtInIds = new Set(BUILTIN_TEMPLATES.map(b => b.id));
+    return parsed.filter((t: any) => t && !builtInIds.has(t.id));
   } catch {
     return [];
   }

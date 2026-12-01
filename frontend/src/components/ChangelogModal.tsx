@@ -15,9 +15,11 @@ import {
   ChevronDown,
   ChevronRight,
   Code2,
-  CheckCircle2
+  CheckCircle2,
+  Rocket
 } from 'lucide-react';
 import clsx from 'clsx';
+import { useAuthStore } from '../store/authStore';
 
 export interface ChangelogCommit {
   fullHash: string;
@@ -50,6 +52,8 @@ export interface ChangelogData {
   latestCommitDate: string;
   totalDays: number;
   totalCommits: number;
+  behindCount?: number;
+  remoteLatestHash?: string;
   dailyGroups: DailyChangelogGroup[];
   commits: ChangelogCommit[];
 }
@@ -94,8 +98,12 @@ const TYPE_BADGE_STYLES: Record<string, { bg: string; text: string; border: stri
 };
 
 const ChangelogModal: React.FC<ChangelogModalProps> = ({ isOpen, onClose, onSeenLatest }) => {
+  const { token, user } = useAuthStore();
+  const isSuperAdmin = Number(user?.level || 0) >= 100 || user?.role === 'SystemAdmin';
+
   const [data, setData] = useState<ChangelogData | null>(null);
   const [loading, setLoading] = useState(false);
+  const [updatingSystem, setUpdatingSystem] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState<string>('ALL');
@@ -106,7 +114,7 @@ const ChangelogModal: React.FC<ChangelogModalProps> = ({ isOpen, onClose, onSeen
   const fetchChangelog = async () => {
     setLoading(true);
     try {
-      const res = await axios.get<ChangelogData>('/api/changelog');
+      const res = await axios.get<ChangelogData>('/api/changelog?checkRemote=1');
       setData(res.data);
       if (res.data?.latestCommitHash && onSeenLatest) {
         onSeenLatest(res.data.latestCommitHash);
@@ -115,6 +123,32 @@ const ChangelogModal: React.FC<ChangelogModalProps> = ({ isOpen, onClose, onSeen
       console.error('Failed to fetch changelog:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSystemUpdate = async () => {
+    if (
+      !window.confirm(
+        '【最高權限管理員】確定要從 GitHub 拉取最新程式碼、重新編譯前後端並重啟部署服務嗎？（全程約需 15~40 秒，上傳檔案與資料庫皆會完整保留）'
+      )
+    ) {
+      return;
+    }
+    setUpdatingSystem(true);
+    try {
+      const res = await axios.post(
+        '/api/changelog/system-update',
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      alert(res.data?.message || '系統已完成更新並正在重啟，頁面即將重新整理！');
+      setTimeout(() => {
+        window.location.reload();
+      }, 2500);
+    } catch (err: any) {
+      alert(err?.response?.data?.error || '遠端更新失敗，請於伺服器執行 update.bat');
+    } finally {
+      setUpdatingSystem(false);
     }
   };
 
@@ -208,17 +242,38 @@ const ChangelogModal: React.FC<ChangelogModalProps> = ({ isOpen, onClose, onSeen
                 {data?.latestCommitHash && (
                   <span className="px-2.5 py-0.5 text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 rounded-full flex items-center gap-1">
                     <CheckCircle2 size={12} />
-                    最新版 #{data.latestCommitHash}
+                    本機目前版本 #{data.latestCommitHash}
+                  </span>
+                )}
+                {typeof data?.behindCount === 'number' && data.behindCount > 0 && (
+                  <span className="px-2.5 py-0.5 text-xs font-mono font-extrabold bg-amber-500/25 text-amber-200 border border-amber-400/50 rounded-full animate-pulse">
+                    GitHub 有 {data.behindCount} 筆新更新 (#{data.remoteLatestHash})
                   </span>
                 )}
               </div>
               <p className="text-xs text-slate-300 mt-0.5">
-                每次執行 <code className="px-1.5 py-0.5 bg-slate-800 rounded text-amber-300 font-mono">update.bat</code> 時自動從 Git 同步最新更新紀錄與 Excel 報表
+                每次執行 <code className="px-1.5 py-0.5 bg-slate-800 rounded text-amber-300 font-mono">update.bat</code> 或點擊右側「一鍵更新部署」即可從 GitHub 同步最新程式與報表
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-end sm:self-center">
+          <div className="flex items-center gap-2 self-end sm:self-center flex-wrap">
+            {isSuperAdmin && (
+              <button
+                onClick={handleSystemUpdate}
+                disabled={updatingSystem || loading}
+                className={clsx(
+                  'px-3 py-2 rounded-lg text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer disabled:opacity-50',
+                  data?.behindCount && data.behindCount > 0
+                    ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                    : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                )}
+                title="最高權限管理員專屬：直接從 GitHub 拉取最新程式碼、重新編譯並重啟 PM2"
+              >
+                <Rocket size={14} className={clsx(updatingSystem && 'animate-bounce')} />
+                <span>{updatingSystem ? '正在拉取編譯中...' : '一鍵更新部署'}</span>
+              </button>
+            )}
             <button
               onClick={fetchChangelog}
               disabled={loading}

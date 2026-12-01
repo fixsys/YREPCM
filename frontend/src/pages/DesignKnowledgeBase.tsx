@@ -599,9 +599,13 @@ const DesignKnowledgeBase: React.FC = () => {
     }
   };
 
-  const handleOpenUploadForCategory = (catId: IndependentCategoryId, preselectedTplId?: string) => {
+  const handleOpenUploadForCategory = (
+    catId: IndependentCategoryId,
+    preselectedTplId?: string,
+    preselectedFolderKey?: string
+  ) => {
     setUploadCategoryId(catId);
-    setUploadFolderKey(getDefaultFolderForCategory(catId));
+    setUploadFolderKey(preselectedFolderKey || getDefaultFolderForCategory(catId));
     setUploadFileList([]);
     setUploadNote('');
     setUploadNewTplName('');
@@ -1684,7 +1688,11 @@ const DesignKnowledgeBase: React.FC = () => {
                 .filter(fd => selectedFolderKey === 'ALL' || fd.key === selectedFolderKey)
                 .map(fd => {
                   const folderFilteredFiles = filteredFiles.filter(f => f.folderKey === fd.key);
-                  if (folderFilteredFiles.length === 0) {
+                  const shouldAlwaysShowStage =
+                    !searchQuery.trim() &&
+                    selectedFileExt === 'ALL' &&
+                    (fd.key === '0.設計規範' || selectedFolderKey === fd.key);
+                  if (folderFilteredFiles.length === 0 && !shouldAlwaysShowStage) {
                     return null;
                   }
 
@@ -1721,7 +1729,23 @@ const DesignKnowledgeBase: React.FC = () => {
                       </div>
 
                       <div className="divide-y divide-slate-100">
-                        {folderFilteredFiles.map(file => (
+                        {folderFilteredFiles.length === 0 ? (
+                          <div className="p-6 text-center bg-slate-50/50 flex flex-col sm:flex-row items-center justify-between gap-3">
+                            <div className="text-xs text-slate-500 text-left">
+                              目前此階段（<strong className="text-slate-700">{fd.title}</strong>）尚無上傳檔案，可點擊右側按鈕直接上傳規範或圖說文件。
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleOpenUploadForCategory(selectedCategory, selectedTemplateId, fd.key)
+                              }
+                              className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer shrink-0"
+                            >
+                              <Upload size={14} /> 上傳至 {fd.key}
+                            </button>
+                          </div>
+                        ) : (
+                          folderFilteredFiles.map(file => (
                           <div
                             key={file.id}
                             className="p-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3 hover:bg-indigo-50/30 transition-colors"
@@ -1794,7 +1818,8 @@ const DesignKnowledgeBase: React.FC = () => {
                               </button>
                             </div>
                           </div>
-                        ))}
+                        ))
+                      )}
                       </div>
                     </div>
                   );
