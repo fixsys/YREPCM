@@ -100,6 +100,18 @@ const BUILTIN_TEMPLATES: KnowledgeTemplatePack[] = [
     createdAt: '2026-11-01T00:00:00.000Z',
   },
   {
+    id: 'tpl_gm_houliao',
+    categoryId: 'ground_mount',
+    name: '澎湖後寮國小停車場 33.00kWp（雙區單斜6°地面車棚・Blender 1:1 簽證圖模型）',
+    shortName: '澎湖後寮國小 33kWp（停車場地面型）',
+    capacityKw: '33.00 kWp',
+    structureType: 'RH200×100單斜6°車棚 (A棚3.6m跨26片 + B棚4.0m跨34片) + 18座1000×1000 RC基腳',
+    summary: '澎湖縣後寮國民小學停車場地面型光電工程（同昱 GTEC-550G9B6C 550Wp × 60片 = 33.00kWp，含 Blender 5.3 1:1 簽證圖 BIM 模型與結構技師簽證設計圖）。',
+    scene3DPreset: 'gm_houliao_33kw_glb',
+    isBuiltIn: true,
+    createdAt: '2026-12-02T00:00:00.000Z',
+  },
+  {
     id: 'tpl_1796027911657_6947',
     categoryId: 'roof_canopy',
     name: '台南保時捷中心 406.35kWp（W型雙山形5°浪板棚架＋雙屋突母版）',
@@ -160,6 +172,19 @@ const BUILTIN_TEMPLATES: KnowledgeTemplatePack[] = [
 
 // 隨 Git 倉庫同步之預設上傳檔案索引（當實體檔案存在時自動併入，避免部署端 metadata.json 衝突或遺失）
 const SEEDED_CUSTOM_METADATA: CustomUploadedEntry[] = [
+  {
+    id: 'custom_gm_houliao_structural_0903',
+    originalName: '後寮國小地面型-簽證圖0903.pdf',
+    storedFileName: 'gm-houliao-structural-0903.pdf',
+    categoryId: 'ground_mount',
+    templateId: 'tpl_gm_houliao',
+    templateName: '澎湖後寮國小 33kWp（停車場地面型）',
+    folderKey: '2.簽證圖',
+    subFolder: '',
+    note: '澎湖後寮國小停車場地面型結構技師簽證圖（全套7頁：停車棚A 26片 + B 34片 = 60片 33kWp、RH200×100鋼構、C150鎂鋁鋅桁條與1000×1000×600基腳配筋）',
+    sizeBytes: 2078425,
+    uploadedAt: '2026-12-02T07:25:00.000Z',
+  },
   {
     id: 'spec_roof_canopy_porsche',
     originalName: '00_屋頂棚架型標準設計規範與檢核表.md',

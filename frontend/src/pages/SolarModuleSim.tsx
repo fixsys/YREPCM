@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
@@ -11,6 +11,7 @@ import {
   Sun,
   CheckCircle2,
   FolderOpen,
+  Upload,
 } from 'lucide-react';
 import SolarSite3DView, { type ProductTypeId } from '../components/SolarSite3DView';
 
@@ -344,10 +345,33 @@ export const PRODUCT_TEMPLATE_PRESETS: Record<ProductTypeId, ProductTemplatePres
       scene3DPreset: 'gm_houli_2015kw',
     },
     {
+      id: 'tpl_gm_houliao',
+      productType: 'ground_mount',
+      label: '模板② 澎湖後寮國小停車場 33.00kWp（Blender 1:1 簽證圖模型）',
+      badge: 'Blender 1:1 ②',
+      siteWidth: 8.5,
+      siteLength: 39.0,
+      edgeClearance: 0.3,
+      dripHeight: 3.5,
+      tiltAngle: 6,
+      slopeType: 'single',
+      groundMountStyle: 'canopy',
+      panelWidth: 1.134,
+      panelLength: 2.278,
+      panelPower: 550,
+      panelSpacing: 0.02,
+      orientation: 'landscape',
+      hWalkwayCount: 1,
+      hWalkwayWidth: 3.5,
+      vWalkwayCount: 0,
+      vWalkwayWidth: 0.8,
+      scene3DPreset: 'gm_houliao_33kw_glb',
+    },
+    {
       id: 'tpl_gm_flat_499',
       productType: 'ground_mount',
-      label: '模板② 平地前後雙柱低壓併網型 (499kWp級)',
-      badge: '平地雙柱 ②',
+      label: '模板③ 平地前後雙柱低壓併網型 (499kWp級)',
+      badge: '平地雙柱 ③',
       siteWidth: 58.0,
       siteLength: 48.0,
       edgeClearance: 1.5,
@@ -633,6 +657,18 @@ export default function SolarModuleSim() {
   );
   const [kbTemplates, setKbTemplates] = useState<any[]>([]);
   const [showRefImageModal, setShowRefImageModal] = useState(false);
+  const externalGlbInputRef = useRef<HTMLInputElement | null>(null);
+  const [externalCustomGlb, setExternalCustomGlb] = useState<{ url: string; name: string } | null>(null);
+
+  const handleExternalGlbUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setExternalCustomGlb(prev => {
+      if (prev?.url) URL.revokeObjectURL(prev.url);
+      return { url: URL.createObjectURL(file), name: file.name };
+    });
+    e.target.value = '';
+  }, []);
 
   // --- 場地參數 (公尺) ---
   const [siteWidth, setSiteWidth] = useState(24);
@@ -688,6 +724,10 @@ export default function SolarModuleSim() {
   }, [token]);
 
   const applyTemplatePreset = useCallback((tpl: ProductTemplatePreset) => {
+    setExternalCustomGlb(prev => {
+      if (prev?.url) URL.revokeObjectURL(prev.url);
+      return null;
+    });
     setProductType(tpl.productType);
     setActiveTemplateId(tpl.id);
     setSiteWidth(tpl.siteWidth);
@@ -925,6 +965,16 @@ export default function SolarModuleSim() {
         annualKWh: Math.round(cap * 3.55 * 365),
       };
     }
+    if (preset === 'gm_houliao_33kw_glb') {
+      const cap = 33.0;
+      return {
+        capacityKW: cap,
+        panels: 60,
+        panelSpecLabel: '單片 550 Wp（停車棚A 26片 + B 34片）',
+        siteScaleLabel: 'A棚 15.1×3.6m + B棚 20.1×4.0m',
+        annualKWh: Math.round(cap * 3.55 * 365),
+      };
+    }
     if (preset === 'rc_porsche_406kw') {
       const cap = 406.35;
       return {
@@ -978,7 +1028,22 @@ export default function SolarModuleSim() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={externalGlbInputRef}
+            type="file"
+            accept=".glb,.gltf"
+            className="hidden"
+            onChange={handleExternalGlbUpload}
+          />
+          <button
+            type="button"
+            onClick={() => externalGlbInputRef.current?.click()}
+            className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs md:text-sm font-bold flex items-center gap-1.5 border border-violet-400/50 shadow-sm transition-colors cursor-pointer"
+            title="從電腦選取 Blender 匯出之 .glb / .gltf 3D 模型進行即時預覽與構件檢視"
+          >
+            <Upload size={15} /> 匯入 Blender 模型 (.glb)
+          </button>
           <button
             type="button"
             onClick={() => setShowRefImageModal(true)}
@@ -1192,9 +1257,37 @@ export default function SolarModuleSim() {
               <h3 className="font-bold text-slate-800 flex items-center gap-2 text-sm">
                 <Box size={16} className="text-blue-600" />
                 3D 案場實景模擬 — {currentProductSpec.code}. {currentProductSpec.name}
-                {currentActiveTemplate ? `（${currentActiveTemplate.label}）` : ''}
+                {externalCustomGlb
+                  ? `（自訂匯入 Blender 模型：${externalCustomGlb.name}）`
+                  : currentActiveTemplate
+                  ? `（${currentActiveTemplate.label}）`
+                  : ''}
               </h3>
-              <span className="text-xs text-slate-500">{currentProductSpec.features}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-slate-500 hidden lg:inline">{currentProductSpec.features}</span>
+                {externalCustomGlb ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExternalCustomGlb(prev => {
+                        if (prev?.url) URL.revokeObjectURL(prev.url);
+                        return null;
+                      })
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                  >
+                    <X size={13} /> 關閉自訂 GLB ({externalCustomGlb.name})
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => externalGlbInputRef.current?.click()}
+                    className="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold flex items-center gap-1 shadow-2xs transition-colors cursor-pointer"
+                  >
+                    <Upload size={13} /> 匯入 Blender (.glb/.gltf)
+                  </button>
+                )}
+              </div>
             </div>
             <div className="h-[660px]">
               <SolarSite3DView
@@ -1214,6 +1307,13 @@ export default function SolarModuleSim() {
                 panelsData={calculations.panelsData}
                 totalPanels={calculations.totalPanels}
                 totalCapacityKW={calculations.totalCapacityKW}
+                externalCustomGlb={externalCustomGlb}
+                onClearExternalGlb={() =>
+                  setExternalCustomGlb(prev => {
+                    if (prev?.url) URL.revokeObjectURL(prev.url);
+                    return null;
+                  })
+                }
               />
             </div>
           </div>

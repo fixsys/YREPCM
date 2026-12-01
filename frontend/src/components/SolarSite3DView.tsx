@@ -1,7 +1,71 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RotateCcw, Camera, Eye, Play, Pause, Layers, Zap, Maximize2, Minimize2 } from 'lucide-react';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RotateCcw, Camera, Eye, Play, Pause, Layers, Zap, Maximize2, Minimize2, Upload, Box } from 'lucide-react';
+
+function describeBimMember(rawName: string): string {
+  if (!rawName) return '';
+  if (rawName.startsWith('JOINT_RidgeSplice')) return `${rawName} ｜ 屋脊主梁接合詳圖 C-C/D-D：3,668mm 變斷面加腋 + PL19×380×682 (16-M20×80L) + 下翼貼板 PL16×200×458 (8-M20×70L) [P.11]`;
+  if (rawName.startsWith('JOINT_ColTop')) return `${rawName} ｜ 梁柱柱頂剛接 B-B：雙層斜向蓋板 PL16×300×502 + 8-M20×70L + 柱頂連續加勁板 + 腹板加勁肋 PL8×96 [P.11]`;
+  if (rawName.startsWith('JOINT_BasePlate')) return `${rawName} ｜ 柱底接合詳圖 A-A：PL20×500×500 + H=100mm 十字立式加勁肋板 + 8-M20×170L 化學錨栓墊片 [P.11]`;
+  if (rawName.startsWith('JOINT_BaseGrout')) return `${rawName} ｜ 柱底 50mm 無收縮水泥砂漿灌漿墊層 [P.11 A-A]`;
+  if (rawName.startsWith('JOINT_BeamShearTabs')) return `${rawName} ｜ 主次梁腹板魚尾剪力板：E梁 PL10×120×260 (4-M20×60L) / CP梁 PL10×120×200 (3-M20×60L) [P.11 詳圖二~四]`;
+  if (rawName.startsWith('JOINT_PurlinCleats')) return `${rawName} ｜ C鋼檁托詳圖 E-E/F-F：全屋面 203 組 L105×70×4.5 角鐵托座 (單接110mm/續接220mm) + M12×25L [P.11]`;
+  if (rawName.startsWith('JOINT_WindRod')) return `${rawName} ｜ 風拉桿細部詳圖：四角扇形節點隅板 + Ø16 圓鋼雙端六角花籃緊迫器 [P.11]`;
+  if (rawName.startsWith('JOINT_Platform')) return `${rawName} ｜ +4.5m設備平台細部接合：托梁 PL10×150 (2-M16) + 縱梁 PL10×134/PL6×35 + BR1斜撐45°耳板 PL10×80 [P.12]`;
+  if (rawName.startsWith('JOINT_HexBolts')) return `${rawName} ｜ 高強度六角螺栓組 (M20 / M16 / M12 / M8 含平華司、彈簧華司與六角螺帽) [P.9~P.12]`;
+  if (rawName.startsWith('JOINT_PV_LFeet')) return `${rawName} ｜ 模組鋁支架詳圖：L型高腳座 + 軌道連接片(4-M8) + U型中壓塊49mm + Z型側壓塊42mm [P.9]`;
+  if (rawName.startsWith('JOINT_PV_EPDM')) return `${rawName} ｜ 浪板波峰自攻釘 EPDM 黑色防水橡膠墊片 [P.9]`;
+  if (rawName.startsWith('JOINT_Lifeline')) return `${rawName} ｜ 安全母索詳圖 A-A：H=1.0m 多孔角鋼立柱 + 水平底座角鋼 + 45°斜撐角鋼 + 3-M8×25L 螺栓 [P.10]`;
+  if (rawName.startsWith('A5_SC')) return `${rawName} ｜ 主鋼柱 RH300×300×10×15 (SN400B)`;
+  if (rawName.startsWith('A5_SG')) return `${rawName} ｜ 22m雙坡主斜梁 RH400×200×8×13 (SN400B)`;
+  if (rawName.startsWith('A5_E')) return `${rawName} ｜ 縱向主繫梁 RH300×150×6.5×9 (SN400B)`;
+  if (rawName.startsWith('A5_CP3') || rawName.startsWith('A5_CP4')) return `${rawName} ｜ +6.0m 抗風縱梁 RH250×125×6×9 (SN400B)`;
+  if (rawName.startsWith('A5_CP')) return `${rawName} ｜ 屋面縱向次梁 RH250×125×6×9 (SN400B)`;
+  if (rawName.startsWith('A5_PP_Purlin')) return `${rawName} ｜ 屋面檁條 C150×50×20×3.2 (K35 共29排)`;
+  if (rawName.startsWith('A5_PP4')) return `${rawName} ｜ +4.5m平台設備掛架 C150×50×20×3.2 + 2-M12×80L 鎖柱 [P.12]`;
+  if (rawName.startsWith('A5_F') || rawName.startsWith('A5_BR1')) return `${rawName} ｜ +4.5m懸挑平台梁/斜撐 RH150×75×5×7 (SN400B)`;
+  if (rawName.startsWith('A5_D21')) return `${rawName} ｜ +4.5m設備平台鋪板 (5.0m × 1.5m 懸挑)`;
+  if (rawName.startsWith('STR_WindRod')) return `${rawName} ｜ 屋面交叉風拉桿 Ø16 (配置於 A~B / C~D / F~G 跨)`;
+  if (rawName.startsWith('PV_Mod_')) return `${rawName} ｜ 同昱 GTEC-550G9B6C 單晶模組 (550Wp · 共285片)`;
+  if (rawName.startsWith('PV_AluRail')) return `${rawName} ｜ 鋁擠型側開軌道 40×40mm (鎖固於L型腳座) [P.9]`;
+  if (rawName.startsWith('MEP_Inverter')) return `${rawName} ｜ 太陽光電併網逆變器 (掛載於軸5 A~B平台)`;
+  if (rawName.startsWith('MEP_Lifeline') || rawName.startsWith('MEP_GableWire')) return `${rawName} ｜ SUS304 屋面雙索安全母索 (50cm / 100cm 雙鋼索) [P.10]`;
+  if (rawName.startsWith('ENV_RC_GradeBeam')) return `${rawName} ｜ 連續基礎地梁 800×700mm (-0.7m) + 100mm PC層 [P.13~14]`;
+  // 後寮國小地面型停車場 (60片 = 33.00kWp) 簽證圖 BIM 構件說明
+  if (rawName.startsWith('STR_HL_SC1_') || rawName.startsWith('STR_HL_SC11_'))
+    return `${rawName} ｜ 西側高柱 RH200×100×5.5×8 (SN400B · 柱頂 +3,952mm) [簽證圖 P.3~5]`;
+  if (rawName.startsWith('STR_HL_SC2_') || rawName.startsWith('STR_HL_SC12_'))
+    return `${rawName} ｜ 東側低柱 RH200×100×5.5×8 (SN400B · 6°單斜排水側) [簽證圖 P.3~5]`;
+  if (rawName.startsWith('STR_HL_SB1_'))
+    return `${rawName} ｜ 停車棚A 主斜梁 B-15-2-SB1：RH200×100×5.5×8 (L=4,215mm · 單斜6°) [簽證圖 P.3, P.5]`;
+  if (rawName.startsWith('STR_HL_SB2_'))
+    return `${rawName} ｜ 停車棚B 主斜梁 B-15-2-SB2：RH200×100×5.5×8 (L=4,363mm · 單斜6°) [簽證圖 P.3, P.5]`;
+  if (rawName.startsWith('STR_HL_PP_'))
+    return `${rawName} ｜ 屋面連續桁條 B-15-2-C01~C08：C150×50×20×3.2 (鎂鋁鋅 K35 · 共6排) [簽證圖 P.4, P.6]`;
+  if (rawName.startsWith('STR_HL_Rebar_'))
+    return `${rawName} ｜ 1000×1000×600 RC獨立基腳雙層 #4@15 鋼筋網 (保護層 7.5cm) [簽證圖 P.7]`;
+  if (rawName.startsWith('JOINT_HL_Plates_'))
+    return `${rawName} ｜ 柱頂接合鈑 PL8×300×200 / 柱腳底鈑 PL15×260×260 / C型鋼下鎖片 [簽證圖 P.6~7]`;
+  if (rawName.startsWith('JOINT_HL_Bolts_'))
+    return `${rawName} ｜ 柱腳 4-M16×140L 化學錨栓 & 柱頂 6-M12 螺栓組 & C鋼 2-M14/4-M12 魚尾螺絲 [簽證圖 P.6~7]`;
+  if (rawName.startsWith('JOINT_HL_BaseGrout_'))
+    return `${rawName} ｜ 柱底 50mm 無收縮水泥砂漿墊層 (+0 ~ +50mm) [簽證圖 P.5]`;
+  if (rawName.startsWith('PV_Mod_HL_A_'))
+    return `${rawName} ｜ 停車棚A 同昱 GTEC-550G9B6C 單晶模組 (550Wp · 13行×2列=26片) [簽證圖 P.4]`;
+  if (rawName.startsWith('PV_Mod_HL_B_'))
+    return `${rawName} ｜ 停車棚B 同昱 GTEC-550G9B6C 單晶模組 (550Wp · 17行×2列=34片) [簽證圖 P.4]`;
+  if (rawName.startsWith('ENV_HL_RC_Footings_'))
+    return `${rawName} ｜ RC獨立基礎 1,000×1,000×600mm (0 ~ -600mm · 共18座) [簽證圖 P.2, P.5, P.7]`;
+  if (rawName.startsWith('ENV_HL_PC_Blinding_'))
+    return `${rawName} ｜ 基礎底 100mm PC 混凝土打底層 (-600 ~ -700mm · 寬1,200mm) [簽證圖 P.5, P.7]`;
+  if (rawName.startsWith('MEP_HL_'))
+    return `${rawName} ｜ 30kW 併網型逆變器 / DC&AC 配電箱 / 熱浸鍍鋅線槽`;
+  return rawName;
+}
 
 export type ProductTypeId =
   | 'sport_court'
@@ -39,6 +103,8 @@ export interface SolarSite3DProps {
   panelsData: PanelItem2D[];
   totalPanels: number;
   totalCapacityKW: number;
+  externalCustomGlb?: { url: string; name: string } | null;
+  onClearExternalGlb?: () => void;
 }
 
 /**
@@ -130,6 +196,8 @@ export default function SolarSite3DView({
   panelsData,
   totalPanels,
   totalCapacityKW,
+  externalCustomGlb,
+  onClearExternalGlb,
 }: SolarSite3DProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -139,6 +207,7 @@ export default function SolarSite3DView({
   const controlsRef = useRef<OrbitControls | null>(null);
   const contentGroupRef = useRef<THREE.Group | null>(null);
   const animFrameRef = useRef<number>(0);
+  const glbInputRef = useRef<HTMLInputElement | null>(null);
 
   const [autoRotate, setAutoRotate] = useState(false);
   const [showStructure, setShowStructure] = useState(true);
@@ -146,20 +215,45 @@ export default function SolarSite3DView({
   const [showEnvironment, setShowEnvironment] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [cssFullscreenFallback, setCssFullscreenFallback] = useState(false);
+  // 風雨球場專屬模式：'blender_a5_glb' = 載入由《A-5.嵵裡國小風雨球場-簽證圖0903.pdf》透過 Blender 5.3 1:1 建模匯出之真實 .glb 模型；'custom_single' = 依左側自訂或切換其他模板模擬
+  const [sportCourtSceneMode, setSportCourtSceneMode] = useState<'blender_a5_glb' | 'custom_single'>('blender_a5_glb');
+  // 支援上傳任意自訂 Blender .glb 檔案即時預覽
+  const [customGlbUrl, setCustomGlbUrl] = useState<string | null>(null);
+  const [customGlbName, setCustomGlbName] = useState<string>('');
+  const [glbLoading, setGlbLoading] = useState(false);
+  const [selectedBimInfo, setSelectedBimInfo] = useState<string>('');
   // 屋頂平舖型專屬模式：'master_4bldgs' = 新市三廠四棟廠房 496.78kWp 標準母版全景 3D 演示；'custom_single' = 依左側自訂或切換其他模板模擬
   const [roofFlushSceneMode, setRoofFlushSceneMode] = useState<'master_4bldgs' | 'custom_single'>('master_4bldgs');
-  // 地面型專屬模式：'master_houli' = 台中后里牛稠坑段山坡地 2,015.475kWp 標準母版全景 3D 演示；'custom_single' = 依左側自訂或切換其他模板模擬
-  const [groundMountSceneMode, setGroundMountSceneMode] = useState<'master_houli' | 'custom_single'>('master_houli');
+  // 地面型專屬模式：'master_houli' = 台中后里牛稠坑段山坡地 2,015.475kWp 標準母版全景；'blender_houliao_glb' = 澎湖後寮國小停車場 33kWp Blender 1:1 簽證圖模型；'custom_single' = 參數化模擬
+  const [groundMountSceneMode, setGroundMountSceneMode] = useState<'master_houli' | 'blender_houliao_glb' | 'custom_single'>('master_houli');
   // 屋頂棚架型專屬模式：'master_porsche' = 台南保時捷中心 406.35kWp (945片) W型雙山形棚架+雙屋突 3D 演示；'custom_single' = 依左側自訂或切換其他模板模擬
   const [roofCanopySceneMode, setRoofCanopySceneMode] = useState<'master_porsche' | 'custom_single'>('master_porsche');
 
-  // 當外層切換不同範例模板預設時，自動同步 3D 母版全景 / 參數化模板模式
+  // 支援從外層頁面頂部按鈕直接匯入 Blender (.glb/.gltf)
   useEffect(() => {
+    if (externalCustomGlb) {
+      setCustomGlbUrl(externalCustomGlb.url);
+      setCustomGlbName(externalCustomGlb.name);
+      setSelectedBimInfo('');
+    }
+  }, [externalCustomGlb]);
+
+  // 當外層切換不同範例模板預設時，自動同步 3D 母版全景 / Blender 1:1 模型 / 參數化模板模式
+  useEffect(() => {
+    setSelectedBimInfo('');
     if (!activeTemplatePreset) return;
-    if (productType === 'roof_flush') {
+    if (productType === 'sport_court') {
+      setSportCourtSceneMode(activeTemplatePreset === 'sport_shili_156kw' || activeTemplatePreset === 'tpl_sport_shili' ? 'blender_a5_glb' : 'custom_single');
+    } else if (productType === 'roof_flush') {
       setRoofFlushSceneMode(activeTemplatePreset === 'rf_xinshi_496kw' ? 'master_4bldgs' : 'custom_single');
     } else if (productType === 'ground_mount') {
-      setGroundMountSceneMode(activeTemplatePreset === 'gm_houli_2015kw' ? 'master_houli' : 'custom_single');
+      if (activeTemplatePreset === 'gm_houliao_33kw_glb' || activeTemplatePreset === 'tpl_gm_houliao') {
+        setGroundMountSceneMode('blender_houliao_glb');
+      } else if (activeTemplatePreset === 'gm_houli_2015kw') {
+        setGroundMountSceneMode('master_houli');
+      } else {
+        setGroundMountSceneMode('custom_single');
+      }
     } else if (productType === 'roof_canopy') {
       setRoofCanopySceneMode(activeTemplatePreset === 'rc_porsche_406kw' ? 'master_porsche' : 'custom_single');
     }
@@ -194,18 +288,48 @@ export default function SolarSite3DView({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
+    // 真實金屬與太陽能玻璃 PBR 環境反射貼圖 (IBL)
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
-    controls.maxPolarAngle = Math.PI / 2 - 0.01;
-    controls.minDistance = 3;
+    controls.maxPolarAngle = Math.PI * 0.62; // 允許由球場內部往仰角觀察 22m 屋脊斜隅與 +4.5m 設備平台
+    controls.minDistance = 2;
     controls.maxDistance = 800;
     controls.target.set(0, 3.2, 0);
     controlsRef.current = controls;
+
+    // 點擊 3D 構件進行 Raycast 檢視簽證圖構件編號與規格
+    const raycaster = new THREE.Raycaster();
+    const pointerDownPos = new THREE.Vector2();
+    const onPointerDown = (ev: PointerEvent) => {
+      pointerDownPos.set(ev.clientX, ev.clientY);
+    };
+    const onPointerUp = (ev: PointerEvent) => {
+      if (Math.hypot(ev.clientX - pointerDownPos.x, ev.clientY - pointerDownPos.y) > 5) return;
+      if (!rendererRef.current || !cameraRef.current || !contentGroupRef.current) return;
+      const rect = rendererRef.current.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((ev.clientX - rect.left) / rect.width) * 2 - 1,
+        -((ev.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(ndc, cameraRef.current);
+      const hits = raycaster.intersectObjects(contentGroupRef.current.children, true);
+      const hit = hits.find(h => h.object.visible && h.object.name);
+      if (hit && hit.object.name) {
+        setSelectedBimInfo(describeBimMember(hit.object.name));
+      }
+    };
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
 
     // Lights
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
@@ -268,10 +392,13 @@ export default function SolarSite3DView({
     animate();
 
     return () => {
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('resize', handleResize);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       resizeObserver.disconnect();
       cancelAnimationFrame(animFrameRef.current);
+      pmremGenerator.dispose();
       controls.dispose();
       renderer.dispose();
     };
@@ -288,7 +415,13 @@ export default function SolarSite3DView({
   // Auto-adjust camera distance nicely when switching productType or scene modes
   useEffect(() => {
     if (!cameraRef.current || !controlsRef.current) return;
-    if (productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs') {
+    if (productType === 'sport_court' && sportCourtSceneMode === 'blender_a5_glb' && !customGlbUrl) {
+      controlsRef.current.target.set(0, 4.5, 0);
+      cameraRef.current.position.set(32, 22, 36);
+    } else if (productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb' && !customGlbUrl) {
+      controlsRef.current.target.set(-1.5, 2.2, 0);
+      cameraRef.current.position.set(28, 16, 30);
+    } else if (productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs') {
       controlsRef.current.target.set(0, 6.5, 0);
       cameraRef.current.position.set(58, 42, 68);
     } else if (productType === 'ground_mount' && groundMountSceneMode === 'master_houli') {
@@ -304,7 +437,7 @@ export default function SolarSite3DView({
       cameraRef.current.position.set(maxDim * 0.95, maxDim * 0.65 + targetY, maxDim * 1.05);
     }
     controlsRef.current.update();
-  }, [productType, roofFlushSceneMode, groundMountSceneMode, roofCanopySceneMode]);
+  }, [productType, sportCourtSceneMode, roofFlushSceneMode, groundMountSceneMode, roofCanopySceneMode]);
 
   // Rebuild 3D geometry whenever parameters or layout change
   useEffect(() => {
@@ -315,6 +448,91 @@ export default function SolarSite3DView({
       const child = group.children[0] as any;
       group.remove(child);
       if (child.geometry) child.geometry.dispose();
+    }
+
+    // ★ 若開啟「自訂上傳 .glb」或「Blender 5.3 簽證圖 1:1 模型 (.glb)」，直接透過 GLTFLoader 載入真實 Blender BIM 幾何
+    const activeGlbPath =
+      customGlbUrl ||
+      (productType === 'sport_court' && sportCourtSceneMode === 'blender_a5_glb'
+        ? '/models/a5_shili_sport_court.glb?v=2'
+        : productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb'
+        ? '/models/houliao_ground_carport.glb?v=1'
+        : null);
+
+    if (activeGlbPath) {
+      let cancelled = false;
+      setGlbLoading(true);
+      const dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+      const gltfLoader = new GLTFLoader();
+      gltfLoader.setDRACOLoader(dracoLoader);
+
+      gltfLoader.load(
+        activeGlbPath,
+        gltf => {
+          if (cancelled) return;
+          setGlbLoading(false);
+          const root = gltf.scene;
+
+          // 自動依 Blender 物件命名前綴對應右上角三個圖層開關 (結構 / 浪板機電母索 / 場域環境)
+          root.traverse(obj => {
+            if ((obj as THREE.Mesh).isMesh) {
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+            }
+            const nm = obj.name || '';
+            if (nm.startsWith('ENV_')) {
+              obj.visible = showEnvironment;
+            } else if (
+              nm.startsWith('STR_') ||
+              nm.startsWith('A5_SC') ||
+              nm.startsWith('A5_SG') ||
+              nm.startsWith('A5_E') ||
+              nm.startsWith('A5_CP') ||
+              nm.startsWith('A5_PP_Purlin') ||
+              (nm.startsWith('JOINT_') && !nm.startsWith('JOINT_PV_') && !nm.startsWith('JOINT_Lifeline'))
+            ) {
+              obj.visible = showStructure;
+            } else if (
+              nm.startsWith('MEP_') ||
+              nm.startsWith('JOINT_Lifeline') ||
+              nm.startsWith('A5_F') ||
+              nm.startsWith('A5_BR1') ||
+              nm.startsWith('A5_D21') ||
+              nm.startsWith('A5_PP4') ||
+              nm.startsWith('PV_RoofDeck')
+            ) {
+              obj.visible = showMepAndRoof;
+            }
+          });
+
+          // 若為使用者自行上傳之任意 .glb，自動計算邊界置中並貼齊地面 (Y=0) 與調整相機距離
+          if (customGlbUrl) {
+            const box = new THREE.Box3().setFromObject(root);
+            const size = box.getSize(new THREE.Vector3());
+            const center = box.getCenter(new THREE.Vector3());
+            root.position.set(-center.x, -box.min.y, -center.z);
+            if (cameraRef.current && controlsRef.current) {
+              const maxD = Math.max(size.x, size.y, size.z, 5);
+              controlsRef.current.target.set(0, size.y * 0.35, 0);
+              cameraRef.current.position.set(maxD * 0.95, maxD * 0.65, maxD * 1.1);
+              controlsRef.current.update();
+            }
+          }
+
+          group.add(root);
+        },
+        undefined,
+        err => {
+          console.error('GLB load failed:', err);
+          if (!cancelled) setGlbLoading(false);
+        }
+      );
+
+      return () => {
+        cancelled = true;
+        dracoLoader.dispose();
+      };
     }
 
     const cw = Math.min(cutoutWidth, W);
@@ -4653,10 +4871,35 @@ export default function SolarSite3DView({
     showStructure,
     showMepAndRoof,
     showEnvironment,
+    sportCourtSceneMode,
+    customGlbUrl,
     roofFlushSceneMode,
     groundMountSceneMode,
     roofCanopySceneMode,
   ]);
+
+  const handleUploadCustomGlb = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (customGlbUrl) {
+      URL.revokeObjectURL(customGlbUrl);
+    }
+    const blobUrl = URL.createObjectURL(file);
+    setCustomGlbUrl(blobUrl);
+    setCustomGlbName(file.name);
+    setSelectedBimInfo('');
+    e.target.value = '';
+  };
+
+  const clearCustomGlb = () => {
+    if (customGlbUrl) {
+      URL.revokeObjectURL(customGlbUrl);
+    }
+    setCustomGlbUrl(null);
+    setCustomGlbName('');
+    setSelectedBimInfo('');
+    onClearExternalGlb?.();
+  };
 
   const setCameraPreset = (
     preset:
@@ -4665,6 +4908,10 @@ export default function SolarSite3DView({
       | 'side'
       | 'top'
       | 'ladder'
+      | 'sc_platform'
+      | 'sc_ridge'
+      | 'sc_joints'
+      | 'sc_base_joint'
       | 'rf_mep'
       | 'rf_vent'
       | 'rf_cd'
@@ -4673,12 +4920,105 @@ export default function SolarSite3DView({
       | 'gm_substation'
       | 'gm_sw_mof'
       | 'gm_pond'
+      | 'hl_zone_a'
+      | 'hl_zone_b'
+      | 'hl_joint'
+      | 'hl_footing'
       | 'rc_wroof'
       | 'rc_penthouse'
       | 'rc_ladders'
       | 'rc_building'
   ) => {
     if (!cameraRef.current || !controlsRef.current) return;
+
+    if (productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb' && !customGlbUrl) {
+      if (preset === 'hl_zone_a') {
+        controlsRef.current.target.set(-3.8, 3.2, -11.5);
+        cameraRef.current.position.set(10.5, 6.8, -5.0);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'hl_zone_b') {
+        controlsRef.current.target.set(-0.5, 3.2, 9.5);
+        cameraRef.current.position.set(14.5, 6.8, 17.5);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'hl_joint') {
+        controlsRef.current.target.set(1.5, 3.55, 19.6);
+        cameraRef.current.position.set(4.1, 4.25, 22.0);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'hl_footing') {
+        controlsRef.current.target.set(1.5, -0.15, 19.6);
+        cameraRef.current.position.set(4.2, 1.25, 22.2);
+        controlsRef.current.update();
+        return;
+      }
+      controlsRef.current.target.set(-1.5, 2.2, 0);
+      if (preset === 'iso') {
+        cameraRef.current.position.set(28, 16, 30);
+      } else if (preset === 'front') {
+        cameraRef.current.position.set(-1.5, 6.5, 38);
+      } else if (preset === 'side') {
+        cameraRef.current.position.set(34, 6.5, 0);
+      } else if (preset === 'top') {
+        cameraRef.current.position.set(-1.5, 48, 0.01);
+      }
+      controlsRef.current.update();
+      return;
+    }
+
+    if (productType === 'sport_court' && sportCourtSceneMode === 'blender_a5_glb' && !customGlbUrl) {
+      if (preset === 'sc_joints') {
+        // 微距聚焦於屋脊 C-C/D-D 16-M20×80L 端板、3668mm 變斷面斜隅加腋、L105×70 C鋼檁托與風拉桿緊迫器
+        controlsRef.current.target.set(0.0, 8.28, -10.75);
+        cameraRef.current.position.set(-2.5, 7.25, -7.6);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'sc_base_joint') {
+        // 微距聚焦於柱底 A-A PL20×500 底板 + 8-M20×170L 雙螺帽錨栓 + H=100 十字加勁肋板
+        controlsRef.current.target.set(-11.0, 0.18, 15.75);
+        cameraRef.current.position.set(-9.3, 0.98, 14.0);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'sc_platform') {
+        // 特寫聚焦於軸 5 A~B 跨 +4.50m 懸挑 1.5m 設備平台 (F1~F5 + BR1斜撐 + 4道PP4 C150掛架 + 逆變器)
+        controlsRef.current.target.set(10.2, 5.2, -13.2);
+        cameraRef.current.position.set(1.5, 4.2, -5.5);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'sc_ridge') {
+        // 球場內部仰視 22m 無中柱 RH400×200 主斜梁、屋脊 3,668mm 斜隅加腋、29排 C150 檁條與 Ø16 交叉風拉桿
+        controlsRef.current.target.set(0.0, 7.6, -4.0);
+        cameraRef.current.position.set(-4.2, 2.8, 15.5);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'ladder') {
+        // 西南角 G 軸 × 軸 1 護籠爬梯、G端橫向檢修走道與西側既有 2F 校舍階梯
+        controlsRef.current.target.set(-11.5, 6.2, 16.5);
+        cameraRef.current.position.set(-24.5, 11.5, 27.5);
+        controlsRef.current.update();
+        return;
+      }
+      controlsRef.current.target.set(0, 4.5, 0);
+      if (preset === 'iso') {
+        cameraRef.current.position.set(32, 22, 36);
+      } else if (preset === 'front') {
+        cameraRef.current.position.set(0, 8.5, 44);
+      } else if (preset === 'side') {
+        cameraRef.current.position.set(42, 10.5, 0);
+      } else if (preset === 'top') {
+        cameraRef.current.position.set(0, 56, 0.01);
+      }
+      controlsRef.current.update();
+      return;
+    }
 
     if (productType === 'roof_canopy' && roofCanopySceneMode === 'master_porsche') {
       if (preset === 'rc_wroof') {
@@ -4934,13 +5274,47 @@ export default function SolarSite3DView({
             俯視平面
           </button>
           {productType === 'sport_court' && (
-            <button
-              type="button"
-              onClick={() => setCameraPreset('ladder')}
-              className="px-2.5 py-1 rounded bg-amber-500/90 hover:bg-amber-400 text-slate-950 transition-colors font-extrabold cursor-pointer"
-            >
-              🪜 爬梯與走道特寫
-            </button>
+            <>
+              {sportCourtSceneMode === 'blender_a5_glb' && !customGlbUrl && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setCameraPreset('sc_joints')}
+                    className="px-2.5 py-1 rounded bg-emerald-400 hover:bg-emerald-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
+                  >
+                    🔩 屋脊C-C螺栓&檁托微距
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCameraPreset('sc_base_joint')}
+                    className="px-2.5 py-1 rounded bg-cyan-400 hover:bg-cyan-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
+                  >
+                    🔩 柱腳8-M20錨栓微距
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCameraPreset('sc_ridge')}
+                    className="px-2.5 py-1 rounded bg-sky-500/95 hover:bg-sky-400 text-slate-950 transition-colors font-extrabold cursor-pointer"
+                  >
+                    🏗️ 22m大跨距全景仰視
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCameraPreset('sc_platform')}
+                    className="px-2.5 py-1 rounded bg-rose-600/95 hover:bg-rose-500 text-white transition-colors font-extrabold cursor-pointer"
+                  >
+                    ⚡ +4.5m設備平台&PP4
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => setCameraPreset('ladder')}
+                className="px-2.5 py-1 rounded bg-amber-500/90 hover:bg-amber-400 text-slate-950 transition-colors font-extrabold cursor-pointer"
+              >
+                🪜 爬梯與2F校舍階梯
+              </button>
+            </>
           )}
           {productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs' && (
             <>
@@ -4971,6 +5345,38 @@ export default function SolarSite3DView({
                 className="px-2.5 py-1 rounded bg-rose-600/90 hover:bg-rose-500 text-white transition-colors font-extrabold cursor-pointer"
               >
                 ⚡ 6台逆變器&跨棟埋管
+              </button>
+            </>
+          )}
+          {productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb' && !customGlbUrl && (
+            <>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('hl_zone_a')}
+                className="px-2.5 py-1 rounded bg-emerald-400 hover:bg-emerald-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
+              >
+                🚗 停車棚A (3.6m跨·26片)
+              </button>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('hl_zone_b')}
+                className="px-2.5 py-1 rounded bg-sky-400 hover:bg-sky-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
+              >
+                🚙 停車棚B (4.0m跨·34片)
+              </button>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('hl_joint')}
+                className="px-2.5 py-1 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
+              >
+                🔩 柱頂PL8&C150下鎖片微距
+              </button>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('hl_footing')}
+                className="px-2.5 py-1 rounded bg-cyan-400 hover:bg-cyan-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
+              >
+                🧱 1000×1000基腳&4-M16錨栓
               </button>
             </>
           )}
@@ -5056,6 +5462,51 @@ export default function SolarSite3DView({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 bg-slate-900/80 backdrop-blur-md text-white px-3 py-1.5 rounded-lg border border-slate-700/80 pointer-events-auto text-xs shadow-lg">
+          <input
+            ref={glbInputRef}
+            type="file"
+            accept=".glb,.gltf"
+            className="hidden"
+            onChange={handleUploadCustomGlb}
+          />
+          {customGlbUrl ? (
+            <button
+              type="button"
+              onClick={clearCustomGlb}
+              className="px-2.5 py-1 rounded flex items-center gap-1 bg-rose-600 hover:bg-rose-500 text-white transition-colors font-extrabold cursor-pointer"
+              title="關閉自訂 .glb 預覽，返回系統模型"
+            >
+              ✕ 關閉自訂GLB ({customGlbName})
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => glbInputRef.current?.click()}
+              className="px-2.5 py-1 rounded flex items-center gap-1 bg-violet-600 hover:bg-violet-500 text-white transition-colors font-bold cursor-pointer"
+              title="從電腦選擇任意 Blender 匯出之 .glb 模型即時預覽"
+            >
+              <Upload size={13} /> 載入Blender(.glb)
+            </button>
+          )}
+          {productType === 'sport_court' && !customGlbUrl && (
+            <button
+              type="button"
+              onClick={() =>
+                setSportCourtSceneMode(m => (m === 'blender_a5_glb' ? 'custom_single' : 'blender_a5_glb'))
+              }
+              className={`px-2.5 py-1 rounded flex items-center gap-1 transition-colors font-extrabold cursor-pointer ${
+                sportCourtSceneMode === 'blender_a5_glb'
+                  ? 'bg-orange-400 text-slate-950'
+                  : 'bg-slate-700 text-orange-300 hover:bg-slate-600'
+              }`}
+              title="切換 Blender 5.3 依《A-5 嵵裡國小簽證圖》1:1 建模之 .glb 真實模型 或 參數化動態模擬"
+            >
+              <Box size={13} />
+              {sportCourtSceneMode === 'blender_a5_glb'
+                ? '🎯 Blender簽證圖1:1模型 (285片)'
+                : '📐 切換至Blender簽證圖1:1模型'}
+            </button>
+          )}
           {productType === 'roof_flush' && (
             <button
               type="button"
@@ -5074,23 +5525,44 @@ export default function SolarSite3DView({
                 : '📐 切換回四棟母版全景'}
             </button>
           )}
-          {productType === 'ground_mount' && (
-            <button
-              type="button"
-              onClick={() =>
-                setGroundMountSceneMode(m => (m === 'master_houli' ? 'custom_single' : 'master_houli'))
-              }
-              className={`px-2.5 py-1 rounded flex items-center gap-1 transition-colors font-extrabold cursor-pointer ${
-                groundMountSceneMode === 'master_houli'
-                  ? 'bg-emerald-400 text-slate-950'
-                  : 'bg-slate-700 text-emerald-300 hover:bg-slate-600'
-              }`}
-              title="切換后里山坡地 2,015.475kWp (5,235片/468柱) 標準母版全景演示 或 左側自訂尺寸單區模擬"
-            >
-              {groundMountSceneMode === 'master_houli'
-                ? '⛰️ 后里山坡地母版全景 (5,235片)'
-                : '📐 切換回山坡地母版全景'}
-            </button>
+          {productType === 'ground_mount' && !customGlbUrl && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  setGroundMountSceneMode(m =>
+                    m === 'blender_houliao_glb' ? 'master_houli' : 'blender_houliao_glb'
+                  )
+                }
+                className={`px-2.5 py-1 rounded flex items-center gap-1 transition-colors font-extrabold cursor-pointer ${
+                  groundMountSceneMode === 'blender_houliao_glb'
+                    ? 'bg-orange-400 text-slate-950'
+                    : 'bg-slate-700 text-orange-300 hover:bg-slate-600'
+                }`}
+                title="切換澎湖後寮國小停車場 33.00kWp (60片) Blender 5.3 簽證圖 1:1 模型"
+              >
+                <Box size={13} />
+                {groundMountSceneMode === 'blender_houliao_glb'
+                  ? '🎯 後寮國小Blender 1:1模型 (60片)'
+                  : '📦 切換後寮國小Blender模型 (60片)'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setGroundMountSceneMode(m => (m === 'master_houli' ? 'custom_single' : 'master_houli'))
+                }
+                className={`px-2.5 py-1 rounded flex items-center gap-1 transition-colors font-extrabold cursor-pointer ${
+                  groundMountSceneMode === 'master_houli'
+                    ? 'bg-emerald-400 text-slate-950'
+                    : 'bg-slate-700 text-emerald-300 hover:bg-slate-600'
+                }`}
+                title="切換后里山坡地 2,015.475kWp (5,235片/468柱) 標準母版全景演示 或 參數化單區模擬"
+              >
+                {groundMountSceneMode === 'master_houli'
+                  ? '⛰️ 后里山坡地母版全景 (5,235片)'
+                  : '⛰️ 切換后里山坡地母版'}
+              </button>
+            </>
           )}
           {productType === 'roof_canopy' && (
             <button
@@ -5120,11 +5592,13 @@ export default function SolarSite3DView({
             <Layers size={13} />{' '}
             {productType === 'roof_flush'
               ? 'C75支架/轉折平台/爬梯'
+              : productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb'
+              ? '18柱RH200×100/6排C150/PL8&PL15接合'
               : productType === 'ground_mount'
               ? '468柱RC基礎/二次加高柱墩/RH150鋼構'
               : productType === 'roof_canopy'
               ? 'SC1/SC2柱網(RH200/250)/雙屋突RH150'
-              : 'Tekla 鋼構與平台'}
+              : 'SC/SG主次鋼構&29排C150檁條'}
           </button>
           {(productType === 'sport_court' ||
             productType === 'roof_flush' ||
@@ -5140,11 +5614,13 @@ export default function SolarSite3DView({
               <Zap size={13} />{' '}
               {productType === 'roof_flush'
                 ? '母索/300×100線槽/跨棟埋管/6逆變器'
+                : productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb'
+                ? '30kW逆變器/DC&AC配電箱/鍍鋅線槽'
                 : productType === 'ground_mount'
                 ? '掛箱鋼棚(16逆變器)/升壓站/MOF開關站/跨路線槽'
                 : productType === 'roof_canopy'
                 ? 'W型浪板/水槽/5粉紅步道/護籠爬梯A&B'
-                : '浪板/母索/機電表箱'}
+                : '浪板/+4.5m平台/母索/走道'}
             </button>
           )}
           <button
@@ -5154,11 +5630,13 @@ export default function SolarSite3DView({
               showEnvironment ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:bg-slate-700'
             }`}
           >
-            {productType === 'ground_mount'
+            {productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb'
+              ? '停車場車位/P.C.圍牆/18座1000×1000基腳'
+              : productType === 'ground_mount'
               ? '山坡地形/農路/滯洪池溢水牆'
               : productType === 'roof_canopy'
               ? '保時捷2F展間/RFL車道/消防環管/R1F&R2F屋突'
-              : '場域環境'}
+              : '球場/2F校舍/800×700地梁'}
           </button>
           <button
             type="button"
@@ -5192,18 +5670,49 @@ export default function SolarSite3DView({
         </div>
       </div>
 
+      {/* Loading or Clicked BIM Member Badge */}
+      {(glbLoading || selectedBimInfo) && (
+        <div className="absolute top-16 left-3 z-10 pointer-events-auto flex items-center gap-2 bg-slate-900/90 backdrop-blur-md text-white px-3.5 py-2 rounded-lg border border-amber-400/70 shadow-xl text-xs">
+          {glbLoading ? (
+            <span className="text-amber-300 font-bold animate-pulse">正在載入 Blender 1:1 BIM 模型 (.glb)...</span>
+          ) : (
+            <>
+              <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-extrabold">構件資訊</span>
+              <span className="font-mono font-bold text-sky-300">{selectedBimInfo}</span>
+              <button
+                type="button"
+                onClick={() => setSelectedBimInfo('')}
+                className="ml-1 text-slate-400 hover:text-white cursor-pointer"
+              >
+                ✕
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Bottom Floating Info Overlay */}
       <div className="absolute bottom-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none text-xs">
         <div className="bg-slate-900/75 backdrop-blur-md text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700/70">
-          操作提示：滑鼠<strong>左鍵拖曳</strong>旋轉視角 · <strong>右鍵拖曳</strong>平移 · <strong>滾輪</strong>縮放
-          {productType === 'sport_court' && (
+          操作提示：滑鼠<strong>左鍵拖曳</strong>旋轉 · <strong>右鍵拖曳</strong>平移 · <strong>滾輪</strong>縮放 · <strong>點擊3D構件</strong>可查看簽證圖規格
+          {productType === 'sport_court' && sportCourtSceneMode === 'blender_a5_glb' && !customGlbUrl && (
+            <span className="ml-2 text-orange-300 font-bold">
+              （Blender 5.3 簽證圖1:1模型：非等距柱網5/5/5.5/5.5/5.5/5m · 左8右7共285片 · 29排C150檁條 · 3668mm屋脊加腋 · 軸5 A~B +4.5m平台）
+            </span>
+          )}
+          {productType === 'sport_court' && sportCourtSceneMode !== 'blender_a5_glb' && !customGlbUrl && (
             <span className="ml-2 text-amber-300 font-bold">
-              （已套用嵵裡國小母版：22m無中柱雙坡大梁+H10斜隅+14座防撞墊+4.5m設備平台+護籠爬梯+CT表箱）
+              （參數化動態模擬模式：依左側自訂尺寸即時計算）
             </span>
           )}
           {productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs' && (
             <span className="ml-2 text-amber-300 font-bold">
               （已套用新市三廠母版：A/B/C/D四棟廠房842片+B棟6通風球避讓+2座11m高空+5.825m轉折爬梯平台+跨車道埋管+6台逆變器）
+            </span>
+          )}
+          {productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb' && !customGlbUrl && (
+            <span className="ml-2 text-orange-300 font-bold">
+              （Blender 5.3 簽證圖1:1模型：停車棚A 3.6m跨×26片 + 停車棚B 4.0m跨×34片 · 西高+3.952m單斜6° · RH200×100鋼構 · 6排C150鎂鋁鋅桁條 · 18座1000×1000×600基腳+4-M16錨栓）
             </span>
           )}
           {productType === 'ground_mount' && groundMountSceneMode === 'master_houli' && (
@@ -5218,7 +5727,23 @@ export default function SolarSite3DView({
           )}
         </div>
         <div className="bg-slate-900/80 backdrop-blur-md text-white px-3.5 py-1.5 rounded-lg border border-slate-700/70 flex items-center gap-3 font-medium">
-          {productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs' ? (
+          {productType === 'sport_court' && sportCourtSceneMode === 'blender_a5_glb' && !customGlbUrl ? (
+            <>
+              <span>場域：澎湖嵵裡國小 (屋面 36.3m × 24.2m · 柱距 31.5m × 22.0m)</span>
+              <span className="text-slate-400">|</span>
+              <span className="text-sky-400">同昱 GTEC-550G9B6C：285 片 (左8右7×19列)</span>
+              <span className="text-slate-400">|</span>
+              <span className="text-orange-400 font-bold">總容量：156.75 kWp</span>
+            </>
+          ) : productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb' && !customGlbUrl ? (
+            <>
+              <span>場域：澎湖後寮國小停車場 (A棚15.1×3.6m + B棚20.1×4.0m)</span>
+              <span className="text-slate-400">|</span>
+              <span className="text-sky-400">同昱 GTEC-550G9B6C：60 片 (A棚26+B棚34)</span>
+              <span className="text-slate-400">|</span>
+              <span className="text-orange-400 font-bold">總容量：33.00 kWp</span>
+            </>
+          ) : productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs' ? (
             <>
               <span>場域：A/B/C/D 四棟廠房 (54m × 86m)</span>
               <span className="text-slate-400">|</span>

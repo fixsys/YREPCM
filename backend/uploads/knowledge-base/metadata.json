@@ -113,5 +113,18 @@
     "note": "基礎鋼筋綁紮示意圖(F1)：2000x2000x300底版(#4@15) + 700x700柱墩(#6主筋16支、#4箍筋5支、#3繫筋30支) + 8-M25 L=600基礎螺栓 + PL-19x500x500",
     "sizeBytes": 457007,
     "uploadedAt": "2026-11-27T05:33:02.000Z"
+  },
+  {
+    "id": "custom_gm_houliao_structural_0903",
+    "originalName": "後寮國小地面型-簽證圖0903.pdf",
+    "storedFileName": "gm-houliao-structural-0903.pdf",
+    "categoryId": "ground_mount",
+    "templateId": "tpl_gm_houliao",
+    "templateName": "澎湖後寮國小 33kWp（停車場地面型）",
+    "folderKey": "2.簽證圖",
+    "subFolder": "",
+    "note": "澎湖後寮國小停車場地面型結構技師簽證圖（全套7頁：停車棚A 26片 + B 34片 = 60片 33kWp、RH200×100鋼構、C150鎂鋁鋅桁條與1000×1000×600基腳配筋）",
+    "sizeBytes": 2078425,
+    "uploadedAt": "2026-12-02T07:25:00.000Z"
   }
 ]
