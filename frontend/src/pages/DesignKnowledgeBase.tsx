@@ -190,25 +190,25 @@ const CATEGORY_KNOWLEDGE_CONFIG: Record<
     ],
   },
   roof_canopy: {
-    benchmarkCase: '3. 屋頂棚架型多模板圖庫（RC 平屋頂增設免雜照 ≤4.5m 或挑高 ≤9.0m 鋼構棚架）',
+    benchmarkCase: '3. 屋頂棚架型多模板圖庫（內建模板①：台南保時捷中心 406.35kWp W型雙山形5°棚架＋雙屋突母版）',
     specs: [
       {
-        category: '空間幾何與法規',
-        item: '免雜照 ≤4.5m 型 / 雜項執照挑高 ≤9.0m 型',
-        baseline: '滴水高度 2.6m ~ 4.5m / 單斜傾角 8°~10°',
-        rule: '配合建築技術規則免請領雜項執照高度上限（4.5m）或申請雜照挑高方案，下方保留屋頂防水檢修淨空',
+        category: '法規與雙山形幾何',
+        item: '免雜照 ≤4.5m W型雙山形 5° 棚架 / 挑高 ≤9.0m 型',
+        baseline: '台南保時捷基準：RFL+0 起算最高 +3.978m (<4.5m)｜945片×430Wp (主屋頂826+雙屋突119)',
+        rule: '大面積平屋頂採 W 型雙山形 5° 壓低脊高，符合免請領雜項執照 4.5m 上限；X5 中央山谷設集水天溝',
         color: 'bg-slate-100 text-slate-800 border-slate-300',
       },
       {
-        category: '柱底生根與防水',
-        item: 'RC 屋頂梁柱對位植筋 + 防水混凝土柱墩',
-        baseline: '化學錨栓植筋入既有 RC 柱頭/主梁 + 30cm 高防水混凝土墩',
-        rule: '柱位嚴格套疊原建物結構平面圖落於梁柱交點，嚴禁落於薄樓板中央；植筋處施作三層複合防水包覆',
+        category: '柱網生根與防水',
+        item: 'SC1 (RH200×100) / SC2 (RH250×125+斜撐) + 50mm無收縮水泥防水墩',
+        baseline: 'PL15 底板 + 6-M12 化學錨栓植筋入既有 RC 梁柱 + 複合防水塗層包覆',
+        rule: '柱位嚴格套疊原建物結構平面圖落於梁柱交點；屋突採 RH150×75 6° 撐高架並配置 SUS304 護籠爬梯跨越消防管線',
         color: 'bg-amber-50 text-amber-800 border-amber-200',
       },
     ],
     keyPoints: [
-      '可依「免雜照 4.5m 以下標準棚架」、「挑高設備層屋頂棚架」、「公有廳舍防水隔熱棚架」分別建立多套範例模板歸檔。',
+      '內建「模板① 台南保時捷中心 406.35kWp 母版（依 0.設計規範 ~ 5.其他補充資料 歸檔）」，並可擴充挑高雜照型或公有廳舍防水棚架模板。',
       '柱位排佈務必套疊原建物「結構梁柱平面圖」，確保每一支鋼柱皆落於既有 RC 柱頭或主梁中心線。',
     ],
   },
@@ -427,13 +427,17 @@ const DesignKnowledgeBase: React.FC = () => {
   );
 
   // 當前產品底下選中的「範例模板套組 ID」（'ALL' 代表檢視該產品全部模板）
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('ALL');
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>(
+    searchParams.get('template') || 'ALL'
+  );
 
   const [showSixProductsDiagramModal, setShowSixProductsDiagramModal] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<'FILES' | 'SPECS'>('FILES');
 
-  // 篩選條件
-  const [selectedFolderKey, setSelectedFolderKey] = useState<string>('ALL');
+  // 篩選條件（支援網址 ?stage=0.設計規範 ~ 5.其他補充資料 直接跳轉）
+  const [selectedFolderKey, setSelectedFolderKey] = useState<string>(
+    searchParams.get('stage') || 'ALL'
+  );
   const [selectedFileExt, setSelectedFileExt] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
@@ -457,7 +461,7 @@ const DesignKnowledgeBase: React.FC = () => {
   const [uploadNewTplName, setUploadNewTplName] = useState<string>('');
   const [uploadNewTplCapacity, setUploadNewTplCapacity] = useState<string>('');
   const [uploadNewTplStructure, setUploadNewTplStructure] = useState<string>('');
-  const [uploadFolderKey, setUploadFolderKey] = useState<string>('1.預算書及模配圖');
+  const [uploadFolderKey, setUploadFolderKey] = useState<string>('1.模配圖');
   const [uploadSubFolder, setUploadSubFolder] = useState<string>('');
   const [uploadNote, setUploadNote] = useState<string>('');
   const [uploadFileList, setUploadFileList] = useState<File[]>([]);
@@ -519,19 +523,38 @@ const DesignKnowledgeBase: React.FC = () => {
     [templates, selectedCategoryId]
   );
 
-  // 切換分類時，若該分類有模板則預設顯示「全部模板總覽」(若只有 1 套亦可一鍵切換)
+  // 若切換至其他產品後，原先選中之 templateId 不屬於新產品，自動回到 'ALL'
   useEffect(() => {
     if (selectedCategoryId === 'fish_outdoor' || selectedCategoryId === 'fish_indoor') {
       setActiveFishSubType(selectedCategoryId);
     }
-    setSelectedTemplateId('ALL');
-  }, [selectedCategoryId]);
+    if (
+      templates.length > 0 &&
+      selectedTemplateId !== 'ALL' &&
+      !categoryTemplates.some(t => t.id === selectedTemplateId)
+    ) {
+      setSelectedTemplateId('ALL');
+    }
+  }, [selectedCategoryId, templates, categoryTemplates, selectedTemplateId]);
+  useEffect(() => {
+    const p = searchParams.get('product') as IndependentCategoryId | null;
+    const t = searchParams.get('template');
+    const st = searchParams.get('stage');
+    if (p && (SOLAR_PRODUCTS.some(sp => sp.id === p) || isDisciplineCategory(p))) {
+      setSelectedCategoryId(p);
+      if (p === 'fish_outdoor' || p === 'fish_indoor') {
+        setActiveFishSubType(p);
+      }
+    }
+    if (t) setSelectedTemplateId(t);
+    if (st) setSelectedFolderKey(st);
+  }, [searchParams]);
 
   const getDefaultFolderForCategory = (catId: IndependentCategoryId) => {
-    if (catId === 'CIVIL') return '1.預算書及模配圖';
-    if (catId === 'STEEL') return '5.拆料圖及組裝圖';
-    if (catId === 'MEP') return '3.台電送審圖及施工圖';
-    return '1.預算書及模配圖';
+    if (catId === 'CIVIL') return '1.模配圖';
+    if (catId === 'STEEL') return '3.拆料圖';
+    if (catId === 'MEP') return '4.機電相關圖';
+    return '1.模配圖';
   };
 
   const handleOpenNewTemplateModal = (catId: IndependentCategoryId) => {
@@ -1689,9 +1712,7 @@ const DesignKnowledgeBase: React.FC = () => {
                 .map(fd => {
                   const folderFilteredFiles = filteredFiles.filter(f => f.folderKey === fd.key);
                   const shouldAlwaysShowStage =
-                    !searchQuery.trim() &&
-                    selectedFileExt === 'ALL' &&
-                    (fd.key === '0.設計規範' || selectedFolderKey === fd.key);
+                    !searchQuery.trim() && selectedFileExt === 'ALL';
                   if (folderFilteredFiles.length === 0 && !shouldAlwaysShowStage) {
                     return null;
                   }
@@ -1841,15 +1862,14 @@ const DesignKnowledgeBase: React.FC = () => {
             </h3>
             <p className="text-xs text-slate-500">點擊任一階段可直接跳轉至「圖說檔案下載中心」對應階段資料夾。</p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 pt-2">
               {[
-                { step: 'STEP 0', title: '設計規範與基準', folder: '0.設計規範', desc: '核對法規退縮、結構風壓耐震、防蝕標準與審圖檢核準則' },
-                { step: 'STEP 1', title: '現場收方與套圖', folder: '1.預算書及模配圖', desc: '確認場域邊界、既有設施、周邊遮陰樓高與地下管溝位置' },
-                { step: 'STEP 2', title: '模配與預算試算', folder: '1.預算書及模配圖', desc: '套疊地籍圖、排佈模組、留設檢修步道與參數化預算母版' },
-                { step: 'STEP 3', title: '業主簽確與結構簽證', folder: '4.結構簽證圖', desc: '先出業主簽確圖確認跨距與高程，再出結構計算書與簽證圖' },
-                { step: 'STEP 4', title: 'Tekla拆料與製造圖', folder: '5.拆料圖及組裝圖', desc: '鋼構拆料總圖、平台爬梯補強、一二次/板加工圖與支架分料單' },
-                { step: 'STEP 5', title: '台電送審與機電施工圖', folder: '3.台電送審圖及施工圖', desc: '串併遮陰分離、線槽填充率檢討表與升壓站/CT電表箱圖' },
-                { step: 'STEP 6', title: '竣工報告與掛錶結案', folder: '6.竣工報告書定稿參考', desc: '彙整結構計算書定稿、台電審訖圖、竣工照及掛錶紀錄' },
+                { step: 'STAGE 0', title: '0. 設計規範', folder: '0.設計規範', desc: '核對法規退縮、免雜照高度、遮蔽率、結構風壓耐震與重防蝕檢核表' },
+                { step: 'STAGE 1', title: '1. 模配圖', folder: '1.模配圖', desc: '現場收方套圖、模組排佈配置圖、航拍底圖與檢修步道/爬梯定位' },
+                { step: 'STAGE 2', title: '2. 簽證圖', folder: '2.簽證圖', desc: '業主簽確圖、結構技師簽證設計圖、結構計算書與基礎加高補強圖' },
+                { step: 'STAGE 3', title: '3. 拆料圖', folder: '3.拆料圖', desc: 'Tekla鋼構拆料總圖、一二次/板加工製造圖、爬梯平台圖與支架分料單' },
+                { step: 'STAGE 4', title: '4. 機電相關圖', folder: '4.機電相關圖', desc: '台電送審/審訖圖、機電施工圖、單線串併線槽檢討與各類盤體圖' },
+                { step: 'STAGE 5', title: '5. 其他補充資料', folder: '5.其他補充資料', desc: '工程預算書母版、請購單與BOM材料清單、水保RTK測量、合約與竣工參考' },
               ].map(s => (
                 <div
                   key={s.step}
@@ -2094,7 +2114,7 @@ const DesignKnowledgeBase: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setUploadCategoryId(prod.id);
-                          setUploadFolderKey('1.預算書及模配圖');
+                          setUploadFolderKey('1.模配圖');
                           const tpls = templates.filter(t => t.categoryId === prod.id);
                           if (tpls.length > 0) {
                             setUploadTemplateMode('existing');

@@ -1364,11 +1364,39 @@ export default function SolarModuleSim() {
             </div>
             <button
               type="button"
-              onClick={() => navigate(`/simulators?product=${productType}`)}
+              onClick={() => navigate(`/simulators?product=${productType}&template=${currentActiveTemplate?.id || 'ALL'}`)}
               className="text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer"
             >
               前往知識庫管理/上傳更多【{currentProductSpec.name}】模板圖說 ➔
             </button>
+          </div>
+
+          {/* 對應設計知識庫「0.設計規範 ~ 5.其他補充資料」六大階段直達列 */}
+          <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="text-slate-500 font-bold mr-1">📂 此模板知識庫圖說直達：</span>
+            {[
+              '0.設計規範',
+              '1.模配圖',
+              '2.簽證圖',
+              '3.拆料圖',
+              '4.機電相關圖',
+              '5.其他補充資料',
+            ].map(stKey => (
+              <button
+                key={stKey}
+                type="button"
+                onClick={() =>
+                  navigate(
+                    `/simulators?product=${productType}&template=${encodeURIComponent(
+                      currentActiveTemplate?.id || 'ALL'
+                    )}&stage=${encodeURIComponent(stKey)}`
+                  )
+                }
+                className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 hover:border-indigo-300 font-bold transition-colors cursor-pointer"
+              >
+                {stKey}
+              </button>
+            ))}
           </div>
         </section>
 

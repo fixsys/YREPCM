@@ -82,7 +82,7 @@ const BUILTIN_TEMPLATES: KnowledgeTemplatePack[] = [
     shortName: '嵵裡國小 156.75kWp（22m無中柱雙坡）',
     capacityKw: '156.75 kWp',
     structureType: '22m 雙柱無中柱 / 雙坡 6° / 簷高 7.0m',
-    summary: '單座標準籃球場全套母版：含預算書、285片模配、800×700連續地梁簽證、Tekla拆料、+4.5m設備平台與附CT雙門表箱。',
+    summary: '單座標準籃球場全套母版：依 0.設計規範 ~ 5.其他補充資料 六大階段完整歸檔（含285片模配、連續地梁簽證、Tekla拆料、機電送審與預算母版）。',
     scene3DPreset: 'sport_shili_156kw',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00.000Z',
@@ -94,20 +94,8 @@ const BUILTIN_TEMPLATES: KnowledgeTemplatePack[] = [
     shortName: '后里牛稠坑 2,015kWp（山坡地單雙柱）',
     capacityKw: '2,015.475 kWp',
     structureType: 'A/B順坡單柱 + C/D階梯雙柱 / 468柱(272加高墩)',
-    summary: '山坡地大型特高壓母版：含水保滯洪池DET1/2溢水牆、272座二次植筋加高柱墩、18×5m掛箱鋼棚(16逆變器)、2150kVA升壓站與開關站(MOF)。',
+    summary: '山坡地大型特高壓母版：依 0.設計規範 ~ 5.其他補充資料 完整歸檔（含模配、272座二次加高簽證、ABCD拆料、22.8kV升壓開關站機電圖與水保BOM補充資料）。',
     scene3DPreset: 'gm_houli_2015kw',
-    isBuiltIn: true,
-    createdAt: '2026-11-01T00:00:00.000Z',
-  },
-  {
-    id: 'tpl_rf_xinshi',
-    categoryId: 'roof_flush',
-    name: '台南新市三廠 496.78kWp（四棟廠房斜屋頂平鋪・11m轉折爬梯母版）',
-    shortName: '新市三廠 496.78kWp（四棟廠房平鋪）',
-    capacityKw: '496.78 kWp',
-    structureType: 'C75平鋪軌 + h/L腳座 / 11m高空轉折爬梯平台',
-    summary: '500kW臨界免衝擊分析廠房母版：含A~D四棟842片模配、屋脊通風球避讓、70頁爬梯轉折平台加工圖、跨車道埋管與6台逆變器線槽檢討。',
-    scene3DPreset: 'rf_xinshi_496kw',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00.000Z',
   },
@@ -118,27 +106,85 @@ const BUILTIN_TEMPLATES: KnowledgeTemplatePack[] = [
     shortName: '台南保時捷',
     capacityKw: '406.35 kWp',
     structureType: 'W型雙山形5°浪板棚架(RH200/RH250) + R1F/R2F雙屋突 + SUS304護籠梯A/B',
-    summary: '台南保時捷中心太陽光電系統工程（945片 430Wp / 406.35kWp：主屋頂W型雙山形棚架826片 + R1F/R2F雙屋突119片 + 護籠爬梯A/B）',
+    summary: '台南保時捷中心太陽光電系統工程（945片 430Wp / 406.35kWp：含 0.設計規範、1.模配圖、2.簽證圖、3.護籠爬梯拆料圖）',
     scene3DPreset: 'rc_porsche_406kw',
     isBuiltIn: true,
     createdAt: '2026-11-30T08:38:31.657Z',
+  },
+  {
+    id: 'tpl_rf_xinshi',
+    categoryId: 'roof_flush',
+    name: '台南新市三廠 496.78kWp（四棟廠房斜屋頂平鋪・11m轉折爬梯母版）',
+    shortName: '新市三廠 496.78kWp（四棟廠房平鋪）',
+    capacityKw: '496.78 kWp',
+    structureType: 'C75平鋪軌 + h/L腳座 / 11m高空轉折爬梯平台',
+    summary: '500kW臨界免衝擊分析廠房母版：依 0.設計規範 ~ 5.其他補充資料 完整歸檔（含A~D四棟842片模配、腳座放樣簽證、70頁爬梯轉折平台拆料、跨棟機電與BOM補充資料）。',
+    scene3DPreset: 'rf_xinshi_496kw',
+    isBuiltIn: true,
+    createdAt: '2026-11-01T00:00:00.000Z',
+  },
+  {
+    id: 'tpl_agri_greenhouse',
+    categoryId: 'agri_solar',
+    name: '透光型有機蔬菜溫網室（遮蔽率≤40% 標準母版）',
+    shortName: '透光型蔬菜溫網室（標準母版）',
+    capacityKw: '≤40% 遮蔽率',
+    structureType: '挑高 ≥4.2m 雙斜門型溫網室 + 棋盤透光排佈',
+    summary: '農電共生標準母版：內建農業容許遮蔽率檢核與溫網室介面設計規範，支援依 0~5 六大階段擴充上傳圖說。',
+    isBuiltIn: true,
+    createdAt: '2026-12-01T00:00:00.000Z',
+  },
+  {
+    id: 'tpl_fish_out_pond',
+    categoryId: 'fish_outdoor',
+    name: '戶外魚塭大跨距抗風重防蝕棚架（遮蔽率≤40% 標準母版）',
+    shortName: '戶外魚塭抗風棚架（標準母版）',
+    capacityKw: '≤40% 遮蔽率',
+    structureType: '滴水 ≥4.5m / HDG ≥100μm 重防蝕基樁棚架',
+    summary: '魚電共生（室外型）標準母版：內建漁業容許遮蔽率與沿海 C 地況重防蝕設計規範，支援依 0~5 六大階段擴充上傳圖說。',
+    isBuiltIn: true,
+    createdAt: '2026-12-01T00:00:00.000Z',
+  },
+  {
+    id: 'tpl_fish_in_gable',
+    categoryId: 'fish_indoor',
+    name: '雙斜山形室內白蝦／育苗溫室養殖棚（標準母版）',
+    shortName: '雙斜山形室內白蝦溫室棚（標準母版）',
+    capacityKw: '室內設施型',
+    structureType: '雙斜山形鋼構 + 耐鹽害烤漆浪板與採光通風器',
+    summary: '魚電共生（室內型）標準母版：內建室內養殖高濕防蝕、採光通風與配電隔離設計規範，支援依 0~5 六大階段擴充上傳圖說。',
+    isBuiltIn: true,
+    createdAt: '2026-12-01T00:00:00.000Z',
   },
 ];
 
 // 隨 Git 倉庫同步之預設上傳檔案索引（當實體檔案存在時自動併入，避免部署端 metadata.json 衝突或遺失）
 const SEEDED_CUSTOM_METADATA: CustomUploadedEntry[] = [
   {
-    id: 'custom_1796028388809_520060',
-    originalName: '1140425 保時捷 護籠爬梯位置圖 V2.1.pdf',
-    storedFileName: '1796028388793-575398333.pdf',
+    id: 'spec_roof_canopy_porsche',
+    originalName: '00_屋頂棚架型標準設計規範與檢核表.md',
+    storedFileName: 'spec-roof-canopy-porsche.md',
     categoryId: 'roof_canopy',
     templateId: 'tpl_1796027911657_6947',
     templateName: '台南保時捷',
-    folderKey: '5.拆料圖及組裝圖',
+    folderKey: '0.設計規範',
     subFolder: '',
-    note: '',
-    sizeBytes: 659031,
-    uploadedAt: '2026-11-30T08:46:28.809Z',
+    note: '台南保時捷中心 406.35kWp 免雜照雙山形 5° 棚架、梁柱對位防水墩與雙屋突標準設計規範',
+    sizeBytes: 2450,
+    uploadedAt: '2026-12-01T13:55:00.000Z',
+  },
+  {
+    id: 'custom_1796028199790_11720',
+    originalName: '1140225保時捷-模組配置圖v3.pdf',
+    storedFileName: '1796028199779-22548639.pdf',
+    categoryId: 'roof_canopy',
+    templateId: 'tpl_1796027911657_6947',
+    templateName: '台南保時捷',
+    folderKey: '1.模配圖',
+    subFolder: '',
+    note: '945片 430Wp 模組配置圖（主屋頂826片 + R1F/R2F雙屋突119片）',
+    sizeBytes: 414131,
+    uploadedAt: '2026-11-30T08:43:19.790Z',
   },
   {
     id: 'custom_1796028271068_934343',
@@ -147,9 +193,9 @@ const SEEDED_CUSTOM_METADATA: CustomUploadedEntry[] = [
     categoryId: 'roof_canopy',
     templateId: 'tpl_1796027911657_6947',
     templateName: '台南保時捷',
-    folderKey: '4.結構簽證圖',
+    folderKey: '2.簽證圖',
     subFolder: '',
-    note: '',
+    note: '結構技師簽證設計圖（全套14頁：柱位軸網、W型雙山形剖面、屋突撐高架與柱腳詳圖）',
     sizeBytes: 2881307,
     uploadedAt: '2026-11-30T08:44:31.068Z',
   },
@@ -160,24 +206,63 @@ const SEEDED_CUSTOM_METADATA: CustomUploadedEntry[] = [
     categoryId: 'roof_canopy',
     templateId: 'tpl_1796027911657_6947',
     templateName: '台南保時捷',
-    folderKey: '4.結構簽證圖',
+    folderKey: '2.簽證圖',
     subFolder: '',
-    note: '',
+    note: 'AutoCAD 結構配置與簽證原圖檔',
     sizeBytes: 53037701,
     uploadedAt: '2026-11-30T08:44:31.068Z',
   },
   {
-    id: 'custom_1796028199790_11720',
-    originalName: '1140225保時捷-模組配置圖v3.pdf',
-    storedFileName: '1796028199779-22548639.pdf',
+    id: 'custom_1796028388809_520060',
+    originalName: '1140425 保時捷 護籠爬梯位置圖 V2.1.pdf',
+    storedFileName: '1796028388793-575398333.pdf',
     categoryId: 'roof_canopy',
     templateId: 'tpl_1796027911657_6947',
     templateName: '台南保時捷',
-    folderKey: '1.預算書及模配圖',
+    folderKey: '3.拆料圖',
     subFolder: '',
-    note: '',
-    sizeBytes: 414131,
-    uploadedAt: '2026-11-30T08:43:19.790Z',
+    note: 'SUS304 護籠爬梯 A & B 位置與加工組裝詳圖（8頁）',
+    sizeBytes: 659031,
+    uploadedAt: '2026-11-30T08:46:28.809Z',
+  },
+  {
+    id: 'spec_agri_solar_std',
+    originalName: '00_農電共生標準設計規範與檢核表.md',
+    storedFileName: 'spec-agri-solar.md',
+    categoryId: 'agri_solar',
+    templateId: 'tpl_agri_greenhouse',
+    templateName: '透光型蔬菜溫網室（標準母版）',
+    folderKey: '0.設計規範',
+    subFolder: '',
+    note: '農業容許遮蔽率 ≤40%、挑高 ≥4.0m 耕作淨空與溫網室介面標準規範',
+    sizeBytes: 1650,
+    uploadedAt: '2026-12-01T13:55:00.000Z',
+  },
+  {
+    id: 'spec_fish_outdoor_std',
+    originalName: '00_魚電共生室外型標準設計規範與檢核表.md',
+    storedFileName: 'spec-fish-outdoor.md',
+    categoryId: 'fish_outdoor',
+    templateId: 'tpl_fish_out_pond',
+    templateName: '戶外魚塭抗風棚架（標準母版）',
+    folderKey: '0.設計規範',
+    subFolder: '',
+    note: '漁業容許遮蔽率 ≤40%、沿海重防蝕 HDG ≥100μm 與池岸清淤動線標準規範',
+    sizeBytes: 1750,
+    uploadedAt: '2026-12-01T13:55:00.000Z',
+  },
+  {
+    id: 'spec_fish_indoor_std',
+    originalName: '00_魚電共生室內型標準設計規範與檢核表.md',
+    storedFileName: 'spec-fish-indoor.md',
+    categoryId: 'fish_indoor',
+    templateId: 'tpl_fish_in_gable',
+    templateName: '雙斜山形室內白蝦溫室棚（標準母版）',
+    folderKey: '0.設計規範',
+    subFolder: '',
+    note: '雙斜山形室內養殖棚、耐鹽害浪板採光通風與養殖供電隔離標準規範',
+    sizeBytes: 1850,
+    uploadedAt: '2026-12-01T13:55:00.000Z',
   },
   {
     id: 'custom_civil_f1_rebar',
@@ -265,60 +350,46 @@ const STAGE_DESCRIPTIONS: Record<
   { title: string; subtitle: string; badge: string; order: number; checkPoint: string }
 > = {
   '0.設計規範': {
-    title: '0. 設計規範與標準作業準則（規範基準階段）',
-    subtitle: '法規標準、結構風壓/耐震規範、模組與支架設計準則、防蝕鍍鋅標準、標準圖例與審圖檢核表 (.pdf/.docx/.md/.dwg)',
-    badge: '設計規範與基準',
+    title: '0. 設計規範（標準設計準則與審圖檢核表）',
+    subtitle: '各產品標準設計規範與檢核表 (.md/.pdf)、法規高度與遮蔽率標準、結構風壓耐震與重防蝕鍍鋅規範書',
+    badge: '0. 設計規範',
     order: 0,
-    checkPoint: '開案設計前先行核對法規退縮、免雜照高度限制（≤4.5m）、防風防蝕等級、屋頂載重及安全爬梯/母索規範。',
+    checkPoint: '開案設計前先行核對法規退縮、免雜照高度（≤4.5m）、農漁業容許遮蔽率（≤40%）、防蝕等級與安全母索/爬梯規範。',
   },
-  '1.預算書及模配圖': {
-    title: '1. 預算書及模配圖（提案與成本階段）',
-    subtitle: '現場收方及柱位圖 (.dwg)、工程預算書參數化母版 (.xlsx)、模組配置圖 (.dwg/.pdf) 與航拍底圖 (.png)',
-    badge: '收方、提案與預算',
+  '1.模配圖': {
+    title: '1. 模配圖（模組配置圖、收方套圖與排佈模型）',
+    subtitle: '模組配置圖 (.dwg/.pdf)、現場收方及柱位套圖 (.dwg/.pdf)、航拍底圖 (.png) 與 SketchUp 排佈模型 (.skp)',
+    badge: '1. 模配圖',
     order: 1,
-    checkPoint: '現場收方確認場域邊界、周邊遮陰樓高與地下管溝位置；套疊地籍圖、確認指北針方位、模組排佈、留設檢修走道與安全爬梯位置。',
+    checkPoint: '套疊地籍圖與收方邊界、確認指北針方位、周邊遮陰退縮、模組排佈片數、留設檢修步道與安全爬梯登頂位置。',
   },
-  '2.客戶資料': {
-    title: '2. 客戶資料與水保/收方文件（基本資料階段）',
-    subtitle: '存放土地地籍、水保計畫、RTK測量收方、業主提供之既有建築圖說、地質與農業/漁業容許需求文件',
-    badge: '業主與基本資料',
+  '2.簽證圖': {
+    title: '2. 簽證圖（業主簽確圖、結構技師簽證圖與結構計算書）',
+    subtitle: '業主/校方簽確圖 (.pdf)、結構技師簽證設計圖 (.dwg/.pdf)、結構計算書定稿 (.pdf) 與基礎二次加高補強圖說',
+    badge: '2. 簽證圖',
     order: 2,
-    checkPoint: '確認業主提供之地下管線圖、既有配電室單線圖、水保或農漁業容許經營計畫資料。',
+    checkPoint: '先出「簽確圖」供業主確認跨距與高程；再由結構技師出具結構計算書、免雜照簽證表與柱腳/基礎補強簽證圖。',
   },
-  '3.台電送審圖及施工圖': {
-    title: '3. 台電送審圖及機電施工圖（機電併網階段）',
-    subtitle: '台電送審圖 (.dwg/.pdf)、機電施工圖、升壓站/開關站/CT表箱結構圖、串併及線槽填充率檢討表 (.xlsx)',
-    badge: '機電與送審',
+  '3.拆料圖': {
+    title: '3. 拆料圖（Tekla 鋼構拆料、加工製造圖、爬梯平台與支架分料單）',
+    subtitle: '鋼構拆料總圖 (.dwg)、一次/二次/板加工製造圖 (.pdf)、結構組裝圖、高空爬梯轉折平台/護籠爬梯圖與鋁支架分料單',
+    badge: '3. 拆料圖',
     order: 3,
-    checkPoint: '檢核串併遮陰分離、DC/AC 線槽填充率 (<20%)，以及低壓附 CT 表箱或高壓升壓站/開關站 (MOF/LBS) 配置。',
+    checkPoint: '一次加工圖標示型鋼單件切鑽；板加工圖標示連接板；二次加工圖標示組焊與螺栓清單；確認浪板 h/L 腳座與鋁軌分料。',
   },
-  '4.結構簽證圖': {
-    title: '4. 結構簽證圖與業主簽確圖（法規與審查階段）',
-    subtitle: '業主簽確圖 (.pdf)、結構簽證圖 (.dwg/.pdf)、基礎補強加高圖說與結構技師簽章定稿範例',
-    badge: '結構簽證',
+  '4.機電相關圖': {
+    title: '4. 機電相關圖（台電送審/審訖圖、機電施工圖、單線串併與盤體圖說）',
+    subtitle: '台電送審圖與審訖圖 (.dwg/.pdf)、機電施工圖、串併及線槽填充率檢討表 (.xlsx)、電力計算書、高低壓埋管與 CT/AC/DC/MOF 盤體圖',
+    badge: '4. 機電相關圖',
     order: 4,
-    checkPoint: '先出「簽確圖」（模配、柱位、立面圖）供業主確認跨距與高度；再由結構技師出具簽證圖。',
+    checkPoint: '檢核遮陰短串獨立 MPPT、DC/AC 線槽填充率 (<20%)、跨棟/跨路保護管槽，以及低壓附 CT 表箱或 22.8kV 升壓/開關站配置。',
   },
-  '5.拆料圖及組裝圖': {
-    title: '5. Tekla 拆料圖、組裝圖與支架分料單（工廠加工與吊裝階段）',
-    subtitle: '鋼構拆料總圖 (.dwg)、爬梯與設備平台/掛箱站加工圖 (.dwg/.pdf)、一次/二次/板加工圖、結構安裝圖、支架分料單',
-    badge: '鋼構拆料與支架',
+  '5.其他補充資料': {
+    title: '5. 其他補充資料（工程預算書、請購 BOM 清單、水保測量、合約與竣工參考）',
+    subtitle: '參數化工程預算書 (.xlsx)、通用請購單與 BOM 材料清單 (.xlsx/.pdf)、水保計畫與 RTK 座標表、模組 VPC 證書、合約與竣工掛錶紀錄',
+    badge: '5. 其他補充資料',
     order: 5,
-    checkPoint: '一次加工圖標示型鋼單件切鑽；板加工圖標示連接板；二次加工圖標示組焊與螺栓清單；確認各區腳座與檁條分料。',
-  },
-  '6.請購單與BOM材料清單': {
-    title: '6. 請購單、盤體鈑金圖與 BOM 材料清單（採購發包階段）',
-    subtitle: '通用請購單母版 (.xlsx)、鋼構下料 CP 表 (.xlsx)、工程保險請購單、盤體鈑金承認圖 (.pdf)、機電線槽總材料表',
-    badge: '採購與BOM清單',
-    order: 6,
-    checkPoint: '核對型鋼/鋁軌下料 CP 表、腳座扣件套筒數量、盤體鈑金開孔尺寸與管線請購項目。',
-  },
-  '6.竣工報告書定稿參考': {
-    title: '7. 竣工報告書定稿參考（結案歸檔階段）',
-    subtitle: '竣工報告書目錄母版 (.docx)、工程合約與施工規範範本 (.pdf)、結構計算書定稿 (.pdf)、台電審訖圖與掛錶紀錄 (.pdf)',
-    badge: '竣工定稿',
-    order: 7,
-    checkPoint: '彙整結構技師計算書簽證定稿、台電審訖圖與現場竣工照片及掛錶紀錄供驗收結案。',
+    checkPoint: '核對預算書計價公式、型鋼/鋼筋/機電總材料 BOM 表、水保滯洪與 RTK 高程收測紀錄及竣工歸檔必備文件。',
   },
 };
 
@@ -366,7 +437,7 @@ const getFileTypeInfo = (filename: string) => {
     case '.py':
       return { ext: 'PY', category: 'FreeCAD 建模腳本', previewable: true, mime: 'text/plain; charset=utf-8' };
     case '.md':
-      return { ext: 'MD', category: '設計規範文件', previewable: true, mime: 'text/markdown; charset=utf-8' };
+      return { ext: 'MD', category: '設計規範文件', previewable: true, mime: 'text/plain; charset=utf-8' };
     default:
       return {
         ext: ext.replace('.', '').toUpperCase() || 'FILE',
@@ -395,16 +466,43 @@ export interface KnowledgeFileItem {
   note?: string;
 }
 
-const mapStageFolderNameToKey = (folderName: string): string => {
-  if (folderName.startsWith('0.')) return '0.設計規範';
-  if (folderName === '7.收方圖' || folderName.startsWith('1.')) return '1.預算書及模配圖';
-  if (folderName.startsWith('2.')) return '2.客戶資料';
-  if (folderName.startsWith('3.')) return '3.台電送審圖及施工圖';
-  if (folderName.startsWith('4.')) return '4.結構簽證圖';
-  if (folderName.startsWith('5.')) return '5.拆料圖及組裝圖';
-  if (folderName === '6.竣工報告書定稿參考' || folderName.startsWith('7.')) return '6.竣工報告書定稿參考';
-  if (folderName.startsWith('6.')) return '6.請購單與BOM材料清單';
-  return '1.預算書及模配圖';
+// 將新舊資料夾名稱或舊版上傳紀錄的 folderKey 統一正規化至新版「0.設計規範 ~ 5.其他補充資料」六大階段
+const normalizeStageFolderKey = (folderNameOrKey: string, fileName = ''): string => {
+  const key = (folderNameOrKey || '').trim();
+  if (STAGE_DESCRIPTIONS[key]) return key;
+
+  const fn = fileName.toLowerCase();
+  if (key.startsWith('0.') || fn.includes('設計規範') || fn.includes('施工規範書') || fn.startsWith('00_')) {
+    return '0.設計規範';
+  }
+  if (key === '1.模配圖' || key === '7.收方圖') return '1.模配圖';
+  if (key === '1.預算書及模配圖') {
+    return fn.includes('預算書') || fn.includes('規格書') ? '5.其他補充資料' : '1.模配圖';
+  }
+  if (key === '4.結構簽證圖' || key.startsWith('4.結構簽證') || key === '2.簽證圖') return '2.簽證圖';
+  if (key.startsWith('5.拆料圖') || key === '3.拆料圖') return '3.拆料圖';
+  if (key.startsWith('3.台電送審') || key === '4.機電相關圖') return '4.機電相關圖';
+  if (
+    key.startsWith('2.客戶資料') ||
+    key.startsWith('2.水保') ||
+    key.startsWith('6.') ||
+    key.startsWith('7.') ||
+    key === '5.其他補充資料'
+  ) {
+    if (fn.includes('簽證') || fn.includes('結構計算書')) return '2.簽證圖';
+    if (fn.includes('台電審訖') || fn.includes('電力系統計算書') || fn.includes('電錶箱') || fn.includes('監控箱')) {
+      return '4.機電相關圖';
+    }
+    if (fn.includes('收方')) return '1.模配圖';
+    return '5.其他補充資料';
+  }
+
+  if (key.startsWith('1.')) return '1.模配圖';
+  if (key.startsWith('2.')) return '2.簽證圖';
+  if (key.startsWith('3.')) return '3.拆料圖';
+  if (key.startsWith('4.')) return '4.機電相關圖';
+  if (key.startsWith('5.')) return '5.其他補充資料';
+  return '5.其他補充資料';
 };
 
 const scanFilesRecursive = (
@@ -479,10 +577,38 @@ const loadTemplateDirectoryIntoFolders = (
   const rootEntries = fs.readdirSync(templateRootPath, { withFileTypes: true });
 
   for (const entry of rootEntries) {
+    const fullDir = path.join(templateRootPath, entry.name);
+
+    // 若模板根目錄直接放有 00_*.md 設計規範檔，亦自動歸入 0.設計規範
+    if (entry.isFile()) {
+      if (entry.name.endsWith('.md') || entry.name.includes('設計規範')) {
+        const stat = fs.statSync(fullDir);
+        const typeInfo = getFileTypeInfo(entry.name);
+        const rawRel = path.relative(templateRootPath, fullDir).replace(/\\/g, '/');
+        const relWithPrefix = relPrefix ? `${relPrefix}:${rawRel}` : rawRel;
+        folders.find(f => f.key === '0.設計規範')?.files.push({
+          id: Buffer.from(relWithPrefix, 'utf8').toString('base64url'),
+          name: entry.name,
+          relativePath: relWithPrefix,
+          folderKey: '0.設計規範',
+          subFolder: '',
+          sizeBytes: stat.size,
+          updatedAt: stat.mtime.toISOString(),
+          ext: typeInfo.ext,
+          typeCategory: typeInfo.category,
+          previewable: typeInfo.previewable,
+          categoryId,
+          templateId: templatePack.id,
+          templateName: templatePack.shortName,
+          isCustomUpload: false,
+        });
+      }
+      continue;
+    }
+
     if (!entry.isDirectory()) continue;
     const folderName = entry.name;
-    if (folderName.startsWith('0.') || folderName.startsWith('8.')) continue;
-    const fullDir = path.join(templateRootPath, folderName);
+    if (folderName.startsWith('8.')) continue;
 
     if (folderName.startsWith('9.')) {
       const discMap: Array<{ subDir: string; catId: IndependentCategoryId }> = [
@@ -501,61 +627,7 @@ const loadTemplateDirectoryIntoFolders = (
       continue;
     }
 
-    if (folderName === '2.客戶資料及電力計算書') {
-      const subEntries = fs.readdirSync(fullDir, { withFileTypes: true });
-      for (const sub of subEntries) {
-        const subFull = path.join(fullDir, sub.name);
-        if (sub.isDirectory() && sub.name === '收方圖') {
-          const surveyFiles = scanFilesRecursive(
-            templateRootPath,
-            relPrefix,
-            subFull,
-            '1.預算書及模配圖',
-            categoryId,
-            '收方圖',
-            templatePack.id,
-            templatePack.shortName
-          );
-          folders.find(f => f.key === '1.預算書及模配圖')?.files.push(...surveyFiles);
-        } else if (sub.isDirectory()) {
-          const otherSubFiles = scanFilesRecursive(
-            templateRootPath,
-            relPrefix,
-            subFull,
-            '2.客戶資料',
-            categoryId,
-            sub.name,
-            templatePack.id,
-            templatePack.shortName
-          );
-          folders.find(f => f.key === '2.客戶資料')?.files.push(...otherSubFiles);
-        } else if (sub.isFile()) {
-          const stat = fs.statSync(subFull);
-          const typeInfo = getFileTypeInfo(sub.name);
-          const rawRel = path.relative(templateRootPath, subFull).replace(/\\/g, '/');
-          const relWithPrefix = relPrefix ? `${relPrefix}:${rawRel}` : rawRel;
-          folders.find(f => f.key === '2.客戶資料')?.files.push({
-            id: Buffer.from(relWithPrefix, 'utf8').toString('base64url'),
-            name: sub.name,
-            relativePath: relWithPrefix,
-            folderKey: '2.客戶資料',
-            subFolder: '',
-            sizeBytes: stat.size,
-            updatedAt: stat.mtime.toISOString(),
-            ext: typeInfo.ext,
-            typeCategory: typeInfo.category,
-            previewable: typeInfo.previewable,
-            categoryId,
-            templateId: templatePack.id,
-            templateName: templatePack.shortName,
-            isCustomUpload: false,
-          });
-        }
-      }
-      continue;
-    }
-
-    const mappedKey = mapStageFolderNameToKey(folderName);
+    const mappedKey = normalizeStageFolderKey(folderName);
     const scanned = scanFilesRecursive(
       templateRootPath,
       relPrefix,
@@ -591,12 +663,16 @@ router.get('/', authenticateToken, async (_req, res) => {
     const customTemplates = readCustomTemplates();
     const allTemplates: KnowledgeTemplatePack[] = [...BUILTIN_TEMPLATES, ...customTemplates];
 
-    // 1. 載入內建三大標準產品母版套組 (1.風雨球場-嵵裡國小 / 2.地面型-后里牛稠坑 / 4.屋頂平舖型-新市三廠)
+    // 1. 載入內建三大實體磁碟產品母版套組 (1.風雨球場-嵵裡國小[0] / 2.地面型-后里牛稠坑[1] / 4.屋頂平舖型-新市三廠[3])
+    const sportTpl = BUILTIN_TEMPLATES.find(t => t.id === 'tpl_sport_shili')!;
+    const gmTpl = BUILTIN_TEMPLATES.find(t => t.id === 'tpl_gm_houli')!;
+    const rfTpl = BUILTIN_TEMPLATES.find(t => t.id === 'tpl_rf_xinshi')!;
+
     loadTemplateDirectoryIntoFolders(
       SPORT_SHILI_ROOT,
       '',
       'sport_court',
-      BUILTIN_TEMPLATES[0],
+      sportTpl,
       folders,
       builtInDisciplineFiles
     );
@@ -604,7 +680,7 @@ router.get('/', authenticateToken, async (_req, res) => {
       GROUND_MOUNT_HOULI_ROOT,
       'ground_mount',
       'ground_mount',
-      BUILTIN_TEMPLATES[1],
+      gmTpl,
       folders,
       builtInDisciplineFiles
     );
@@ -612,7 +688,7 @@ router.get('/', authenticateToken, async (_req, res) => {
       ROOF_FLUSH_XINSHI_ROOT,
       'roof_flush',
       'roof_flush',
-      BUILTIN_TEMPLATES[2],
+      rfTpl,
       folders,
       builtInDisciplineFiles
     );
@@ -699,11 +775,15 @@ router.get('/', authenticateToken, async (_req, res) => {
         }
       }
 
+      const normalizedFolder = isDiscipline
+        ? '知識庫'
+        : normalizeStageFolderKey(item.folderKey || '1.模配圖', item.originalName);
+
       const kbItem: KnowledgeFileItem = {
         id: item.id,
         name: item.originalName,
         relativePath: `custom:${item.storedFileName}`,
-        folderKey: isDiscipline ? '知識庫' : item.folderKey || '1.預算書及模配圖',
+        folderKey: normalizedFolder,
         subFolder: item.subFolder || '',
         sizeBytes: item.sizeBytes,
         updatedAt: item.uploadedAt,
@@ -819,7 +899,7 @@ router.post('/upload', authenticateToken, upload.any(), async (req, res) => {
 
     const categoryId = (req.body.categoryId as IndependentCategoryId) || 'CIVIL';
     const isDiscipline = categoryId === 'CIVIL' || categoryId === 'STEEL' || categoryId === 'MEP';
-    const folderKey = isDiscipline ? '知識庫' : req.body.folderKey || '1.預算書及模配圖';
+    const folderKey = isDiscipline ? '知識庫' : normalizeStageFolderKey(req.body.folderKey || '1.模配圖');
     const subFolder = isDiscipline ? '' : req.body.subFolder || '';
     const note = req.body.note || '';
 
