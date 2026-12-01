@@ -342,7 +342,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 100 * 1024 * 1024 },
+  limits: { fileSize: 500 * 1024 * 1024 },
 });
 
 const STAGE_DESCRIPTIONS: Record<
@@ -967,6 +967,351 @@ router.post('/upload', authenticateToken, upload.any(), async (req, res) => {
   } catch (error) {
     console.error('Failed to upload knowledge base file:', error);
     res.status(500).json({ error: '上傳圖說母版失敗' });
+  }
+});
+
+const CATEGORY_DISPLAY_LABELS: Record<string, string> = {
+  sport_court: '1.風雨球場',
+  ground_mount: '2.地面型',
+  roof_canopy: '3.屋頂棚架型',
+  roof_flush: '4.屋頂平舖型',
+  agri_solar: '5.農電共生',
+  fish_outdoor: '6-1.魚電共生(室外型)',
+  fish_indoor: '6-2.魚電共生(室內型)',
+};
+
+// GET /api/knowledge-base/template-zip - 下載內含「0.設計規範 ~ 5.其他補充資料」標準空資料夾結構之範例模板.zip
+router.get('/template-zip', async (req, res) => {
+  try {
+    const JSZip = require('jszip');
+    const cat = String(req.query.category || '').trim();
+    const catLabel = CATEGORY_DISPLAY_LABELS[cat] || '六大太陽能產品';
+    const rootFolderName = `範例模板_${catLabel.replace(/[\\/:"*?<>|]/g, '_')}`;
+
+    const zip = new JSZip();
+    const root = zip.folder(rootFolderName);
+
+    const stageGuides: Array<{ folder: string; hint: string }> = [
+      {
+        folder: '0.設計規範',
+        hint: '請將【設計規範、法規退縮/免雜照/遮蔽率檢核表、施工規範書 (.md/.pdf/.docx)】放入此資料夾。',
+      },
+      {
+        folder: '1.收方與模配',
+        hint: '請將【現場收方套圖、柱位圖、模組配置排佈圖、航拍底圖、SketchUp模型 (.dwg/.pdf/.png/.skp)】放入此資料夾。',
+      },
+      {
+        folder: '2.簽證圖',
+        hint: '請將【業主簽確圖、結構技師簽證設計圖、結構計算書、基礎補強圖 (.dwg/.pdf)】放入此資料夾。',
+      },
+      {
+        folder: '3.拆料圖',
+        hint: '請將【Tekla拆料總圖、一二次與板加工圖、組裝圖、爬梯平台圖、支架分料單 (.dwg/.pdf)】放入此資料夾。',
+      },
+      {
+        folder: '4.機電相關圖',
+        hint: '請將【台電送審/審訖圖、機電施工圖、單線串併與線槽填充檢討表、各類盤體圖 (.dwg/.pdf/.xlsx)】放入此資料夾。',
+      },
+      {
+        folder: '5.其他補充資料',
+        hint: '請將【工程預算書、請購單與BOM材料清單、水保RTK測量、模組證書、合約與竣工參考 (.xlsx/.pdf/.docx/.csv)】放入此資料夾。',
+      },
+    ];
+
+    root.file(
+      '_歸檔說明(上傳時系統自動略過本說明檔).txt',
+      [
+        `【元融集團 — ${catLabel} 標準設計資料夾範例模板】`,
+        '',
+        '使用步驟：',
+        '1. 解壓縮本 ZIP 檔後，請將專案各階段圖說檔案分別放入以下 6 個標準資料夾（支援在內部自建子資料夾）：',
+        '   - 0.設計規範',
+        '   - 1.收方與模配',
+        '   - 2.簽證圖',
+        '   - 3.拆料圖',
+        '   - 4.機電相關圖',
+        '   - 5.其他補充資料',
+        '2. 放完檔案後，您可選擇以下任一種方式上傳，系統會「自動辨識資料夾並完成歸檔」：',
+        '   方式 A：將整個資料夾重新壓縮為 .zip 後上傳',
+        '   方式 B：免重新壓縮，直接於上傳視窗選擇「直接上傳整個資料夾」',
+        '',
+        '※ 所有以底線「_」開頭的說明檔於上傳時系統皆會自動略過，無須手動刪除。',
+      ].join('\r\n')
+    );
+
+    for (const sg of stageGuides) {
+      const f = root.folder(sg.folder);
+      f.file(`_請放【${sg.folder}】相關檔案(系統上傳自動略過).txt`, sg.hint);
+    }
+
+    const zipBuffer: Buffer = await zip.generateAsync({
+      type: 'nodebuffer',
+      compression: 'DEFLATE',
+      compressionOptions: { level: 6 },
+    });
+
+    const downloadName = encodeURIComponent(`${rootFolderName}.zip`);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Length', zipBuffer.length);
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${downloadName}`);
+    res.send(zipBuffer);
+  } catch (error) {
+    console.error('Failed to generate template zip:', error);
+    res.status(500).json({ error: '產生範例模板 ZIP 失敗' });
+  }
+});
+
+// 輔助：解析 ZIP 內部或資料夾上傳之相對路徑，自動拆出「外層模板名、0~5 標準階段、內層子資料夾、檔名」
+const parseTemplatePackEntryPath = (
+  rawEntryPath: string
+): { stageKey: string; subFolder: string; fileName: string; outerRootName?: string } | null => {
+  const cleaned = String(rawEntryPath || '')
+    .replace(/\\/g, '/')
+    .split('/')
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  if (cleaned.length === 0) return null;
+  if (cleaned.some(seg => seg === '__MACOSX' || seg === '.git')) return null;
+
+  const fileName = cleaned[cleaned.length - 1];
+  const lowerFile = fileName.toLowerCase();
+  if (
+    fileName.startsWith('_') ||
+    fileName.startsWith('~$') ||
+    fileName === '.DS_Store' ||
+    lowerFile === 'thumbs.db' ||
+    lowerFile === 'desktop.ini' ||
+    lowerFile === '.keep' ||
+    lowerFile.endsWith('.fcbak')
+  ) {
+    return null;
+  }
+
+  const dirSegments = cleaned.slice(0, -1);
+  // 尋找哪一層目錄對應 0 ~ 5 階段（例如 '0.設計規範'、'1.收方與模配'、'2.簽證圖' 等）
+  let stageIdx = -1;
+  let resolvedStage = '';
+
+  for (let i = 0; i < dirSegments.length; i++) {
+    const seg = dirSegments[i];
+    if (STAGE_DESCRIPTIONS[seg] || /^[0-5][\.\s、_-]/.test(seg)) {
+      stageIdx = i;
+      resolvedStage = normalizeStageFolderKey(seg, fileName);
+      break;
+    }
+  }
+
+  if (stageIdx >= 0) {
+    const outerRootName = stageIdx > 0 ? dirSegments[0] : undefined;
+    const innerSub = dirSegments.slice(stageIdx + 1).join(' / ');
+    return {
+      stageKey: resolvedStage,
+      subFolder: innerSub,
+      fileName,
+      outerRootName,
+    };
+  }
+
+  // 若使用者未放在 0~5 子資料夾內，仍依檔名智慧歸類，不丟失任何檔案
+  const outerRootName = dirSegments.length > 0 ? dirSegments[0] : undefined;
+  const fallbackStage = normalizeStageFolderKey('', fileName);
+  const subFolder = dirSegments.length > 1 ? dirSegments.slice(1).join(' / ') : '';
+  return {
+    stageKey: fallbackStage,
+    subFolder,
+    fileName,
+    outerRootName,
+  };
+};
+
+// 支援 UTF-8 與台灣 Windows 檔案總管預設 Big5/CP950 壓縮檔名解碼
+const decodeZipEntryFileName = (bytes: Uint8Array | Buffer): string => {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(u8);
+  } catch {
+    try {
+      return new TextDecoder('big5').decode(u8);
+    } catch {
+      return Buffer.from(u8).toString('utf8');
+    }
+  }
+};
+
+// POST /api/knowledge-base/upload-template-pack - 上傳整包「範例模板.zip」或「整個資料夾」自動依 0~5 資料夾解壓歸檔
+router.post('/upload-template-pack', authenticateToken, upload.any(), async (req, res) => {
+  const uploadedFiles = (req.files as Express.Multer.File[]) || [];
+  try {
+    if (uploadedFiles.length === 0) {
+      return res.status(400).json({ error: '請選擇要上傳的 .zip 壓縮檔或資料夾' });
+    }
+
+    const categoryId = (req.body.categoryId as IndependentCategoryId) || 'sport_court';
+    const isDiscipline = categoryId === 'CIVIL' || categoryId === 'STEEL' || categoryId === 'MEP';
+    if (isDiscipline) {
+      return res.status(400).json({ error: '整包 0~5 階段模板歸檔僅適用於六大太陽能系統產品' });
+    }
+
+    const note = String(req.body.note || '').trim();
+    let templateId = String(req.body.templateId || '').trim() || undefined;
+    let templateName = String(req.body.templateName || '').trim() || undefined;
+    let newTemplateName = String(req.body.newTemplateName || '').trim();
+
+    // 解析待匯入項目清單（支援單一/多個 .zip 自動解壓，或資料夾多檔搭配 relativePaths）
+    interface PendingExtractedFile {
+      originalName: string;
+      storedFileName: string;
+      sizeBytes: number;
+      stageKey: string;
+      subFolder: string;
+      outerRootName?: string;
+    }
+    const pendingItems: PendingExtractedFile[] = [];
+
+    let relativePathsArr: string[] = [];
+    if (req.body.relativePaths) {
+      try {
+        const parsed = JSON.parse(String(req.body.relativePaths));
+        if (Array.isArray(parsed)) relativePathsArr = parsed.map(String);
+      } catch {
+        relativePathsArr = [];
+      }
+    }
+
+    const JSZip = require('jszip');
+
+    for (let idx = 0; idx < uploadedFiles.length; idx++) {
+      const fileObj = uploadedFiles[idx];
+      const rawUploadName = Buffer.from(fileObj.originalname, 'latin1').toString('utf8') || fileObj.originalname;
+      const isZip = path.extname(rawUploadName).toLowerCase() === '.zip';
+
+      if (isZip) {
+        const zipBuf = fs.readFileSync(fileObj.path);
+        // 讀取完畢立即移除暫存 .zip 原檔，避免佔空間
+        if (fs.existsSync(fileObj.path)) {
+          fs.unlinkSync(fileObj.path);
+        }
+
+        const zip = await JSZip.loadAsync(zipBuf, {
+          decodeFileName: decodeZipEntryFileName,
+        });
+
+        const zipBaseName = path.basename(rawUploadName, path.extname(rawUploadName));
+        const entryNames = Object.keys(zip.files);
+
+        for (const entryKey of entryNames) {
+          const zipEntry = zip.files[entryKey];
+          if (!zipEntry || zipEntry.dir) continue;
+
+          const parsedInfo = parseTemplatePackEntryPath(zipEntry.name);
+          if (!parsedInfo) continue;
+
+          const contentBuf: Buffer = await zipEntry.async('nodebuffer');
+          const ext = path.extname(parsedInfo.fileName);
+          const storedFileName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
+          const targetDiskPath = path.join(CUSTOM_UPLOAD_DIR, storedFileName);
+          fs.writeFileSync(targetDiskPath, contentBuf);
+
+          pendingItems.push({
+            originalName: parsedInfo.fileName,
+            storedFileName,
+            sizeBytes: contentBuf.length,
+            stageKey: parsedInfo.stageKey,
+            subFolder: parsedInfo.subFolder,
+            outerRootName: parsedInfo.outerRootName || zipBaseName,
+          });
+        }
+      } else {
+        // 資料夾直接上傳模式 (webkitRelativePath)
+        const relPath = relativePathsArr[idx] || rawUploadName;
+        const parsedInfo = parseTemplatePackEntryPath(relPath);
+        if (!parsedInfo) {
+          if (fs.existsSync(fileObj.path)) fs.unlinkSync(fileObj.path);
+          continue;
+        }
+        pendingItems.push({
+          originalName: parsedInfo.fileName,
+          storedFileName: fileObj.filename,
+          sizeBytes: fileObj.size,
+          stageKey: parsedInfo.stageKey,
+          subFolder: parsedInfo.subFolder,
+          outerRootName: parsedInfo.outerRootName,
+        });
+      }
+    }
+
+    if (pendingItems.length === 0) {
+      return res.status(400).json({
+        error: '壓縮檔或資料夾內未偵測到任何有效圖說檔案（請先將圖檔放入 0.設計規範 ~ 5.其他補充資料 資料夾內再行上傳）',
+      });
+    }
+
+    // 若使用者選擇建立新模板但未填名稱，自動以壓縮包/外層資料夾名稱命名
+    if (!templateId && !newTemplateName) {
+      const inferred = pendingItems.find(p => p.outerRootName)?.outerRootName;
+      newTemplateName = inferred || `自訂匯入模板_${new Date().toISOString().slice(0, 10)}`;
+    }
+
+    if (newTemplateName) {
+      const createdTpl: KnowledgeTemplatePack = {
+        id: `tpl_${Date.now()}_${Math.round(Math.random() * 1e5)}`,
+        categoryId,
+        name: newTemplateName,
+        shortName: newTemplateName,
+        capacityKw: String(req.body.newTemplateCapacity || '').trim() || undefined,
+        structureType: String(req.body.newTemplateStructure || '').trim() || undefined,
+        summary: String(req.body.newTemplateSummary || note || '依標準 0~5 範例模板結構整包匯入歸檔').trim(),
+        isBuiltIn: false,
+        createdAt: new Date().toISOString(),
+      };
+      const tplList = readCustomTemplates();
+      tplList.push(createdTpl);
+      writeCustomTemplates(tplList);
+      templateId = createdTpl.id;
+      templateName = createdTpl.shortName;
+    } else if (templateId) {
+      const allTpls = [...BUILTIN_TEMPLATES, ...readCustomTemplates()];
+      const found = allTpls.find(t => t.id === templateId);
+      if (found) {
+        templateName = found.shortName;
+      }
+    }
+
+    const metaList = readCustomMetadata();
+    const stageSummary: Record<string, number> = {};
+    const nowIso = new Date().toISOString();
+
+    for (const item of pendingItems) {
+      stageSummary[item.stageKey] = (stageSummary[item.stageKey] || 0) + 1;
+      const newEntry: CustomUploadedEntry = {
+        id: `custom_${Date.now()}_${Math.round(Math.random() * 1e6)}_${Math.round(Math.random() * 999)}`,
+        originalName: item.originalName,
+        storedFileName: item.storedFileName,
+        categoryId,
+        templateId,
+        templateName,
+        folderKey: item.stageKey,
+        subFolder: item.subFolder,
+        note,
+        sizeBytes: item.sizeBytes,
+        uploadedAt: nowIso,
+      };
+      metaList.unshift(newEntry);
+    }
+
+    writeCustomMetadata(metaList);
+
+    res.json({
+      message: `成功整包匯入並自動歸檔 ${pendingItems.length} 份檔案至【${templateName || categoryId}】`,
+      totalImported: pendingItems.length,
+      stageSummary,
+      templateId,
+      templateName,
+    });
+  } catch (error: any) {
+    console.error('Failed to import template pack:', error);
+    res.status(500).json({ error: error?.message || '整包解析與自動歸檔失敗' });
   }
 });
 

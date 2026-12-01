@@ -453,8 +453,9 @@ const DesignKnowledgeBase: React.FC = () => {
   const [newTplSummary, setNewTplSummary] = useState<string>('');
   const [creatingTemplate, setCreatingTemplate] = useState<boolean>(false);
 
-  // 上傳圖說母版 Modal state（支援單檔或多檔批次上傳至指定模板套組，或現場建立新模板）
+  // 上傳圖說母版 Modal state（支援「依 0~5 範例模板整包上傳自動歸檔 (.zip/資料夾)」與「單一階段批次上傳」）
   const [showUploadModal, setShowUploadModal] = useState<boolean>(false);
+  const [uploadMethod, setUploadMethod] = useState<'template_pack' | 'single_folder'>('template_pack');
   const [uploadCategoryId, setUploadCategoryId] = useState<IndependentCategoryId>('sport_court');
   const [uploadTemplateMode, setUploadTemplateMode] = useState<'existing' | 'create_new'>('existing');
   const [uploadTemplateId, setUploadTemplateId] = useState<string>('');
@@ -622,12 +623,27 @@ const DesignKnowledgeBase: React.FC = () => {
     }
   };
 
+  const handleDownloadTemplateZip = (catId?: IndependentCategoryId) => {
+    const targetCat = catId && !isDisciplineCategory(catId) ? catId : 'sport_court';
+    const url = `/api/knowledge-base/template-zip?category=${encodeURIComponent(targetCat)}`;
+    const link = document.createElement('a');
+    link.href = url;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
+
   const handleOpenUploadForCategory = (
     catId: IndependentCategoryId,
     preselectedTplId?: string,
-    preselectedFolderKey?: string
+    preselectedFolderKey?: string,
+    preferredMethod?: 'template_pack' | 'single_folder'
   ) => {
+    const isDisc = isDisciplineCategory(catId);
     setUploadCategoryId(catId);
+    setUploadMethod(
+      isDisc ? 'single_folder' : preferredMethod || (preselectedFolderKey ? 'single_folder' : 'template_pack')
+    );
     setUploadFolderKey(preselectedFolderKey || getDefaultFolderForCategory(catId));
     setUploadFileList([]);
     setUploadNote('');
@@ -635,11 +651,15 @@ const DesignKnowledgeBase: React.FC = () => {
     setUploadNewTplCapacity('');
     setUploadNewTplStructure('');
 
-    if (!isDisciplineCategory(catId)) {
+    if (!isDisc) {
       const catTpls = templates.filter(t => t.categoryId === catId);
       if (preselectedTplId && preselectedTplId !== 'ALL') {
         setUploadTemplateMode('existing');
         setUploadTemplateId(preselectedTplId);
+      } else if (preferredMethod === 'template_pack' || !preselectedFolderKey) {
+        // 整包模板上傳預設引導建立一套新模板套組（亦可一鍵切換歸入既有模板）
+        setUploadTemplateMode('create_new');
+        setUploadTemplateId(catTpls[0]?.id || '');
       } else if (catTpls.length > 0) {
         setUploadTemplateMode('existing');
         setUploadTemplateId(catTpls[0].id);
@@ -651,14 +671,82 @@ const DesignKnowledgeBase: React.FC = () => {
     setShowUploadModal(true);
   };
 
+  const handleSelectPackFiles = (files: FileList | null) => {
+    if (!files || files.length === 0) {
+      setUploadFileList([]);
+      return;
+    }
+    const arr = Array.from(files).filter(f => {
+      const n = f.name;
+      const lower = n.toLowerCase();
+      if (
+        n.startsWith('_') ||
+        n.startsWith('~$') ||
+        n === '.DS_Store' ||
+        lower === 'thumbs.db' ||
+        lower === 'desktop.ini' ||
+        lower === '.keep' ||
+        lower.endsWith('.fcbak')
+      ) {
+        return false;
+      }
+      return true;
+    });
+    setUploadFileList(arr);
+
+    // 若處於「建立新模板套組」且名稱尚未填寫，自動帶入 ZIP 檔名或外層資料夾名稱
+    if (uploadTemplateMode === 'create_new' && !uploadNewTplName.trim() && arr.length > 0) {
+      const first = arr[0] as File & { webkitRelativePath?: string };
+      if (first.name.toLowerCase().endsWith('.zip')) {
+        const base = first.name.replace(/\.zip$/i, '').replace(/^範例模板_/, '');
+        if (base) setUploadNewTplName(base);
+      } else if (first.webkitRelativePath) {
+        const outer = first.webkitRelativePath.split('/')[0];
+        if (outer && !/^[0-5][\.\s、_-]/.test(outer)) {
+          setUploadNewTplName(outer.replace(/^範例模板_/, ''));
+        }
+      }
+    }
+  };
+
+  // 資料夾直傳模式下，即時預覽偵測到的 0~5 各階段檔案數
+  const packPreviewSummary = useMemo(() => {
+    if (uploadMethod !== 'template_pack' || uploadFileList.length === 0) return null;
+    const isZipMode = uploadFileList.some(f => f.name.toLowerCase().endsWith('.zip'));
+    if (isZipMode) {
+      return { isZipMode: true, counts: {} as Record<string, number> };
+    }
+    const counts: Record<string, number> = {};
+    uploadFileList.forEach(f => {
+      const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
+      const parts = rel.split('/').filter(Boolean);
+      const stagePart = parts.slice(0, -1).find(seg => /^[0-5][\.\s、_-]/.test(seg));
+      let key = '自動依檔名歸類';
+      if (stagePart) {
+        if (stagePart.startsWith('0')) key = '0.設計規範';
+        else if (stagePart.startsWith('1')) key = '1.收方與模配';
+        else if (stagePart.startsWith('2')) key = '2.簽證圖';
+        else if (stagePart.startsWith('3')) key = '3.拆料圖';
+        else if (stagePart.startsWith('4')) key = '4.機電相關圖';
+        else if (stagePart.startsWith('5')) key = '5.其他補充資料';
+      }
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    return { isZipMode: false, counts };
+  }, [uploadMethod, uploadFileList]);
+
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (uploadFileList.length === 0) {
-      alert('請先選擇要上傳的圖說或母版檔案（支援多選批次上傳）');
+      alert(
+        uploadMethod === 'template_pack'
+          ? '請選擇放好圖檔的「.zip 壓縮檔」或「整個範例模板資料夾」'
+          : '請先選擇要上傳的圖說或母版檔案（支援多選批次上傳）'
+      );
       return;
     }
     const isDisc = isDisciplineCategory(uploadCategoryId);
-    if (!isDisc && uploadTemplateMode === 'create_new' && !uploadNewTplName.trim()) {
+    if (!isDisc && uploadTemplateMode === 'create_new' && !uploadNewTplName.trim() && uploadMethod !== 'template_pack') {
       alert('請輸入要新建的「範例模板套組名稱」');
       return;
     }
@@ -670,8 +758,6 @@ const DesignKnowledgeBase: React.FC = () => {
         formData.append('files', f);
       });
       formData.append('categoryId', uploadCategoryId);
-      formData.append('folderKey', uploadFolderKey);
-      formData.append('subFolder', uploadSubFolder);
       formData.append('note', uploadNote);
 
       if (!isDisc) {
@@ -683,6 +769,38 @@ const DesignKnowledgeBase: React.FC = () => {
           formData.append('templateId', uploadTemplateId);
         }
       }
+
+      if (!isDisc && uploadMethod === 'template_pack') {
+        const relPaths = uploadFileList.map(
+          f => (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name
+        );
+        formData.append('relativePaths', JSON.stringify(relPaths));
+
+        const res = await axios.post('/api/knowledge-base/upload-template-pack', formData, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'multipart/form-data',
+          },
+        });
+
+        await fetchKb();
+        setShowUploadModal(false);
+        setSelectedCategoryId(uploadCategoryId);
+        setSelectedFolderKey('ALL');
+        setActiveTab('FILES');
+        if (res.data?.templateId) {
+          setSelectedTemplateId(res.data.templateId);
+        }
+        const summaryObj = (res.data?.stageSummary || {}) as Record<string, number>;
+        const summaryLines = Object.entries(summaryObj)
+          .map(([k, v]) => `  • ${k}：${v} 份`)
+          .join('\n');
+        alert(`${res.data?.message || '整包自動歸檔完成！'}\n\n各階段自動歸檔統計：\n${summaryLines}`);
+        return;
+      }
+
+      formData.append('folderKey', uploadFolderKey);
+      formData.append('subFolder', uploadSubFolder);
 
       const res = await axios.post('/api/knowledge-base/upload', formData, {
         headers: {
@@ -893,19 +1011,37 @@ const DesignKnowledgeBase: React.FC = () => {
             {!isCurrentDiscipline && (
               <button
                 type="button"
-                onClick={() => handleOpenNewTemplateModal(selectedCategoryId)}
-                className="px-3.5 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-lg shadow-indigo-950/30 transition-all cursor-pointer"
+                onClick={() => handleDownloadTemplateZip(selectedCategoryId)}
+                className="px-3.5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-lg shadow-sky-950/30 transition-all cursor-pointer"
+                title="下載內含 0.設計規範 ~ 5.其他補充資料 六大空白資料夾的標準範例模板.zip"
               >
-                <FolderPlus size={16} /> 新增【{currentCategoryShortName}】範例模板
+                <Download size={16} /> 下載範例模板.zip
               </button>
             )}
             <button
               type="button"
-              onClick={() => handleOpenUploadForCategory(selectedCategoryId, selectedTemplateId)}
+              onClick={() =>
+                handleOpenUploadForCategory(
+                  selectedCategoryId,
+                  selectedTemplateId,
+                  undefined,
+                  isCurrentDiscipline ? 'single_folder' : 'template_pack'
+                )
+              }
               className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs sm:text-sm font-black flex items-center gap-2 shadow-lg shadow-emerald-950/30 transition-all cursor-pointer"
             >
-              <Upload size={16} /> 上傳【{currentCategoryShortName}】圖說母版
+              <Upload size={16} />{' '}
+              {isCurrentDiscipline ? `上傳【${currentCategoryShortName}】母版` : '依模板整包上傳 / 歸檔'}
             </button>
+            {!isCurrentDiscipline && (
+              <button
+                type="button"
+                onClick={() => handleOpenNewTemplateModal(selectedCategoryId)}
+                className="px-3.5 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-lg shadow-indigo-950/30 transition-all cursor-pointer"
+              >
+                <FolderPlus size={16} /> 新增空模板
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setShowSixProductsDiagramModal(true)}
@@ -2086,7 +2222,7 @@ const DesignKnowledgeBase: React.FC = () => {
             <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between sticky top-0 z-10">
               <div className="flex items-center gap-2">
                 <Upload size={18} className="text-emerald-400" />
-                <h3 className="font-black text-base">上傳專屬圖說與設計母版（支援多模板歸檔・多檔批次上傳）</h3>
+                <h3 className="font-black text-base">依標準模板上傳與自動歸檔（支援 .zip / 整個資料夾 / 單階段上傳）</h3>
               </div>
               <button
                 type="button"
@@ -2098,6 +2234,61 @@ const DesignKnowledgeBase: React.FC = () => {
             </div>
 
             <form onSubmit={handleUploadSubmit} className="p-5 space-y-4 text-xs sm:text-sm">
+              {/* 上傳方式切換（針對六大太陽能產品提供「依模板整包自動歸檔」與「單一階段上傳」） */}
+              {!isDisciplineCategory(uploadCategoryId) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-xl border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUploadMethod('template_pack');
+                      setUploadFileList([]);
+                    }}
+                    className={`py-2 px-3 rounded-lg font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      uploadMethod === 'template_pack'
+                        ? 'bg-emerald-600 text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-white'
+                    }`}
+                  >
+                    📦 依範例模板整包自動歸檔（推薦）
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUploadMethod('single_folder');
+                      setUploadFileList([]);
+                    }}
+                    className={`py-2 px-3 rounded-lg font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      uploadMethod === 'single_folder'
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-white'
+                    }`}
+                  >
+                    📄 單一階段上傳（手動指定資料夾）
+                  </button>
+                </div>
+              )}
+
+              {/* 整包模板模式：Step 0 一鍵下載範例模板.zip 提示區塊 */}
+              {!isDisciplineCategory(uploadCategoryId) && uploadMethod === 'template_pack' && (
+                <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="font-extrabold text-sky-950 text-xs sm:text-sm">
+                      先下載空白「範例模板.zip」，放入圖檔後即可一鍵自動歸檔！
+                    </div>
+                    <p className="text-[11px] text-sky-800 leading-relaxed">
+                      內含標準六大資料夾：<strong>0.設計規範 · 1.收方與模配 · 2.簽證圖 · 3.拆料圖 · 4.機電相關圖 · 5.其他補充資料</strong>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadTemplateZip(uploadCategoryId)}
+                    className="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-2xs shrink-0 cursor-pointer"
+                  >
+                    <Download size={14} /> 下載範例模板.zip
+                  </button>
+                </div>
+              )}
+
               {/* 1. 選擇歸屬產品或工程分類 */}
               <div className="space-y-2.5">
                 <label className="block font-extrabold text-slate-700">
@@ -2146,6 +2337,8 @@ const DesignKnowledgeBase: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setUploadCategoryId(d.id);
+                          setUploadMethod('single_folder');
+                          setUploadFileList([]);
                           setUploadFolderKey(getDefaultFolderForCategory(d.id));
                         }}
                         className={`p-2.5 rounded-xl border-2 font-extrabold text-center transition-all cursor-pointer ${
@@ -2216,7 +2409,11 @@ const DesignKnowledgeBase: React.FC = () => {
                           type="text"
                           value={uploadNewTplName}
                           onChange={e => setUploadNewTplName(e.target.value)}
-                          placeholder="請輸入新範例模板名稱（例如：高雄〇〇國小雙連跨風雨球場 298kWp）"
+                          placeholder={
+                            uploadMethod === 'template_pack'
+                              ? '請輸入新模板名稱（若留白將自動以 .zip 或外層資料夾名稱命名）'
+                              : '請輸入新範例模板名稱（例如：高雄〇〇國小雙連跨風雨球場 298kWp）'
+                          }
                           className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500"
                         />
                         <div className="grid grid-cols-2 gap-2">
@@ -2238,55 +2435,124 @@ const DesignKnowledgeBase: React.FC = () => {
                       </div>
                     )}
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                      <div>
-                        <label className="block font-bold text-slate-700 mb-1 text-xs">歸檔設計階段資料夾</label>
-                        <select
-                          value={uploadFolderKey}
-                          onChange={e => setUploadFolderKey(e.target.value)}
-                          className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs outline-none focus:ring-2 focus:ring-indigo-500"
-                        >
-                          {folders.map(f => (
-                            <option key={f.key} value={f.key}>
-                              {f.title}
-                            </option>
-                          ))}
-                        </select>
+                    {uploadMethod === 'single_folder' && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1 text-xs">歸檔設計階段資料夾</label>
+                          <select
+                            value={uploadFolderKey}
+                            onChange={e => setUploadFolderKey(e.target.value)}
+                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs outline-none focus:ring-2 focus:ring-indigo-500"
+                          >
+                            {folders.map(f => (
+                              <option key={f.key} value={f.key}>
+                                {f.title}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1 text-xs">子目錄標籤（選填）</label>
+                          <input
+                            type="text"
+                            value={uploadSubFolder}
+                            onChange={e => setUploadSubFolder(e.target.value)}
+                            placeholder="例如：模配圖、一次加工圖..."
+                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs outline-none focus:ring-2 focus:ring-indigo-500"
+                          />
+                        </div>
                       </div>
-                      <div>
-                        <label className="block font-bold text-slate-700 mb-1 text-xs">子目錄標籤（選填）</label>
-                        <input
-                          type="text"
-                          value={uploadSubFolder}
-                          onChange={e => setUploadSubFolder(e.target.value)}
-                          placeholder="例如：模配圖、一次加工圖..."
-                          className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs outline-none focus:ring-2 focus:ring-indigo-500"
-                        />
-                      </div>
-                    </div>
+                    )}
                   </div>
                 );
               })()}
 
-              {/* 選擇檔案（支援 multiple 多檔批次上傳） */}
-              <div>
-                <label className="block font-extrabold text-slate-700 mb-1">
-                  {isDisciplineCategory(uploadCategoryId) ? '2.' : '3.'} 選擇圖說或母版檔案（可按住 Ctrl / Shift 一次多選批次上傳）{' '}
-                  <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="file"
-                  multiple
-                  required
-                  onChange={e => setUploadFileList(e.target.files ? Array.from(e.target.files) : [])}
-                  className="w-full px-3 py-2.5 border border-dashed border-indigo-300 bg-indigo-50/40 rounded-xl text-xs sm:text-sm cursor-pointer"
-                />
-                {uploadFileList.length > 0 && (
-                  <p className="text-xs font-bold text-emerald-700 mt-1">
-                    已選取 {uploadFileList.length} 個檔案準備上傳
-                  </p>
-                )}
-              </div>
+              {/* 3. 選擇檔案：區分「依範例模板整包上傳 (.zip / 整個資料夾)」與「單一階段批次多選」 */}
+              {!isDisciplineCategory(uploadCategoryId) && uploadMethod === 'template_pack' ? (
+                <div className="space-y-3">
+                  <label className="block font-extrabold text-slate-700">
+                    3. 上傳放好圖檔的「.zip 壓縮包」或「整個資料夾」（二擇一，系統自動依 0~5 資料夾歸檔）{' '}
+                    <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="p-3.5 rounded-xl border-2 border-dashed border-emerald-400 bg-emerald-50/50 hover:bg-emerald-50 transition-colors cursor-pointer flex flex-col items-center justify-center text-center gap-1.5">
+                      <span className="font-extrabold text-emerald-900 text-xs sm:text-sm">
+                        🗜️ 方式 A：上傳 .zip 壓縮檔
+                      </span>
+                      <span className="text-[11px] text-emerald-700">
+                        將放好圖檔的資料夾壓成 .zip 上傳（支援 Windows 右鍵壓縮與 7-Zip）
+                      </span>
+                      <input
+                        type="file"
+                        accept=".zip,application/zip,application/x-zip-compressed"
+                        onChange={e => handleSelectPackFiles(e.target.files)}
+                        className="hidden"
+                      />
+                    </label>
+
+                    <label className="p-3.5 rounded-xl border-2 border-dashed border-indigo-400 bg-indigo-50/50 hover:bg-indigo-50 transition-colors cursor-pointer flex flex-col items-center justify-center text-center gap-1.5">
+                      <span className="font-extrabold text-indigo-900 text-xs sm:text-sm">
+                        📂 方式 B：免壓縮！直接選整個資料夾
+                      </span>
+                      <span className="text-[11px] text-indigo-700">
+                        直接選取解壓縮並放好圖檔的範例模板母資料夾
+                      </span>
+                      <input
+                        type="file"
+                        multiple
+                        {...({ webkitdirectory: '', directory: '' } as any)}
+                        onChange={e => handleSelectPackFiles(e.target.files)}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  {uploadFileList.length > 0 && (
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1.5 text-xs">
+                      {packPreviewSummary?.isZipMode ? (
+                        <div className="font-extrabold text-emerald-900">
+                          ✅ 已選取壓縮檔：{uploadFileList[0].name}（{formatFileSize(uploadFileList[0].size)}）— 送出後將自動解壓並依 0~5 資料夾歸檔
+                        </div>
+                      ) : (
+                        <>
+                          <div className="font-extrabold text-emerald-900">
+                            ✅ 已從資料夾偵測到 {uploadFileList.length} 份有效圖說檔案，預覽自動歸檔分佈：
+                          </div>
+                          <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            {Object.entries(packPreviewSummary?.counts || {}).map(([st, cnt]) => (
+                              <span
+                                key={st}
+                                className="px-2 py-0.5 rounded bg-white border border-emerald-300 text-emerald-800 font-bold text-[11px]"
+                              >
+                                {st}：{cnt} 份
+                              </span>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div>
+                  <label className="block font-extrabold text-slate-700 mb-1">
+                    {isDisciplineCategory(uploadCategoryId) ? '2.' : '3.'} 選擇圖說或母版檔案（可按住 Ctrl / Shift 一次多選批次上傳）{' '}
+                    <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="file"
+                    multiple
+                    required
+                    onChange={e => setUploadFileList(e.target.files ? Array.from(e.target.files) : [])}
+                    className="w-full px-3 py-2.5 border border-dashed border-indigo-300 bg-indigo-50/40 rounded-xl text-xs sm:text-sm cursor-pointer"
+                  />
+                  {uploadFileList.length > 0 && (
+                    <p className="text-xs font-bold text-emerald-700 mt-1">
+                      已選取 {uploadFileList.length} 個檔案準備上傳
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="block font-extrabold text-slate-700 mb-1">
@@ -2314,7 +2580,12 @@ const DesignKnowledgeBase: React.FC = () => {
                   disabled={uploading}
                   className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
                 >
-                  <Upload size={15} /> {uploading ? '批次上傳中...' : '確認上傳歸檔'}
+                  <Upload size={15} />{' '}
+                  {uploading
+                    ? '解析與自動歸檔中...'
+                    : uploadMethod === 'template_pack' && !isDisciplineCategory(uploadCategoryId)
+                    ? '開始自動解析並歸檔'
+                    : '確認上傳歸檔'}
                 </button>
               </div>
             </form>
