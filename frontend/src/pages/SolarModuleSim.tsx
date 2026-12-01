@@ -3,16 +3,7 @@ import axios from 'axios';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import {
-  Settings,
-  Maximize,
   Zap,
-  LayoutGrid,
-  Info,
-  ArrowRightLeft,
-  ArrowUpDown,
-  Shapes,
-  Route,
-  MousePointerClick,
   Box,
   Image as ImageIcon,
   X,
@@ -642,7 +633,6 @@ export default function SolarModuleSim() {
   );
   const [kbTemplates, setKbTemplates] = useState<any[]>([]);
   const [showRefImageModal, setShowRefImageModal] = useState(false);
-  const [viewMode, setViewMode] = useState<'split' | '3d' | '2d'>('split');
 
   // --- 場地參數 (公尺) ---
   const [siteWidth, setSiteWidth] = useState(24);
@@ -784,29 +774,7 @@ export default function SolarModuleSim() {
     [availableTemplatesForCurrentProduct, activeTemplateId]
   );
 
-  // --- 互動邏輯 ---
-  const togglePanel = useCallback(
-    (id: string) => {
-      if (siteShape !== 'custom') return;
-      setDisabledPanelIds(prev => {
-        const next = new Set(prev);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
-        return next;
-      });
-    },
-    [siteShape]
-  );
-
-  const clearAllPanels = useCallback((allIds: string[]) => {
-    setDisabledPanelIds(new Set(allIds));
-  }, []);
-
-  const fillAllPanels = useCallback(() => {
-    setDisabledPanelIds(new Set());
-  }, []);
-
-  // --- 核心計算邏輯 ---
+  // --- 核心計算邏輯（供參數化範例模板 3D 排佈使用） ---
   const calculations = useMemo(() => {
     const actualPanelWidth = orientation === 'portrait' ? panelWidth : panelLength;
     const actualPanelLength = orientation === 'portrait' ? panelLength : panelWidth;
@@ -934,277 +902,57 @@ export default function SolarModuleSim() {
     disabledPanelIds,
   ]);
 
-  // --- 六大產品專屬 2D 剖面示意圖 (對齊 六大產品.png 之「剖面示意」) ---
-  const renderProductCrossSection = () => {
-    const cx = 50;
-    const yGround = 44;
-    const spanLeft = 18;
-    const spanRight = 82;
-    const spanW = spanRight - spanLeft;
-    const rise = Math.min(10, Math.max(2, Math.tan((tiltAngle * Math.PI) / 180) * 28));
-
-    if (productType === 'fish_outdoor') {
-      // ① 魚電共生室外型：養殖池 + 4支立柱 + 單斜桁架屋頂
-      const eaveH = 14;
-      const yLow = yGround - 6 - eaveH;
-      const yHigh = yLow - rise;
-      return (
-        <g>
-          {/* 養殖池凹槽與水體 */}
-          <path
-            d={`M 10,${yGround - 5} L 15,${yGround - 5} L 18,${yGround} L 82,${yGround} L 85,${yGround - 5} L 90,${yGround - 5}`}
-            fill="none"
-            stroke="#475569"
-            strokeWidth="1.2"
-          />
-          <polygon points={`16,${yGround - 3} 84,${yGround - 3} 82,${yGround} 18,${yGround}`} fill="#bae6fd" stroke="#0284c7" strokeWidth="0.5" />
-          <text x={cx} y={yGround - 0.8} fontSize="2.8" fill="#0f172a" fontWeight="bold" textAnchor="middle">
-            養殖池
-          </text>
-          {/* 柱位與斜樑 */}
-          {[0, 0.33, 0.66, 1].map((t, idx) => {
-            const px = spanLeft + t * spanW;
-            const py = yLow - t * (yLow - yHigh);
-            return (
-              <g key={idx}>
-                <line x1={px} y1={yGround} x2={px} y2={py} stroke="#334155" strokeWidth="1" />
-                <rect x={px - 1.2} y={yGround - 2.2} width="2.4" height="2.2" fill="#94a3b8" />
-              </g>
-            );
-          })}
-          <line x1={spanLeft - 2} y1={yLow + 0.5} x2={spanRight + 2} y2={yHigh - 0.5} stroke="#334155" strokeWidth="1.2" />
-          <line x1={spanLeft - 2} y1={yLow - 0.3} x2={spanRight + 2} y2={yHigh - 1.3} stroke="#2563eb" strokeWidth="1.8" />
-          <text x={spanLeft - 4} y={yLow + 5} fontSize="2.4" fill="#475569">
-            滴水 {dripHeight}m / 傾角 {tiltAngle}°
-          </text>
-        </g>
-      );
+  // 對齊標準 3D BIM 母版之真實工程容量、片數與場域資訊
+  const displayMetrics = useMemo(() => {
+    const preset = currentActiveTemplate?.scene3DPreset;
+    if (preset === 'sport_shili_156kw') {
+      const cap = 156.75;
+      return {
+        capacityKW: cap,
+        panels: 285,
+        panelSpecLabel: '單片 550 Wp（19排 × 15列）',
+        siteScaleLabel: '22.0m × 31.5m（單座籃球場）',
+        annualKWh: Math.round(cap * 3.55 * 365),
+      };
     }
-
-    if (productType === 'fish_indoor') {
-      // ② 魚電共生室內型：室內養殖池 + 山形屋架溫室
-      const yWallTop = yGround - 15;
-      const yRidge = yWallTop - rise;
-      return (
-        <g>
-          {/* 室內養殖池 */}
-          <rect x={spanLeft} y={yGround - 6} width={spanW} height="6" fill="#bae6fd" stroke="#0284c7" strokeWidth="0.6" />
-          <text x={cx} y={yGround - 2.2} fontSize="2.8" fill="#0f172a" fontWeight="bold" textAnchor="middle">
-            養殖池（室內）
-          </text>
-          {/* 溫室圍牆與山形桁架 */}
-          <line x1={spanLeft} y1={yGround} x2={spanLeft} y2={yWallTop} stroke="#334155" strokeWidth="1.2" />
-          <line x1={spanRight} y1={yGround} x2={spanRight} y2={yWallTop} stroke="#334155" strokeWidth="1.2" />
-          <line x1={spanLeft} y1={yWallTop} x2={spanRight} y2={yWallTop} stroke="#64748b" strokeWidth="0.7" strokeDasharray="1,1" />
-          <polyline
-            points={`${spanLeft - 2},${yWallTop + 0.4} ${cx},${yRidge} ${spanRight + 2},${yWallTop + 0.4}`}
-            fill="none"
-            stroke="#334155"
-            strokeWidth="1.2"
-          />
-          <polyline
-            points={`${spanLeft - 2},${yWallTop - 0.5} ${cx},${yRidge - 0.9} ${spanRight + 2},${yWallTop - 0.5}`}
-            fill="none"
-            stroke="#2563eb"
-            strokeWidth="1.8"
-          />
-          <text x={cx} y={yRidge - 2.2} fontSize="2.4" fill="#475569" textAnchor="middle">
-            雙斜溫室棚架 (滴水 {dripHeight}m / 傾角 {tiltAngle}°)
-          </text>
-        </g>
-      );
+    if (preset === 'gm_houli_2015kw') {
+      const cap = 2015.475;
+      return {
+        capacityKW: cap,
+        panels: 5235,
+        panelSpecLabel: '單片 385 Wp（A~D 四區 468 柱）',
+        siteScaleLabel: '17,631 m²（山坡地單雙柱）',
+        annualKWh: Math.round(cap * 3.55 * 365),
+      };
     }
-
-    if (productType === 'sport_court') {
-      // ③ 風雨球場：挑高大跨距 + 籃球架示意
-      const yWallTop = yGround - 18;
-      const yRidge = slopeType === 'gable' ? yWallTop - rise : yWallTop - rise;
-      return (
-        <g>
-          <line x1={spanLeft} y1={yGround} x2={spanLeft} y2={yWallTop} stroke="#1e293b" strokeWidth="1.4" />
-          <line x1={spanRight} y1={yGround} x2={spanRight} y2={slopeType === 'gable' ? yWallTop : yRidge} stroke="#1e293b" strokeWidth="1.4" />
-          {slopeType === 'gable' ? (
-            <>
-              <polyline
-                points={`${spanLeft - 2},${yWallTop + 0.5} ${cx},${yRidge} ${spanRight + 2},${yWallTop + 0.5}`}
-                fill="none"
-                stroke="#334155"
-                strokeWidth="1.2"
-              />
-              <polyline
-                points={`${spanLeft - 2},${yWallTop - 0.4} ${cx},${yRidge - 0.9} ${spanRight + 2},${yWallTop - 0.4}`}
-                fill="none"
-                stroke="#2563eb"
-                strokeWidth="1.8"
-              />
-            </>
-          ) : (
-            <>
-              <line x1={spanLeft - 2} y1={yWallTop + 0.5} x2={spanRight + 2} y2={yRidge} stroke="#334155" strokeWidth="1.2" />
-              <line x1={spanLeft - 2} y1={yWallTop - 0.4} x2={spanRight + 2} y2={yRidge - 0.9} stroke="#2563eb" strokeWidth="1.8" />
-            </>
-          )}
-          {/* 球場地面與中央籃球架示意 */}
-          <line x1={spanLeft} y1={yGround} x2={spanRight} y2={yGround} stroke="#2563eb" strokeWidth="1.5" />
-          <line x1={cx} y1={yGround} x2={cx} y2={yGround - 9} stroke="#475569" strokeWidth="0.9" />
-          <rect x={cx - 3.5} y={yGround - 12} width="7" height="4.2" fill="none" stroke="#334155" strokeWidth="0.7" />
-          <text x={cx} y={yGround + 4} fontSize="2.6" fill="#334155" fontWeight="bold" textAnchor="middle">
-            多功能風雨球場 (挑高 {dripHeight}m)
-          </text>
-        </g>
-      );
+    if (preset === 'rc_porsche_406kw') {
+      const cap = 406.35;
+      return {
+        capacityKW: cap,
+        panels: 945,
+        panelSpecLabel: '單片 430 Wp（屋頂826 + 屋突119）',
+        siteScaleLabel: '52.1m × 47.1m（雙山形+雙屋突）',
+        annualKWh: Math.round(cap * 3.55 * 365),
+      };
     }
-
-    if (productType === 'roof_canopy') {
-      // ④ 屋頂棚架型：屋頂(平面) + 水泥基座 + 獨立棚架
-      const yRoof = yGround - 12;
-      const yLow = yRoof - 11;
-      const yHigh = yLow - rise;
-      return (
-        <g>
-          <rect x={spanLeft} y={yRoof} width={spanW} height="12" fill="#e2e8f0" stroke="#64748b" strokeWidth="0.8" />
-          <line x1={spanLeft - 1} y1={yRoof} x2={spanRight + 1} y2={yRoof} stroke="#334155" strokeWidth="1.5" />
-          <text x={cx} y={yRoof + 7} fontSize="2.8" fill="#334155" fontWeight="bold" textAnchor="middle">
-            屋頂（平面 RC 建物高 {buildingHeight}m）
-          </text>
-          {[0.08, 0.5, 0.92].map((t, idx) => {
-            const px = spanLeft + t * spanW;
-            const py = yLow - t * (yLow - yHigh);
-            return (
-              <g key={idx}>
-                <line x1={px} y1={yRoof} x2={px} y2={py} stroke="#334155" strokeWidth="1.1" />
-                <rect x={px - 1.5} y={yRoof - 2} width="3" height="2" fill="#94a3b8" stroke="#475569" strokeWidth="0.4" />
-              </g>
-            );
-          })}
-          <line x1={spanLeft - 2} y1={yLow} x2={spanRight + 2} y2={yHigh} stroke="#334155" strokeWidth="1.2" />
-          <line x1={spanLeft - 2} y1={yLow - 0.8} x2={spanRight + 2} y2={yHigh - 0.8} stroke="#2563eb" strokeWidth="1.8" />
-          <text x={cx} y={yHigh - 2} fontSize="2.4" fill="#475569" textAnchor="middle">
-            獨立棚架 (滴水 {dripHeight}m / 傾角 {tiltAngle}°)
-          </text>
-        </g>
-      );
+    if (preset === 'rf_xinshi_496kw') {
+      const cap = 496.78;
+      return {
+        capacityKW: cap,
+        panels: 842,
+        panelSpecLabel: '單片 590 Wp（A/B/C/D 四棟廠房）',
+        siteScaleLabel: '54.0m × 86.0m（四棟廠區）',
+        annualKWh: Math.round(cap * 3.55 * 365),
+      };
     }
-
-    if (productType === 'roof_flush') {
-      // ⑤ 屋頂平鋪型：沿斜屋面鋪設模組 (約 5°~30°)
-      const yWallLeft = yGround - 12;
-      const yWallRight = slopeType === 'gable' ? yWallLeft : yWallLeft - rise * 1.3;
-      const yPeak = yWallLeft - rise * 1.2;
-      return (
-        <g>
-          {slopeType === 'gable' ? (
-            <>
-              <polygon
-                points={`${spanLeft},${yGround} ${spanLeft},${yWallLeft} ${cx},${yPeak} ${spanRight},${yWallLeft} ${spanRight},${yGround}`}
-                fill="#e2e8f0"
-                stroke="#64748b"
-                strokeWidth="0.8"
-              />
-              <polyline
-                points={`${spanLeft - 2},${yWallLeft - 0.8} ${cx},${yPeak - 0.8} ${spanRight + 2},${yWallLeft - 0.8}`}
-                fill="none"
-                stroke="#2563eb"
-                strokeWidth="2"
-              />
-            </>
-          ) : (
-            <>
-              <polygon
-                points={`${spanLeft},${yGround} ${spanLeft},${yWallLeft} ${spanRight},${yWallRight} ${spanRight},${yGround}`}
-                fill="#e2e8f0"
-                stroke="#64748b"
-                strokeWidth="0.8"
-              />
-              <line x1={spanLeft - 2} y1={yWallLeft - 0.9} x2={spanRight + 2} y2={yWallRight - 0.9} stroke="#2563eb" strokeWidth="2" />
-            </>
-          )}
-          <text x={cx} y={yGround - 4} fontSize="2.7" fill="#334155" fontWeight="bold" textAnchor="middle">
-            沿斜屋面平鋪（屋面坡度 {tiltAngle}°，約 5°～30°）
-          </text>
-        </g>
-      );
-    }
-
-    if (productType === 'agri_solar') {
-      // ⑤ 農電共生：挑高農棚溫網室 + 作物土壟畦溝與透光模組排佈
-      const yWallTop = yGround - 16;
-      const yRidge = yWallTop - rise;
-      return (
-        <g>
-          {/* 農業畦溝與作物示意 */}
-          {[24, 34, 44, 56, 66, 76].map((bx, i) => (
-            <g key={i}>
-              <rect x={bx - 3} y={yGround - 2.2} width="6" height="2.2" rx="0.8" fill="#78350f" />
-              <circle cx={bx - 1.2} cy={yGround - 3.2} r="1.4" fill="#16a34a" />
-              <circle cx={bx + 1.2} cy={yGround - 3.4} r="1.5" fill="#22c55e" />
-            </g>
-          ))}
-          <line x1={spanLeft} y1={yGround} x2={spanLeft} y2={yWallTop} stroke="#334155" strokeWidth="1.2" />
-          <line x1={spanRight} y1={yGround} x2={spanRight} y2={slopeType === 'gable' ? yWallTop : yRidge} stroke="#334155" strokeWidth="1.2" />
-          {slopeType === 'gable' ? (
-            <>
-              <polyline
-                points={`${spanLeft - 2},${yWallTop + 0.4} ${cx},${yRidge} ${spanRight + 2},${yWallTop + 0.4}`}
-                fill="none"
-                stroke="#334155"
-                strokeWidth="1.2"
-              />
-              <polyline
-                points={`${spanLeft - 1},${yWallTop - 0.5} ${cx},${yRidge - 0.9} ${spanRight + 1},${yWallTop - 0.5}`}
-                fill="none"
-                stroke="#2563eb"
-                strokeWidth="1.8"
-                strokeDasharray="5,2.5"
-              />
-            </>
-          ) : (
-            <>
-              <line x1={spanLeft - 2} y1={yWallTop + 0.4} x2={spanRight + 2} y2={yRidge} stroke="#334155" strokeWidth="1.2" />
-              <line x1={spanLeft - 1} y1={yWallTop - 0.5} x2={spanRight + 1} y2={yRidge - 0.9} stroke="#2563eb" strokeWidth="1.8" strokeDasharray="5,2.5" />
-            </>
-          )}
-          <text x={cx} y={yGround + 4} fontSize="2.6" fill="#334155" fontWeight="bold" textAnchor="middle">
-            農電共生透光溫網室棚架（挑高 {dripHeight}m / 傾角 {tiltAngle}°）
-          </text>
-        </g>
-      );
-    }
-
-    // ⑥ 地面型：於地面設置支架架設模組 (約 10°~30°)
-    const yLow = yGround - 8;
-    const yHigh = yLow - rise * 1.1;
-    return (
-      <g>
-        {groundMountStyle === 'rows' ? (
-          [0, 1, 2].map(i => {
-            const rx1 = 20 + i * 22;
-            const rx2 = rx1 + 16;
-            const ry1 = yGround - 6;
-            const ry2 = ry1 - Math.max(3, rise * 0.65);
-            return (
-              <g key={i}>
-                <line x1={rx1 + 2} y1={yGround} x2={rx1 + 2} y2={ry1} stroke="#334155" strokeWidth="1" />
-                <line x1={rx2 - 2} y1={yGround} x2={rx2 - 2} y2={ry2} stroke="#334155" strokeWidth="1" />
-                <rect x={rx1 + 0.8} y={yGround - 1.5} width="2.4" height="1.5" fill="#94a3b8" />
-                <rect x={rx2 - 3.2} y={yGround - 1.5} width="2.4" height="1.5" fill="#94a3b8" />
-                <line x1={rx1} y1={ry1 - 0.5} x2={rx2} y2={ry2 - 0.5} stroke="#2563eb" strokeWidth="1.8" />
-              </g>
-            );
-          })
-        ) : (
-          <>
-            <line x1={spanLeft + 6} y1={yGround} x2={spanLeft + 6} y2={yLow} stroke="#334155" strokeWidth="1.1" />
-            <line x1={spanRight - 6} y1={yGround} x2={spanRight - 6} y2={yHigh} stroke="#334155" strokeWidth="1.1" />
-            <line x1={spanLeft} y1={yLow - 0.6} x2={spanRight} y2={yHigh - 0.6} stroke="#2563eb" strokeWidth="1.8" />
-          </>
-        )}
-        <text x={cx} y={yGround + 4} fontSize="2.6" fill="#334155" fontWeight="bold" textAnchor="middle">
-          地面支架系統（離地 {dripHeight}m / 傾角 {tiltAngle}°，約 10°～30°）
-        </text>
-      </g>
-    );
-  };
+    return {
+      capacityKW: calculations.totalCapacityKW,
+      panels: calculations.totalPanels,
+      panelSpecLabel: `單片 ${panelPower} Wp（${calculations.cols}行 × ${calculations.rows}列）`,
+      siteScaleLabel: `${siteWidth}m × ${siteLength}m（利用率 ${calculations.utilizationRate.toFixed(1)}%）`,
+      annualKWh: calculations.estimatedAnnualKWh,
+    };
+  }, [currentActiveTemplate, calculations, panelPower, siteWidth, siteLength]);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 font-sans pb-10">
@@ -1222,10 +970,10 @@ export default function SolarModuleSim() {
           <Zap className="text-yellow-400 shrink-0" size={26} fill="currentColor" />
           <div>
             <h1 className="text-lg md:text-xl font-bold flex items-center gap-2">
-              元融集團 <span className="font-normal text-blue-200">| 六大太陽能產品 3D 案場與模組排佈模擬器</span>
+              元融集團 <span className="font-normal text-blue-200">| 六大太陽能產品 3D 案場模擬器</span>
             </h1>
             <p className="text-xs text-blue-200 mt-0.5">
-              定義場域尺寸 × 選擇六大產品型態 × 即時 3D 案場建模與 2D 太陽能排佈計算
+              選擇六大太陽能系統產品與範例模板 × 全景 3D BIM 案場互動演示
             </p>
           </div>
         </div>
@@ -1400,742 +1148,73 @@ export default function SolarModuleSim() {
           </div>
         </section>
 
-        {/* 主工作區：左側參數控制 + 右側 3D / 2D 模擬視窗 */}
-        <main className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* 左側：控制面板 */}
-          <div className="lg:col-span-4 space-y-5">
-            {/* 場地尺寸與退縮 */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-              <h2 className="flex items-center gap-2 text-base font-bold text-slate-800 mb-3 pb-2 border-b">
-                <Maximize size={18} className="text-blue-600" /> STEP 2. 定義場域大小 (公尺)
-              </h2>
-              <div className="space-y-3.5">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">場地寬度 W (東西向)</label>
-                    <input
-                      type="number"
-                      value={siteWidth}
-                      onChange={e => setSiteWidth(Math.max(1, Number(e.target.value)))}
-                      className="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm font-semibold"
-                      min="1"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">場地長度 L (南北向)</label>
-                    <input
-                      type="number"
-                      value={siteLength}
-                      onChange={e => setSiteLength(Math.max(1, Number(e.target.value)))}
-                      className="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm font-semibold"
-                      min="1"
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">四周退縮距離 (m)</label>
-                    <input
-                      type="number"
-                      value={edgeClearance}
-                      onChange={e => setEdgeClearance(Math.max(0, Number(e.target.value)))}
-                      className="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-                      min="0"
-                      step="0.1"
-                    />
-                  </div>
-                  <div className="bg-slate-50 rounded-lg px-3 py-2 border border-slate-200 flex flex-col justify-center">
-                    <span className="text-[11px] text-slate-500">總場域面積</span>
-                    <span className="text-sm font-bold text-slate-800">
-                      {(siteWidth * siteLength).toFixed(1)} m² ({(siteWidth * siteLength * 0.3025).toFixed(1)} 坪)
-                    </span>
-                  </div>
-                </div>
+        {/* 全寬主工作區：4 大指標卡 + 全景 3D 案場實景模擬視窗 */}
+        <main className="flex flex-col gap-5">
+          {/* 4 大工程指標 */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-col justify-center items-center">
+              <span className="text-slate-500 text-xs font-medium mb-1">總裝置容量</span>
+              <div className="text-2xl font-extrabold text-blue-600 flex items-baseline gap-1">
+                {displayMetrics.capacityKW.toLocaleString(undefined, {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 3,
+                })}{' '}
+                <span className="text-xs text-slate-500 font-normal">kWp</span>
               </div>
             </div>
-
-            {/* 產品 3D 結構參數 */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-              <h2 className="flex items-center gap-2 text-base font-bold text-slate-800 mb-3 pb-2 border-b">
-                <Box size={18} className="text-blue-600" /> {currentProductSpec.name} — 3D 結構參數
-              </h2>
-              <div className="space-y-3.5">
-                <div className="p-2.5 rounded-lg bg-blue-50/80 border border-blue-100 text-xs text-slate-700 space-y-1">
-                  <div>
-                    <strong className="text-blue-800">產品特點：</strong>
-                    {currentProductSpec.features}
-                  </div>
-                  <div>
-                    <strong className="text-blue-800">適用場域：</strong>
-                    {currentProductSpec.suitableFor}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      {productType === 'ground_mount'
-                        ? '支架前緣離地高 (m)'
-                        : productType === 'roof_flush'
-                        ? '軌道貼合高度 (m)'
-                        : '滴水高度 / 柱高 (m)'}
-                    </label>
-                    <input
-                      type="number"
-                      value={dripHeight}
-                      onChange={e => setDripHeight(Math.max(0.1, Number(e.target.value)))}
-                      className="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-                      min="0.1"
-                      step="0.2"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      {productType === 'roof_flush' ? '屋面坡度傾角 (°)' : '模組/棚架傾角 (°)'}
-                    </label>
-                    <input
-                      type="number"
-                      value={tiltAngle}
-                      onChange={e => setTiltAngle(Math.max(0, Math.min(45, Number(e.target.value))))}
-                      className="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-                      min="0"
-                      max="45"
-                      step="1"
-                    />
-                  </div>
-                </div>
-
-                {(productType === 'sport_court' ||
-                  productType === 'roof_flush' ||
-                  productType === 'agri_solar' ||
-                  productType === 'fish_indoor') && (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">屋面斜度型態</label>
-                    <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-lg">
-                      <button
-                        type="button"
-                        onClick={() => setSlopeType('single')}
-                        className={`py-1.5 rounded text-xs font-bold transition-colors ${
-                          slopeType === 'single' ? 'bg-white text-blue-700 shadow' : 'text-slate-500 hover:text-slate-700'
-                        }`}
-                      >
-                        單斜屋面
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSlopeType('gable')}
-                        className={`py-1.5 rounded text-xs font-bold transition-colors ${
-                          slopeType === 'gable' ? 'bg-white text-blue-700 shadow' : 'text-slate-500 hover:text-slate-700'
-                        }`}
-                      >
-                        雙斜山形屋面
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {(productType === 'roof_canopy' || productType === 'roof_flush') && (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">下方廠房/建築物高度 (m)</label>
-                    <input
-                      type="number"
-                      value={buildingHeight}
-                      onChange={e => setBuildingHeight(Math.max(3, Number(e.target.value)))}
-                      className="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-                      min="3"
-                      step="0.5"
-                    />
-                  </div>
-                )}
-
-                {productType === 'ground_mount' && (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">地面支架配置型式</label>
-                    <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-lg">
-                      <button
-                        type="button"
-                        onClick={() => setGroundMountStyle('rows')}
-                        className={`py-1.5 rounded text-xs font-bold transition-colors ${
-                          groundMountStyle === 'rows'
-                            ? 'bg-white text-blue-700 shadow'
-                            : 'text-slate-500 hover:text-slate-700'
-                        }`}
-                      >
-                        分排獨立支架陣列
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setGroundMountStyle('canopy')}
-                        className={`py-1.5 rounded text-xs font-bold transition-colors ${
-                          groundMountStyle === 'canopy'
-                            ? 'bg-white text-blue-700 shadow'
-                            : 'text-slate-500 hover:text-slate-700'
-                        }`}
-                      >
-                        整體連續大棚架
-                      </button>
-                    </div>
-                  </div>
-                )}
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-col justify-center items-center">
+              <span className="text-slate-500 text-xs font-medium mb-1">太陽能模組總數</span>
+              <div className="text-2xl font-extrabold text-slate-800 flex items-baseline gap-1">
+                {displayMetrics.panels.toLocaleString()} <span className="text-xs text-slate-500 font-normal">片</span>
+              </div>
+              <div className="text-[11px] text-slate-400 text-center">{displayMetrics.panelSpecLabel}</div>
+            </div>
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-col justify-center items-center text-center">
+              <span className="text-slate-500 text-xs font-medium mb-1">案場規模</span>
+              <div className="text-sm sm:text-base font-extrabold text-emerald-700 leading-snug">
+                {displayMetrics.siteScaleLabel}
               </div>
             </div>
-
-            {/* 場地型態與自訂挖空 */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-              <h2 className="flex items-center gap-2 text-base font-bold text-slate-800 mb-3 pb-2 border-b">
-                <Shapes size={18} className="text-blue-600" /> 場地輪廓與自由排佈
-              </h2>
-              <div className="space-y-3.5">
-                <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-lg">
-                  <button
-                    type="button"
-                    onClick={() => setSiteShape('rectangle')}
-                    className={`py-1.5 rounded text-xs font-bold transition-colors ${
-                      siteShape === 'rectangle' ? 'bg-white text-blue-700 shadow' : 'text-slate-500 hover:text-slate-700'
-                    }`}
-                  >
-                    矩形
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSiteShape('l-shape')}
-                    className={`py-1.5 rounded text-xs font-bold transition-colors ${
-                      siteShape === 'l-shape' ? 'bg-white text-blue-700 shadow' : 'text-slate-500 hover:text-slate-700'
-                    }`}
-                  >
-                    L型缺角
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSiteShape('u-shape')}
-                    className={`py-1.5 rounded text-xs font-bold transition-colors ${
-                      siteShape === 'u-shape' ? 'bg-white text-blue-700 shadow' : 'text-slate-500 hover:text-slate-700'
-                    }`}
-                  >
-                    U型缺口
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSiteShape('custom')}
-                    className={`py-1.5 rounded text-xs font-bold transition-colors flex items-center justify-center gap-1 ${
-                      siteShape === 'custom' ? 'bg-indigo-600 text-white shadow' : 'text-slate-500 hover:text-slate-700'
-                    }`}
-                  >
-                    <MousePointerClick size={13} /> 自訂(點擊挖空)
-                  </button>
-                </div>
-
-                {(siteShape === 'l-shape' || siteShape === 'u-shape') && (
-                  <div className="grid grid-cols-2 gap-3 p-3 bg-blue-50 rounded-lg border border-blue-100">
-                    <div>
-                      <label className="block text-xs font-medium text-slate-600 mb-1">
-                        {siteShape === 'l-shape' ? '右上缺角' : '上方缺口'}寬度
-                      </label>
-                      <input
-                        type="number"
-                        value={cutoutWidth}
-                        onChange={e => setCutoutWidth(Number(e.target.value))}
-                        className="w-full p-1.5 border rounded-md text-sm bg-white"
-                        min="0"
-                        step="1"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-600 mb-1">
-                        {siteShape === 'l-shape' ? '右上缺角' : '上方缺口'}長度
-                      </label>
-                      <input
-                        type="number"
-                        value={cutoutLength}
-                        onChange={e => setCutoutLength(Number(e.target.value))}
-                        className="w-full p-1.5 border rounded-md text-sm bg-white"
-                        min="0"
-                        step="1"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {siteShape === 'custom' && (
-                  <div className="p-3 bg-indigo-50 rounded-lg border border-indigo-200 space-y-2.5">
-                    <p className="text-xs text-indigo-800 flex items-start gap-1.5">
-                      <MousePointerClick size={16} className="shrink-0 mt-0.5" />
-                      <span>
-                        請在 <strong>2D 配置預覽圖</strong> 點擊任意太陽能模組以挖空或復原，<strong>3D 案場模型將即時同步更新</strong>！
-                      </span>
-                    </p>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={fillAllPanels}
-                        className="flex-1 py-1.5 bg-white border border-indigo-300 text-indigo-700 font-bold rounded text-xs hover:bg-indigo-100"
-                      >
-                        全選填滿
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => clearAllPanels(calculations.allIds)}
-                        className="flex-1 py-1.5 bg-white border border-indigo-300 text-indigo-700 font-bold rounded text-xs hover:bg-indigo-100"
-                      >
-                        全部清空
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* 走道與模組規格 */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-4">
-              <h2 className="flex items-center gap-2 text-base font-bold text-slate-800 pb-2 border-b">
-                <Route size={18} className="text-blue-600" /> 維護走道與模組規格
-              </h2>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">橫向走道數量</label>
-                  <select
-                    value={hWalkwayCount}
-                    onChange={e => setHWalkwayCount(Number(e.target.value))}
-                    className="w-full p-2 border rounded-md text-sm bg-white"
-                  >
-                    <option value={0}>無 (0)</option>
-                    <option value={1}>1 條走道</option>
-                    <option value={2}>2 條走道</option>
-                    <option value={3}>3 條走道</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">橫向走道寬度 (m)</label>
-                  <input
-                    type="number"
-                    value={hWalkwayWidth}
-                    disabled={hWalkwayCount === 0}
-                    onChange={e => setHWalkwayWidth(Number(e.target.value))}
-                    className="w-full p-2 border rounded-md text-sm disabled:bg-slate-100"
-                    min="0.1"
-                    step="0.1"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">縱向走道數量</label>
-                  <select
-                    value={vWalkwayCount}
-                    onChange={e => setVWalkwayCount(Number(e.target.value))}
-                    className="w-full p-2 border rounded-md text-sm bg-white"
-                  >
-                    <option value={0}>無 (0)</option>
-                    <option value={1}>1 條走道</option>
-                    <option value={2}>2 條走道</option>
-                    <option value={3}>3 條走道</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">縱向走道寬度 (m)</label>
-                  <input
-                    type="number"
-                    value={vWalkwayWidth}
-                    disabled={vWalkwayCount === 0}
-                    onChange={e => setVWalkwayWidth(Number(e.target.value))}
-                    className="w-full p-2 border rounded-md text-sm disabled:bg-slate-100"
-                    min="0.1"
-                    step="0.1"
-                  />
-                </div>
-              </div>
-
-              <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">模組寬度 (m)</label>
-                  <input
-                    type="number"
-                    value={panelWidth}
-                    onChange={e => setPanelWidth(Number(e.target.value))}
-                    className="w-full p-2 border rounded-md text-sm"
-                    min="0.1"
-                    step="0.01"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">模組長度 (m)</label>
-                  <input
-                    type="number"
-                    value={panelLength}
-                    onChange={e => setPanelLength(Number(e.target.value))}
-                    className="w-full p-2 border rounded-md text-sm"
-                    min="0.1"
-                    step="0.01"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">單片瓦數 (W)</label>
-                  <input
-                    type="number"
-                    value={panelPower}
-                    onChange={e => setPanelPower(Number(e.target.value))}
-                    className="w-full p-2 border rounded-md text-sm"
-                    min="1"
-                    step="5"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">模組間距 (m)</label>
-                  <input
-                    type="number"
-                    value={panelSpacing}
-                    onChange={e => setPanelSpacing(Number(e.target.value))}
-                    className="w-full p-2 border rounded-md text-sm"
-                    min="0"
-                    step="0.01"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1.5">模組擺放方向</label>
-                <div className="flex bg-slate-100 p-1 rounded-lg">
-                  <button
-                    type="button"
-                    onClick={() => setOrientation('portrait')}
-                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-md text-xs font-bold transition-colors ${
-                      orientation === 'portrait' ? 'bg-white text-blue-700 shadow' : 'text-slate-500 hover:text-slate-700'
-                    }`}
-                  >
-                    <ArrowUpDown size={14} /> 直放 (Portrait)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setOrientation('landscape')}
-                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-md text-xs font-bold transition-colors ${
-                      orientation === 'landscape'
-                        ? 'bg-white text-blue-700 shadow'
-                        : 'text-slate-500 hover:text-slate-700'
-                    }`}
-                  >
-                    <ArrowRightLeft size={14} /> 橫放 (Landscape)
-                  </button>
-                </div>
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-col justify-center items-center">
+              <span className="text-slate-500 text-xs font-medium mb-1 flex items-center gap-1">
+                <Sun size={13} className="text-amber-500" /> 預估年發電量
+              </span>
+              <div className="text-2xl font-extrabold text-amber-600 flex items-baseline gap-1">
+                {displayMetrics.annualKWh.toLocaleString()}{' '}
+                <span className="text-xs text-slate-500 font-normal">度/年</span>
               </div>
             </div>
           </div>
 
-          {/* 右側：KPI 指標 + 3D 案場模擬 + 2D 模組排佈 + 剖面圖 */}
-          <div className="lg:col-span-8 flex flex-col gap-5">
-            {/* 4 大即時計算指標 */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-              <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-col justify-center items-center">
-                <span className="text-slate-500 text-xs font-medium mb-1">預估總裝置容量</span>
-                <div className="text-2xl font-extrabold text-blue-600 flex items-baseline gap-1">
-                  {calculations.totalCapacityKW.toFixed(2)} <span className="text-xs text-slate-500 font-normal">kWp</span>
-                </div>
-              </div>
-              <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-col justify-center items-center">
-                <span className="text-slate-500 text-xs font-medium mb-1">實際排佈數量</span>
-                <div className="text-2xl font-extrabold text-slate-800 flex items-baseline gap-1">
-                  {calculations.totalPanels} <span className="text-xs text-slate-500 font-normal">片</span>
-                </div>
-                <div className="text-[11px] text-slate-400">
-                  最大網格: {calculations.cols} 行 × {calculations.rows} 列
-                </div>
-              </div>
-              <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-col justify-center items-center">
-                <span className="text-slate-500 text-xs font-medium mb-1">面積利用率</span>
-                <div className="text-2xl font-extrabold text-emerald-600 flex items-baseline gap-1">
-                  {calculations.utilizationRate.toFixed(1)} <span className="text-xs text-slate-500 font-normal">%</span>
-                </div>
-              </div>
-              <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-col justify-center items-center">
-                <span className="text-slate-500 text-xs font-medium mb-1 flex items-center gap-1">
-                  <Sun size={13} className="text-amber-500" /> 預估年發電量
-                </span>
-                <div className="text-2xl font-extrabold text-amber-600 flex items-baseline gap-1">
-                  {calculations.estimatedAnnualKWh.toLocaleString()}{' '}
-                  <span className="text-xs text-slate-500 font-normal">度/年</span>
-                </div>
-              </div>
+          {/* 全寬 3D 案場模擬視窗 */}
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col overflow-hidden">
+            <div className="bg-slate-100 px-4 py-2.5 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2">
+              <h3 className="font-bold text-slate-800 flex items-center gap-2 text-sm">
+                <Box size={16} className="text-blue-600" />
+                3D 案場實景模擬 — {currentProductSpec.code}. {currentProductSpec.name}
+                {currentActiveTemplate ? `（${currentActiveTemplate.label}）` : ''}
+              </h3>
+              <span className="text-xs text-slate-500">{currentProductSpec.features}</span>
             </div>
-
-            {/* 檢視模式切換列 */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-2.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 pl-2">
-                <span
-                  className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold text-white bg-gradient-to-br ${currentProductSpec.badgeColor}`}
-                >
-                  {currentProductSpec.code}
-                </span>
-                <span className="font-bold text-sm text-slate-800">{currentProductSpec.name}</span>
-                <span className="text-xs text-slate-500 hidden sm:inline">({currentProductSpec.application})</span>
-              </div>
-              <div className="flex bg-slate-100 p-1 rounded-lg gap-1">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('split')}
-                  className={`px-3 py-1 rounded-md text-xs font-bold transition-colors ${
-                    viewMode === 'split' ? 'bg-blue-600 text-white shadow' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  3D + 2D 同步檢視
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('3d')}
-                  className={`px-3 py-1 rounded-md text-xs font-bold transition-colors ${
-                    viewMode === '3d' ? 'bg-blue-600 text-white shadow' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  僅顯示 3D 案場
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('2d')}
-                  className={`px-3 py-1 rounded-md text-xs font-bold transition-colors ${
-                    viewMode === '2d' ? 'bg-blue-600 text-white shadow' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  僅顯示 2D 排佈
-                </button>
-              </div>
-            </div>
-
-            {/* 3D 案場模擬視窗 */}
-            {(viewMode === 'split' || viewMode === '3d') && (
-              <div className="bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col overflow-hidden">
-                <div className="bg-slate-100 px-4 py-2.5 border-b border-slate-200 flex justify-between items-center">
-                  <h3 className="font-bold text-slate-800 flex items-center gap-2 text-sm">
-                    <Box size={16} className="text-blue-600" />
-                    3D 案場實景模擬 — {currentProductSpec.name}
-                  </h3>
-                  <span className="text-xs text-slate-500">已結合 2D 太陽能排佈與走道配置</span>
-                </div>
-                <div className={viewMode === '3d' ? 'h-[620px]' : 'h-[480px]'}>
-                  <SolarSite3DView
-                    productType={productType}
-                    activeTemplatePreset={currentActiveTemplate?.scene3DPreset}
-                    siteWidth={siteWidth}
-                    siteLength={siteLength}
-                    edgeClearance={edgeClearance}
-                    siteShape={siteShape}
-                    cutoutWidth={cutoutWidth}
-                    cutoutLength={cutoutLength}
-                    dripHeight={dripHeight}
-                    tiltAngle={tiltAngle}
-                    slopeType={slopeType}
-                    buildingHeight={buildingHeight}
-                    groundMountStyle={groundMountStyle}
-                    panelsData={calculations.panelsData}
-                    totalPanels={calculations.totalPanels}
-                    totalCapacityKW={calculations.totalCapacityKW}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* 2D 配置預覽圖 */}
-            {(viewMode === 'split' || viewMode === '2d') && (
-              <div className="bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col overflow-hidden">
-                <div className="bg-slate-100 px-4 py-2.5 border-b border-slate-200 flex justify-between items-center">
-                  <h3 className="font-bold text-slate-800 flex items-center gap-2 text-sm">
-                    <LayoutGrid size={16} className="text-blue-600" />
-                    2D 太陽能模組排佈預覽圖
-                    <div className="group relative cursor-help">
-                      <Info size={15} className="text-slate-400" />
-                      <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 w-60 p-2 bg-slate-800 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10 text-center">
-                        {siteShape === 'custom'
-                          ? '自訂模式下：直接點擊藍色模組可挖空移除，點擊虛線框可加回，3D 視圖同步變化。'
-                          : '灰色區域為總場地，藍色方塊為太陽能模組。'}
-                      </div>
-                    </div>
-                  </h3>
-                  <div className="text-xs text-slate-500">
-                    {siteShape === 'custom' ? (
-                      <span className="text-indigo-600 font-bold animate-pulse">◆ 點擊模組即可新增或挖空 (與3D連動)</span>
-                    ) : (
-                      '比例尺視窗自適應'
-                    )}
-                  </div>
-                </div>
-
-                <div className="p-6 flex items-center justify-center bg-slate-50 min-h-[360px] overflow-hidden relative">
-                  {siteWidth > 0 && siteLength > 0 ? (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <svg
-                        viewBox={`0 0 ${siteWidth} ${siteLength}`}
-                        className="max-w-full max-h-[520px] shadow-lg"
-                        style={{
-                          aspectRatio: `${siteWidth} / ${siteLength}`,
-                          height: siteWidth > siteLength ? 'auto' : '100%',
-                          width: siteWidth > siteLength ? '100%' : 'auto',
-                        }}
-                      >
-                        {/* 場地背景 */}
-                        {(() => {
-                          const w = siteWidth;
-                          const l = siteLength;
-                          const cw = calculations.actualCutoutW;
-                          const cl = calculations.actualCutoutL;
-                          const strokeW = Math.max(0.05, siteWidth * 0.002);
-                          const bgFill =
-                            productType === 'fish_outdoor' || productType === 'fish_indoor' ? '#bae6fd' : '#e2e8f0';
-
-                          if (siteShape === 'l-shape') {
-                            const points = `0,0 0,${l} ${w},${l} ${w},${cl} ${w - cw},${cl} ${w - cw},0`;
-                            return <polygon points={points} fill={bgFill} stroke="#94a3b8" strokeWidth={strokeW} />;
-                          } else if (siteShape === 'u-shape') {
-                            const cx1 = (w - cw) / 2;
-                            const cx2 = cx1 + cw;
-                            const points = `0,0 0,${l} ${w},${l} ${w},0 ${cx2},0 ${cx2},${cl} ${cx1},${cl} ${cx1},0`;
-                            return <polygon points={points} fill={bgFill} stroke="#94a3b8" strokeWidth={strokeW} />;
-                          }
-                          return (
-                            <rect x="0" y="0" width={w} height={l} fill={bgFill} stroke="#94a3b8" strokeWidth={strokeW} />
-                          );
-                        })()}
-
-                        {/* 可建置區域退縮線 */}
-                        {edgeClearance > 0 &&
-                          calculations.availableWidth > 0 &&
-                          calculations.availableLength > 0 &&
-                          (() => {
-                            const ec = edgeClearance;
-                            const w = siteWidth;
-                            const l = siteLength;
-                            const cw = calculations.actualCutoutW;
-                            const cl = calculations.actualCutoutL;
-                            const strokeW = Math.max(0.05, siteWidth * 0.002);
-                            const dash = `${Math.max(0.2, siteWidth * 0.01)}`;
-
-                            if (siteShape === 'l-shape') {
-                              const points = `${ec},${ec} ${ec},${l - ec} ${w - ec},${l - ec} ${w - ec},${cl + ec} ${
-                                w - cw - ec
-                              },${cl + ec} ${w - cw - ec},${ec}`;
-                              return (
-                                <polygon
-                                  points={points}
-                                  fill="none"
-                                  stroke="#64748b"
-                                  strokeWidth={strokeW}
-                                  strokeDasharray={dash}
-                                />
-                              );
-                            } else if (siteShape === 'u-shape') {
-                              const cx1 = (w - cw) / 2;
-                              const cx2 = cx1 + cw;
-                              const points = `${ec},${ec} ${ec},${l - ec} ${w - ec},${l - ec} ${w - ec},${ec} ${
-                                cx2 + ec
-                              },${ec} ${cx2 + ec},${cl + ec} ${cx1 - ec},${cl + ec} ${cx1 - ec},${ec}`;
-                              return (
-                                <polygon
-                                  points={points}
-                                  fill="none"
-                                  stroke="#64748b"
-                                  strokeWidth={strokeW}
-                                  strokeDasharray={dash}
-                                />
-                              );
-                            }
-                            return (
-                              <rect
-                                x={ec}
-                                y={ec}
-                                width={calculations.availableWidth}
-                                height={calculations.availableLength}
-                                fill="none"
-                                stroke="#64748b"
-                                strokeWidth={strokeW}
-                                strokeDasharray={dash}
-                              />
-                            );
-                          })()}
-
-                        {/* 繪製模組 */}
-                        {calculations.panelsData.map(panel => {
-                          if (!panel.isActive && siteShape !== 'custom') return null;
-
-                          return (
-                            <g
-                              key={panel.id}
-                              onClick={() => togglePanel(panel.id)}
-                              className={
-                                siteShape === 'custom'
-                                  ? 'cursor-pointer hover:opacity-70 transition-opacity duration-150'
-                                  : ''
-                              }
-                            >
-                              {panel.isActive ? (
-                                <>
-                                  <rect
-                                    x={panel.x}
-                                    y={panel.y}
-                                    width={panel.w}
-                                    height={panel.h}
-                                    fill="#2563eb"
-                                    stroke="#1e3a8a"
-                                    strokeWidth={Math.max(0.02, siteWidth * 0.001)}
-                                    rx={Math.max(0.01, siteWidth * 0.0005)}
-                                  />
-                                  <line
-                                    x1={panel.x + panel.w * 0.33}
-                                    y1={panel.y}
-                                    x2={panel.x + panel.w * 0.33}
-                                    y2={panel.y + panel.h}
-                                    stroke="#60a5fa"
-                                    strokeWidth={Math.max(0.01, siteWidth * 0.0005)}
-                                    opacity="0.5"
-                                  />
-                                  <line
-                                    x1={panel.x + panel.w * 0.66}
-                                    y1={panel.y}
-                                    x2={panel.x + panel.w * 0.66}
-                                    y2={panel.y + panel.h}
-                                    stroke="#60a5fa"
-                                    strokeWidth={Math.max(0.01, siteWidth * 0.0005)}
-                                    opacity="0.5"
-                                  />
-                                </>
-                              ) : (
-                                siteShape === 'custom' && (
-                                  <rect
-                                    x={panel.x}
-                                    y={panel.y}
-                                    width={panel.w}
-                                    height={panel.h}
-                                    fill="rgba(255, 255, 255, 0.45)"
-                                    stroke="#94a3b8"
-                                    strokeWidth={Math.max(0.02, siteWidth * 0.001)}
-                                    strokeDasharray={String(Math.max(0.1, siteWidth * 0.005))}
-                                    rx={Math.max(0.01, siteWidth * 0.0005)}
-                                  />
-                                )
-                              )}
-                            </g>
-                          );
-                        })}
-                      </svg>
-                    </div>
-                  ) : (
-                    <div className="text-slate-400">請輸入有效的場地尺寸</div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* 結構剖面示意圖 (對應六大產品之剖面示意) */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col overflow-hidden">
-              <div className="bg-slate-100 px-4 py-2.5 border-b border-slate-200 flex justify-between items-center">
-                <h3 className="font-bold text-slate-800 text-sm">
-                  剖面結構示意圖 — {currentProductSpec.code}. {currentProductSpec.name}
-                </h3>
-                <span className="text-xs text-slate-500">實際結構依現場條件、法規與結構計算調整</span>
-              </div>
-              <div className="p-4 flex items-center justify-center bg-slate-50 min-h-[220px]">
-                <svg viewBox="0 0 100 50" className="w-full max-h-[240px]">
-                  <line x1="5" y1="44" x2="95" y2="44" stroke="#94a3b8" strokeWidth="1" />
-                  {renderProductCrossSection()}
-                </svg>
-              </div>
+            <div className="h-[660px]">
+              <SolarSite3DView
+                productType={productType}
+                activeTemplatePreset={currentActiveTemplate?.scene3DPreset}
+                siteWidth={siteWidth}
+                siteLength={siteLength}
+                edgeClearance={edgeClearance}
+                siteShape={siteShape}
+                cutoutWidth={cutoutWidth}
+                cutoutLength={cutoutLength}
+                dripHeight={dripHeight}
+                tiltAngle={tiltAngle}
+                slopeType={slopeType}
+                buildingHeight={buildingHeight}
+                groundMountStyle={groundMountStyle}
+                panelsData={calculations.panelsData}
+                totalPanels={calculations.totalPanels}
+                totalCapacityKW={calculations.totalCapacityKW}
+              />
             </div>
           </div>
         </main>
