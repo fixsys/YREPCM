@@ -405,7 +405,8 @@ const CATEGORY_KNOWLEDGE_CONFIG: Record<
 };
 
 const DesignKnowledgeBase: React.FC = () => {
-  const { token } = useAuthStore();
+  const { token, user } = useAuthStore();
+  const isSuperAdmin = Number(user?.level || 0) >= 100 || user?.role === 'SystemAdmin';
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
@@ -678,11 +679,20 @@ const DesignKnowledgeBase: React.FC = () => {
   };
 
   const handleDeleteCustomFile = async (file: KnowledgeFileItem) => {
-    if (!window.confirm(`確定要刪除自訂上傳的母版檔案「${file.name}」嗎？`)) return;
+    const confirmMsg = file.isCustomUpload
+      ? `確定要刪除自訂上傳的母版檔案「${file.name}」嗎？`
+      : `【最高權限管理員】確定要永久刪除設計庫檔案「${file.name}」嗎？此操作無法復原。`;
+    if (!window.confirm(confirmMsg)) return;
     try {
-      await axios.delete(`/api/knowledge-base/upload/${encodeURIComponent(file.id)}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      if (file.isCustomUpload) {
+        await axios.delete(`/api/knowledge-base/upload/${encodeURIComponent(file.id)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } else {
+        await axios.delete(`/api/knowledge-base/file?path=${encodeURIComponent(file.relativePath)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
       await fetchKb();
     } catch (err: any) {
       alert(err?.response?.data?.error || '刪除失敗');
@@ -1636,12 +1646,12 @@ const DesignKnowledgeBase: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      {file.isCustomUpload && (
+                      {(file.isCustomUpload || isSuperAdmin) && (
                         <button
                           type="button"
                           onClick={() => handleDeleteCustomFile(file)}
                           className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg border border-transparent hover:border-rose-200 transition-colors cursor-pointer"
-                          title="刪除此檔案"
+                          title={file.isCustomUpload ? '刪除此檔案' : '最高權限刪除內建設計庫檔案'}
                         >
                           <Trash2 size={15} />
                         </button>
@@ -1756,12 +1766,12 @@ const DesignKnowledgeBase: React.FC = () => {
                             </div>
 
                             <div className="flex items-center gap-2 shrink-0">
-                              {file.isCustomUpload && (
+                              {(file.isCustomUpload || isSuperAdmin) && (
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteCustomFile(file)}
                                   className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg border border-transparent hover:border-rose-200 transition-colors cursor-pointer"
-                                  title="刪除此自訂上傳檔案"
+                                  title={file.isCustomUpload ? '刪除此自訂上傳檔案' : '最高權限刪除內建設計庫檔案'}
                                 >
                                   <Trash2 size={15} />
                                 </button>
@@ -1806,8 +1816,9 @@ const DesignKnowledgeBase: React.FC = () => {
             </h3>
             <p className="text-xs text-slate-500">點擊任一階段可直接跳轉至「圖說檔案下載中心」對應階段資料夾。</p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 pt-2">
               {[
+                { step: 'STEP 0', title: '設計規範與基準', folder: '0.設計規範', desc: '核對法規退縮、結構風壓耐震、防蝕標準與審圖檢核準則' },
                 { step: 'STEP 1', title: '現場收方與套圖', folder: '1.預算書及模配圖', desc: '確認場域邊界、既有設施、周邊遮陰樓高與地下管溝位置' },
                 { step: 'STEP 2', title: '模配與預算試算', folder: '1.預算書及模配圖', desc: '套疊地籍圖、排佈模組、留設檢修步道與參數化預算母版' },
                 { step: 'STEP 3', title: '業主簽確與結構簽證', folder: '4.結構簽證圖', desc: '先出業主簽確圖確認跨距與高程，再出結構計算書與簽證圖' },

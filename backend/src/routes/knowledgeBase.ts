@@ -2,7 +2,7 @@ import { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
 import multer from 'multer';
-import { authenticateToken } from '../middleware/authMiddleware';
+import { authenticateToken, AuthRequest } from '../middleware/authMiddleware';
 
 const router = Router();
 
@@ -171,6 +171,13 @@ const STAGE_DESCRIPTIONS: Record<
   string,
   { title: string; subtitle: string; badge: string; order: number; checkPoint: string }
 > = {
+  '0.設計規範': {
+    title: '0. 設計規範與標準作業準則（規範基準階段）',
+    subtitle: '法規標準、結構風壓/耐震規範、模組與支架設計準則、防蝕鍍鋅標準、標準圖例與審圖檢核表 (.pdf/.docx/.md/.dwg)',
+    badge: '設計規範與基準',
+    order: 0,
+    checkPoint: '開案設計前先行核對法規退縮、免雜照高度限制（≤4.5m）、防風防蝕等級、屋頂載重及安全爬梯/母索規範。',
+  },
   '1.預算書及模配圖': {
     title: '1. 預算書及模配圖（提案與成本階段）',
     subtitle: '現場收方及柱位圖 (.dwg)、工程預算書參數化母版 (.xlsx)、模組配置圖 (.dwg/.pdf) 與航拍底圖 (.png)',
@@ -296,6 +303,7 @@ export interface KnowledgeFileItem {
 }
 
 const mapStageFolderNameToKey = (folderName: string): string => {
+  if (folderName.startsWith('0.')) return '0.設計規範';
   if (folderName === '7.收方圖' || folderName.startsWith('1.')) return '1.預算書及模配圖';
   if (folderName.startsWith('2.')) return '2.客戶資料';
   if (folderName.startsWith('3.')) return '3.台電送審圖及施工圖';
@@ -814,6 +822,79 @@ router.delete('/upload/:id', authenticateToken, async (req, res) => {
   }
 });
 
+const resolveKnowledgeBaseFilePath = (relPath: string): { resolvedPath: string; isCustom: boolean; storedName?: string } | null => {
+  if (!relPath) return null;
+  if (relPath.startsWith('custom:')) {
+    const storedName = path.basename(relPath.slice('custom:'.length));
+    const resolvedPath = path.resolve(CUSTOM_UPLOAD_DIR, storedName);
+    if (!resolvedPath.startsWith(CUSTOM_UPLOAD_DIR)) return null;
+    return { resolvedPath, isCustom: true, storedName };
+  }
+  if (relPath.startsWith('roof_flush:')) {
+    const innerRel = relPath.slice('roof_flush:'.length);
+    const resolvedPath = path.resolve(ROOF_FLUSH_XINSHI_ROOT, innerRel);
+    if (!resolvedPath.startsWith(ROOF_FLUSH_XINSHI_ROOT)) return null;
+    return { resolvedPath, isCustom: false };
+  }
+  if (relPath.startsWith('ground_mount:')) {
+    const innerRel = relPath.slice('ground_mount:'.length);
+    const resolvedPath = path.resolve(GROUND_MOUNT_HOULI_ROOT, innerRel);
+    if (!resolvedPath.startsWith(GROUND_MOUNT_HOULI_ROOT)) return null;
+    return { resolvedPath, isCustom: false };
+  }
+  if (relPath.startsWith('multi:')) {
+    const innerRel = relPath.slice('multi:'.length);
+    const resolvedPath = path.resolve(MULTI_TEMPLATES_DISK_ROOT, innerRel);
+    if (!resolvedPath.startsWith(MULTI_TEMPLATES_DISK_ROOT)) return null;
+    return { resolvedPath, isCustom: false };
+  }
+  const resolvedPath = path.resolve(SPORT_SHILI_ROOT, relPath);
+  if (!resolvedPath.startsWith(SPORT_SHILI_ROOT)) return null;
+  return { resolvedPath, isCustom: false };
+};
+
+// DELETE /api/knowledge-base/file - 最高權限管理員可刪除設計庫內所有檔案（含內建與自訂上傳）
+router.delete('/file', authenticateToken, async (req: AuthRequest, res) => {
+  try {
+    const relPath = String(req.query.path || req.body?.path || '');
+    if (!relPath) {
+      return res.status(400).json({ error: '缺少檔案路徑參數' });
+    }
+
+    const isSuperAdmin = Number(req.user?.level || 0) >= 100 || req.user?.role === 'SystemAdmin';
+    const resolved = resolveKnowledgeBaseFilePath(relPath);
+    if (!resolved) {
+      return res.status(400).json({ error: '無效的檔案路徑' });
+    }
+
+    if (!resolved.isCustom && !isSuperAdmin) {
+      return res.status(403).json({ error: '僅最高權限管理員可刪除設計庫內建檔案' });
+    }
+
+    if (!fs.existsSync(resolved.resolvedPath)) {
+      return res.status(404).json({ error: '找不到指定的設計庫檔案' });
+    }
+
+    const stat = fs.statSync(resolved.resolvedPath);
+    if (!stat.isFile()) {
+      return res.status(400).json({ error: '指定路徑不是檔案' });
+    }
+
+    fs.unlinkSync(resolved.resolvedPath);
+
+    if (resolved.isCustom && resolved.storedName) {
+      const list = readCustomMetadata();
+      const updated = list.filter(item => item.storedFileName !== resolved.storedName);
+      writeCustomMetadata(updated);
+    }
+
+    res.json({ message: '已刪除設計庫檔案' });
+  } catch (error) {
+    console.error('Failed to delete knowledge base file:', error);
+    res.status(500).json({ error: '刪除設計庫檔案失敗' });
+  }
+});
+
 // GET /api/knowledge-base/file - 下載或線上預覽範例檔案
 router.get('/file', async (req, res) => {
   try {
@@ -824,44 +905,16 @@ router.get('/file', async (req, res) => {
       return res.status(400).json({ error: '缺少檔案路徑參數' });
     }
 
-    let resolvedPath = '';
-    let downloadDisplayName = '';
+    const resolved = resolveKnowledgeBaseFilePath(relPath);
+    if (!resolved || !fs.existsSync(resolved.resolvedPath)) {
+      return res.status(404).json({ error: '找不到指定的範例檔案' });
+    }
 
-    if (relPath.startsWith('custom:')) {
-      const storedName = path.basename(relPath.slice('custom:'.length));
-      resolvedPath = path.resolve(CUSTOM_UPLOAD_DIR, storedName);
-      if (!resolvedPath.startsWith(CUSTOM_UPLOAD_DIR) || !fs.existsSync(resolvedPath)) {
-        return res.status(404).json({ error: '找不到指定的自訂上傳檔案' });
-      }
-      const meta = readCustomMetadata().find(m => m.storedFileName === storedName);
-      downloadDisplayName = meta ? meta.originalName : storedName;
-    } else if (relPath.startsWith('roof_flush:')) {
-      const innerRel = relPath.slice('roof_flush:'.length);
-      resolvedPath = path.resolve(ROOF_FLUSH_XINSHI_ROOT, innerRel);
-      if (!resolvedPath.startsWith(ROOF_FLUSH_XINSHI_ROOT) || !fs.existsSync(resolvedPath)) {
-        return res.status(404).json({ error: '找不到指定的屋頂平舖型範例檔案' });
-      }
-      downloadDisplayName = path.basename(resolvedPath);
-    } else if (relPath.startsWith('ground_mount:')) {
-      const innerRel = relPath.slice('ground_mount:'.length);
-      resolvedPath = path.resolve(GROUND_MOUNT_HOULI_ROOT, innerRel);
-      if (!resolvedPath.startsWith(GROUND_MOUNT_HOULI_ROOT) || !fs.existsSync(resolvedPath)) {
-        return res.status(404).json({ error: '找不到指定的地面型範例檔案' });
-      }
-      downloadDisplayName = path.basename(resolvedPath);
-    } else if (relPath.startsWith('multi:')) {
-      const innerRel = relPath.slice('multi:'.length);
-      resolvedPath = path.resolve(MULTI_TEMPLATES_DISK_ROOT, innerRel);
-      if (!resolvedPath.startsWith(MULTI_TEMPLATES_DISK_ROOT) || !fs.existsSync(resolvedPath)) {
-        return res.status(404).json({ error: '找不到指定的多模板擴充範例檔案' });
-      }
-      downloadDisplayName = path.basename(resolvedPath);
-    } else {
-      resolvedPath = path.resolve(SPORT_SHILI_ROOT, relPath);
-      if (!resolvedPath.startsWith(SPORT_SHILI_ROOT) || !fs.existsSync(resolvedPath)) {
-        return res.status(404).json({ error: '找不到指定的範例檔案' });
-      }
-      downloadDisplayName = path.basename(resolvedPath);
+    const resolvedPath = resolved.resolvedPath;
+    let downloadDisplayName = path.basename(resolvedPath);
+    if (resolved.isCustom && resolved.storedName) {
+      const meta = readCustomMetadata().find(m => m.storedFileName === resolved.storedName);
+      downloadDisplayName = meta ? meta.originalName : resolved.storedName;
     }
 
     const stat = fs.statSync(resolvedPath);
