@@ -152,13 +152,13 @@ function describeBimMember(rawName: string): string {
     return `${rawName} ｜ SUS304 白鐵安全爬梯：西北護籠A (H=385cm 登 R1F) & 東北護籠B (L=233cm 13°斜靠登 R2F) [護籠圖 V2.1 P.1~8]`;
   if (rawName.startsWith('ENV_PC_'))
     return `${rawName} ｜ 台南保時捷中心旗艦展間建物 (1FL~2FL~RFL +7.80m · 西屋突R1F +11.40m · 東北屋突R2F +12.50m) [簽證圖 P.10~11]`;
-  // 高雄內門永吉段 597、598 地號 農電共生農棚 (700片 = 434.00kWp · 4,896m² · 遮蔽率38.6%) 簽證圖 BIM 構件說明
+  // 高雄內門永吉段 597、598 地號 農電共生農棚 (A1-1平面實繪674片 · 表列700片=434.00kWp · 4,896m²) 簽證圖 BIM 構件說明
   if (rawName.startsWith('PV_Mod_NM_ZoneA'))
-    return `${rawName} ｜ A區西南棟 晶科 66HL4M-BDV 620W (2382×1134×30mm · 8群組×20片 = 160片 / 99.20kWp) [簽證圖 A1-1, P.2~3]`;
+    return `${rawName} ｜ A區西南棟 晶科 66HL4M-BDV 620W (2382×1134mm橫擺 · 5群[2,2,3,2,2]×4坡面[2,3,3,2] = 110片) [簽證圖 A1-1 P.2]`;
   if (rawName.startsWith('PV_Mod_NM_ZoneB'))
-    return `${rawName} ｜ B區中棟 晶科 66HL4M-BDV 620W (2382×1134×30mm · 12群組×20片 = 240片 / 148.80kWp) [簽證圖 A1-1, P.2, P.4]`;
+    return `${rawName} ｜ B區中棟 晶科 66HL4M-BDV 620W (2382×1134mm橫擺 · 8群×2列 × 4坡面[3,5,5,3] = 256片) [簽證圖 A1-1 P.2]`;
   if (rawName.startsWith('PV_Mod_NM_ZoneC'))
-    return `${rawName} ｜ C區東北棟 晶科 66HL4M-BDV 620W (2382×1134×30mm · 15群組×20片 = 300片 / 186.00kWp) [簽證圖 A1-1, P.2, P.5]`;
+    return `${rawName} ｜ C區東北棟 晶科 66HL4M-BDV 620W (2382×1134mm橫擺 · 7群×2列 × 4坡面[5,6,6,5] = 308片) [簽證圖 A1-1 P.2]`;
   if (rawName.startsWith('STR_NM_Columns_C1'))
     return `${rawName} ｜ C1主鋼柱 RH200×100×5.5×8 (SN400B · 簷高5.0m · A區45+B區60+C區77 = 182支主柱+山牆抗風柱) [簽證圖 P.6~8, P.12~14]`;
   if (rawName.startsWith('STR_NM_Rafters_G1'))
@@ -588,7 +588,7 @@ export default function SolarSite3DView({
         : productType === 'roof_canopy' && roofCanopySceneMode === 'master_porsche'
         ? '/models/porsche_roof_canopy_406kwp.glb?v=1'
         : productType === 'agri_solar' && agriSolarSceneMode === 'blender_neimen_glb'
-        ? '/models/agri_solar_neimen_434kwp.glb?v=1'
+        ? '/models/agri_solar_neimen_434kwp.glb?v=2'
         : null);
 
     if (activeGlbPath) {
@@ -5634,21 +5634,21 @@ export default function SolarSite3DView({
                 onClick={() => setCameraPreset('ag_zone_a')}
                 className="px-2.5 py-1 rounded bg-emerald-400 hover:bg-emerald-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
               >
-                🌿 A區西南棟(160片)
+                🌿 A區西南棟(110片)
               </button>
               <button
                 type="button"
                 onClick={() => setCameraPreset('ag_zone_b')}
                 className="px-2.5 py-1 rounded bg-sky-400 hover:bg-sky-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
               >
-                🏡 B區中棟(240片)
+                🏡 B區中棟(256片)
               </button>
               <button
                 type="button"
                 onClick={() => setCameraPreset('ag_zone_c')}
                 className="px-2.5 py-1 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
               >
-                ☀️ C區東北棟(300片)
+                ☀️ C區東北棟(308片)
               </button>
               <button
                 type="button"
@@ -5963,7 +5963,7 @@ export default function SolarSite3DView({
           )}
           {productType === 'agri_solar' && agriSolarSceneMode === 'blender_neimen_glb' && !customGlbUrl && (
             <span className="ml-2 text-emerald-300 font-bold">
-              （Blender 5.3 簽證圖1:1模型：A區48×24m[160片] + B區24×66m[240片] + C區60×36m[300片] = 4,896m²/700片 · 遮蔽率38.6%≤40% · 182主柱RH200×100 · C150檁胴&斜撐 · PL15+6-M16柱腳）
+              （Blender 5.3 A1-1 1:1模型：W型雙屋脊三棟 4,896m² · A區5群[110片] + B區8群[256片] + C區7群[308片] = 平面實繪674片/遮蔽率37.2% · 182主柱RH200×100 · C150檁胴&斜撐）
             </span>
           )}
         </div>

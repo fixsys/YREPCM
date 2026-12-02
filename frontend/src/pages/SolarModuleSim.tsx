@@ -991,8 +991,8 @@ export default function SolarModuleSim() {
       return {
         capacityKW: cap,
         panels: 700,
-        panelSpecLabel: '單片 620 Wp（A區160+B區240+C區300 · 遮蔽率38.6%）',
-        siteScaleLabel: '4,896 m²（三棟連跨溫室 · 總高6.2m）',
+        panelSpecLabel: '單片 620 Wp（A1-1實繪 A110+B256+C308 · 遮蔽率37.2%）',
+        siteScaleLabel: '4,896 m²（三棟W型雙屋脊溫室 · 高6.2m）',
         annualKWh: Math.round(cap * 3.55 * 365),
       };
     }
