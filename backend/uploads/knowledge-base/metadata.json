@@ -139,5 +139,18 @@
     "note": "台中后里牛稠坑段 115-104 地號結構技師簽證設計圖全套 50 頁（M-00~M-38 含 ABCD 四區 468 柱、5,235 片模配、C~H 二次植筋加高柱墩、2150kVA 變電站、MOF 錶箱站與 18×5m 設備掛箱骨架）",
     "sizeBytes": 20777177,
     "uploadedAt": "2026-12-02T08:22:00.000Z"
+  },
+  {
+    "id": "custom_agri_neimen_structural_v01",
+    "originalName": "260132.V01.結構簽證.pdf",
+    "storedFileName": "agri-neimen-structural-v01.pdf",
+    "categoryId": "agri_solar",
+    "templateId": "tpl_agri_greenhouse",
+    "templateName": "高雄內門永吉段農棚 434kWp（標準母版）",
+    "folderKey": "2.簽證圖",
+    "subFolder": "",
+    "note": "高雄市內門區永吉段 597、598 地號農棚結構技師簽證圖全套 15 頁（A/B/C 三棟連跨溫室 4,896m²、700片晶科620W = 434.00kWp、遮蔽率38.6%≤40%、182主柱RH200×100、C150檁胴斜撐與PL15+6-M16柱腳接合詳圖）",
+    "sizeBytes": 1036109,
+    "uploadedAt": "2026-12-02T14:03:00.000Z"
   }
 ]

@@ -512,23 +512,24 @@ export const PRODUCT_TEMPLATE_PRESETS: Record<ProductTypeId, ProductTemplatePres
     {
       id: 'tpl_agri_greenhouse',
       productType: 'agri_solar',
-      label: '模板① 透光型有機蔬菜溫網室 (遮蔽率≤40%)',
-      badge: '透光農棚 ①',
-      siteWidth: 36.0,
-      siteLength: 28.0,
+      label: '模板① 高雄內門永吉段農棚 434.00kWp（Blender 1:1 簽證圖模型）',
+      badge: 'Blender 1:1 母版 ①',
+      siteWidth: 60.0,
+      siteLength: 36.0,
       edgeClearance: 1.0,
-      dripHeight: 4.2,
-      tiltAngle: 10,
+      dripHeight: 5.0,
+      tiltAngle: 11,
       slopeType: 'gable',
       panelWidth: 1.134,
-      panelLength: 2.278,
-      panelPower: 580,
-      panelSpacing: 0.65,
-      orientation: 'landscape',
+      panelLength: 2.382,
+      panelPower: 620,
+      panelSpacing: 0.02,
+      orientation: 'portrait',
       hWalkwayCount: 2,
       hWalkwayWidth: 1.8,
       vWalkwayCount: 2,
       vWalkwayWidth: 1.8,
+      scene3DPreset: 'agri_neimen_434kw_glb',
     },
     {
       id: 'tpl_agri_mushroom',
@@ -982,6 +983,16 @@ export default function SolarModuleSim() {
         panels: 945,
         panelSpecLabel: '單片 430 Wp（屋頂826 + 屋突119）',
         siteScaleLabel: '52.1m × 47.1m（雙山形+雙屋突）',
+        annualKWh: Math.round(cap * 3.55 * 365),
+      };
+    }
+    if (preset === 'agri_neimen_434kw_glb') {
+      const cap = 434.0;
+      return {
+        capacityKW: cap,
+        panels: 700,
+        panelSpecLabel: '單片 620 Wp（A區160+B區240+C區300 · 遮蔽率38.6%）',
+        siteScaleLabel: '4,896 m²（三棟連跨溫室 · 總高6.2m）',
         annualKWh: Math.round(cap * 3.55 * 365),
       };
     }

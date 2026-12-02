@@ -138,11 +138,12 @@ const BUILTIN_TEMPLATES: KnowledgeTemplatePack[] = [
   {
     id: 'tpl_agri_greenhouse',
     categoryId: 'agri_solar',
-    name: '透光型有機蔬菜溫網室（遮蔽率≤40% 標準母版）',
-    shortName: '透光型蔬菜溫網室（標準母版）',
-    capacityKw: '≤40% 遮蔽率',
-    structureType: '挑高 ≥4.2m 雙斜門型溫網室 + 棋盤透光排佈',
-    summary: '農電共生標準母版：內建農業容許遮蔽率檢核與溫網室介面設計規範，支援依 0~5 六大階段擴充上傳圖說。',
+    name: '高雄內門永吉段農棚 434.00kWp（遮蔽率38.6% 標準母版）',
+    shortName: '高雄內門永吉段農棚 434kWp（標準母版）',
+    capacityKw: '434.00 kWp (遮蔽率38.6%)',
+    structureType: '三棟連跨雙坡溫室 4,896m² · 182主柱 RH200×100 + C150檁胴 + 700片晶科620W',
+    summary: '農電共生 Blender 1:1 簽證圖標準母版（高雄市內門區永吉段 597、598 地號）：A區160片 + B區240片 + C區300片 = 700片 (434.00 kWp)，遮蔽率 38.6% ≤ 40%，支援 0~5 六大階段圖說歸檔。',
+    scene3DPreset: 'agri_neimen_434kw_glb',
     isBuiltIn: true,
     createdAt: '2026-12-01T00:00:00.000Z',
   },
@@ -172,6 +173,19 @@ const BUILTIN_TEMPLATES: KnowledgeTemplatePack[] = [
 
 // 隨 Git 倉庫同步之預設上傳檔案索引（當實體檔案存在時自動併入，避免部署端 metadata.json 衝突或遺失）
 const SEEDED_CUSTOM_METADATA: CustomUploadedEntry[] = [
+  {
+    id: 'custom_agri_neimen_structural_v01',
+    originalName: '260132.V01.結構簽證.pdf',
+    storedFileName: 'agri-neimen-structural-v01.pdf',
+    categoryId: 'agri_solar',
+    templateId: 'tpl_agri_greenhouse',
+    templateName: '高雄內門永吉段農棚 434kWp（標準母版）',
+    folderKey: '2.簽證圖',
+    subFolder: '',
+    note: '高雄市內門區永吉段 597、598 地號農棚結構技師簽證圖全套 15 頁（A/B/C 三棟連跨溫室 4,896m²、700片晶科620W = 434.00kWp、遮蔽率38.6%≤40%、182主柱RH200×100、C150檁胴斜撐與PL15+6-M16柱腳接合詳圖）',
+    sizeBytes: 1036109,
+    uploadedAt: '2026-12-02T14:03:00.000Z',
+  },
   {
     id: 'custom_gm_houli_structural_full50',
     originalName: '台中后里牛稠坑-簽證圖.pdf',

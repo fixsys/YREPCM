@@ -152,6 +152,33 @@ function describeBimMember(rawName: string): string {
     return `${rawName} ｜ SUS304 白鐵安全爬梯：西北護籠A (H=385cm 登 R1F) & 東北護籠B (L=233cm 13°斜靠登 R2F) [護籠圖 V2.1 P.1~8]`;
   if (rawName.startsWith('ENV_PC_'))
     return `${rawName} ｜ 台南保時捷中心旗艦展間建物 (1FL~2FL~RFL +7.80m · 西屋突R1F +11.40m · 東北屋突R2F +12.50m) [簽證圖 P.10~11]`;
+  // 高雄內門永吉段 597、598 地號 農電共生農棚 (700片 = 434.00kWp · 4,896m² · 遮蔽率38.6%) 簽證圖 BIM 構件說明
+  if (rawName.startsWith('PV_Mod_NM_ZoneA'))
+    return `${rawName} ｜ A區西南棟 晶科 66HL4M-BDV 620W (2382×1134×30mm · 8群組×20片 = 160片 / 99.20kWp) [簽證圖 A1-1, P.2~3]`;
+  if (rawName.startsWith('PV_Mod_NM_ZoneB'))
+    return `${rawName} ｜ B區中棟 晶科 66HL4M-BDV 620W (2382×1134×30mm · 12群組×20片 = 240片 / 148.80kWp) [簽證圖 A1-1, P.2, P.4]`;
+  if (rawName.startsWith('PV_Mod_NM_ZoneC'))
+    return `${rawName} ｜ C區東北棟 晶科 66HL4M-BDV 620W (2382×1134×30mm · 15群組×20片 = 300片 / 186.00kWp) [簽證圖 A1-1, P.2, P.5]`;
+  if (rawName.startsWith('STR_NM_Columns_C1'))
+    return `${rawName} ｜ C1主鋼柱 RH200×100×5.5×8 (SN400B · 簷高5.0m · A區45+B區60+C區77 = 182支主柱+山牆抗風柱) [簽證圖 P.6~8, P.12~14]`;
+  if (rawName.startsWith('STR_NM_Rafters_G1'))
+    return `${rawName} ｜ G1連跨雙坡屋架梁(5.0m→6.2m) & B1縱向繫梁：RH200×100×5.5×8 (SN400B · 跨距6.0m) [簽證圖 P.9~14]`;
+  if (rawName.startsWith('STR_NM_Purlins_PN'))
+    return `${rawName} ｜ PN屋面檁條 & GT四道牆面胴緣 C150×50×20×3.2@900 (A36) + 外牆斜撐拉桿 [簽證圖 P.9~14]`;
+  if (rawName.startsWith('STR_NM_RC_Footings'))
+    return `${rawName} ｜ RC獨立基腳 + 50mm無收縮水泥砂漿墊層 (182主柱基座 + 抗風柱基座) [簽證圖 P.15]`;
+  if (rawName.startsWith('JOINT_NM_BasePlates'))
+    return `${rawName} ｜ 柱腳底板 PL15×250×250 + 6-M16×300L (A325, 埋入170mm) + 柱頂接合板 PL10×250×250 [簽證圖 P.15]`;
+  if (rawName.startsWith('MEP_NM_Skylight_Roof'))
+    return `${rawName} ｜ 半透明採光浪板屋面 (與光電模組交錯配置 · 遮蔽率38.6% ≤ 40% · 透光率61.4%) [簽證圖 A1-1]`;
+  if (rawName.startsWith('MEP_NM_Greenhouse_Sidewalls'))
+    return `${rawName} ｜ 溫室防蟲網 / 半透明聚碳酸酯採光圍牆 (一層室內種植設施) [簽證圖 P.12~14]`;
+  if (rawName.startsWith('MEP_NM_MgmtRoom'))
+    return `${rawName} ｜ 附屬管理室與併網逆變器/配電盤區 [簽證圖 A1-1]`;
+  if (rawName.startsWith('ENV_NM_Crop') || rawName.startsWith('ENV_NM_Indoor_Crops'))
+    return `${rawName} ｜ 溫室內部高架種植畦床與綠意農作物 (總種植建築面積 4,896 m²) [簽證圖 A0-1]`;
+  if (rawName.startsWith('ENV_NM_'))
+    return `${rawName} ｜ 高雄市內門區永吉段 597、598 地號農地基地 (8,247.68 m² · 建蔽率59.36% < 60%) [簽證圖 A0-1, A1-1]`;
   return rawName;
 }
 
@@ -316,6 +343,8 @@ export default function SolarSite3DView({
   const [groundMountSceneMode, setGroundMountSceneMode] = useState<'master_houli' | 'blender_houliao_glb' | 'custom_single'>('master_houli');
   // 屋頂棚架型專屬模式：'master_porsche' = 台南保時捷中心 406.35kWp (945片) W型雙山形棚架+雙屋突 3D 演示；'custom_single' = 依左側自訂或切換其他模板模擬
   const [roofCanopySceneMode, setRoofCanopySceneMode] = useState<'master_porsche' | 'custom_single'>('master_porsche');
+  // 農電共生專屬模式：'blender_neimen_glb' = 高雄內門永吉段 434.00kWp (700片/4,896m²) Blender 5.3 簽證圖 1:1 模型；'custom_single' = 參數化模擬
+  const [agriSolarSceneMode, setAgriSolarSceneMode] = useState<'blender_neimen_glb' | 'custom_single'>('blender_neimen_glb');
 
   // 支援從外層頁面頂部按鈕直接匯入 Blender (.glb/.gltf)
   useEffect(() => {
@@ -344,6 +373,12 @@ export default function SolarSite3DView({
       }
     } else if (productType === 'roof_canopy') {
       setRoofCanopySceneMode(activeTemplatePreset === 'rc_porsche_406kw' ? 'master_porsche' : 'custom_single');
+    } else if (productType === 'agri_solar') {
+      setAgriSolarSceneMode(
+        activeTemplatePreset === 'agri_neimen_434kw_glb' || activeTemplatePreset === 'tpl_agri_greenhouse'
+          ? 'blender_neimen_glb'
+          : 'custom_single'
+      );
     }
   }, [activeTemplatePreset, productType]);
 
@@ -518,6 +553,9 @@ export default function SolarSite3DView({
     } else if (productType === 'roof_canopy' && roofCanopySceneMode === 'master_porsche') {
       controlsRef.current.target.set(0, 9.2, 0);
       cameraRef.current.position.set(52, 34, 62);
+    } else if (productType === 'agri_solar' && agriSolarSceneMode === 'blender_neimen_glb' && !customGlbUrl) {
+      controlsRef.current.target.set(0, 3.5, 0);
+      cameraRef.current.position.set(78, 56, 94);
     } else {
       const maxDim = Math.max(W, L);
       const targetY = productType === 'roof_canopy' || productType === 'roof_flush' ? bldgH * 0.7 : 3.2;
@@ -525,7 +563,7 @@ export default function SolarSite3DView({
       cameraRef.current.position.set(maxDim * 0.95, maxDim * 0.65 + targetY, maxDim * 1.05);
     }
     controlsRef.current.update();
-  }, [productType, sportCourtSceneMode, roofFlushSceneMode, groundMountSceneMode, roofCanopySceneMode]);
+  }, [productType, sportCourtSceneMode, roofFlushSceneMode, groundMountSceneMode, roofCanopySceneMode, agriSolarSceneMode]);
 
   // Rebuild 3D geometry whenever parameters or layout change
   useEffect(() => {
@@ -549,6 +587,8 @@ export default function SolarSite3DView({
         ? '/models/houliao_ground_carport.glb?v=1'
         : productType === 'roof_canopy' && roofCanopySceneMode === 'master_porsche'
         ? '/models/porsche_roof_canopy_406kwp.glb?v=1'
+        : productType === 'agri_solar' && agriSolarSceneMode === 'blender_neimen_glb'
+        ? '/models/agri_solar_neimen_434kwp.glb?v=1'
         : null);
 
     if (activeGlbPath) {
@@ -4968,6 +5008,7 @@ export default function SolarSite3DView({
     roofFlushSceneMode,
     groundMountSceneMode,
     roofCanopySceneMode,
+    agriSolarSceneMode,
   ]);
 
   const handleUploadCustomGlb = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -5020,8 +5061,51 @@ export default function SolarSite3DView({
       | 'rc_penthouse'
       | 'rc_ladders'
       | 'rc_building'
+      | 'ag_zone_a'
+      | 'ag_zone_b'
+      | 'ag_zone_c'
+      | 'ag_interior_crops'
   ) => {
     if (!cameraRef.current || !controlsRef.current) return;
+
+    if (productType === 'agri_solar' && agriSolarSceneMode === 'blender_neimen_glb' && !customGlbUrl) {
+      if (preset === 'ag_zone_a') {
+        controlsRef.current.target.set(-36, 3.5, 38);
+        cameraRef.current.position.set(-72, 24, 72);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'ag_zone_b') {
+        controlsRef.current.target.set(-5.5, 3.5, 2.3);
+        cameraRef.current.position.set(-46, 26, 42);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'ag_zone_c') {
+        controlsRef.current.target.set(32.8, 3.5, -30.2);
+        cameraRef.current.position.set(76, 28, -2);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'ag_interior_crops') {
+        controlsRef.current.target.set(-12, 2.2, 18);
+        cameraRef.current.position.set(-28, 6.2, 36);
+        controlsRef.current.update();
+        return;
+      }
+      controlsRef.current.target.set(0, 3.5, 0);
+      if (preset === 'iso') {
+        cameraRef.current.position.set(78, 56, 94);
+      } else if (preset === 'front') {
+        cameraRef.current.position.set(0, 26, 128);
+      } else if (preset === 'side') {
+        cameraRef.current.position.set(132, 26, 0);
+      } else if (preset === 'top') {
+        cameraRef.current.position.set(0, 168, 0.01);
+      }
+      controlsRef.current.update();
+      return;
+    }
 
     if (productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb' && !customGlbUrl) {
       if (preset === 'hl_zone_a') {
@@ -5543,6 +5627,38 @@ export default function SolarSite3DView({
               </button>
             </>
           )}
+          {productType === 'agri_solar' && agriSolarSceneMode === 'blender_neimen_glb' && !customGlbUrl && (
+            <>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('ag_zone_a')}
+                className="px-2.5 py-1 rounded bg-emerald-400 hover:bg-emerald-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
+              >
+                🌿 A區西南棟(160片)
+              </button>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('ag_zone_b')}
+                className="px-2.5 py-1 rounded bg-sky-400 hover:bg-sky-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
+              >
+                🏡 B區中棟(240片)
+              </button>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('ag_zone_c')}
+                className="px-2.5 py-1 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
+              >
+                ☀️ C區東北棟(300片)
+              </button>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('ag_interior_crops')}
+                className="px-2.5 py-1 rounded bg-lime-400 hover:bg-lime-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
+              >
+                🌱 室內種植床&柱腳接合
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setCameraPreset('iso')}
@@ -5676,6 +5792,25 @@ export default function SolarSite3DView({
                 : '🏎️ 切換保時捷Blender母版'}
             </button>
           )}
+          {productType === 'agri_solar' && !customGlbUrl && (
+            <button
+              type="button"
+              onClick={() =>
+                setAgriSolarSceneMode(m => (m === 'blender_neimen_glb' ? 'custom_single' : 'blender_neimen_glb'))
+              }
+              className={`px-2.5 py-1 rounded flex items-center gap-1 transition-colors font-extrabold cursor-pointer ${
+                agriSolarSceneMode === 'blender_neimen_glb'
+                  ? 'bg-emerald-400 text-slate-950'
+                  : 'bg-slate-700 text-emerald-300 hover:bg-slate-600'
+              }`}
+              title="切換高雄內門永吉段農棚 434.00kWp (700片/4,896m²) Blender 5.3 簽證圖 1:1 模型 或 參數化模擬"
+            >
+              <Box size={13} />
+              {agriSolarSceneMode === 'blender_neimen_glb'
+                ? '🎯 內門永吉農棚Blender 1:1母版 (700片)'
+                : '🌿 切換內門農棚Blender母版'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowStructure(v => !v)}
@@ -5692,12 +5827,15 @@ export default function SolarSite3DView({
               ? '468柱RC基礎/二次加高柱墩/RH150鋼構'
               : productType === 'roof_canopy'
               ? 'SC1/SC2柱網(RH200/250)/雙屋突RH150'
+              : productType === 'agri_solar' && agriSolarSceneMode === 'blender_neimen_glb'
+              ? '182柱RH200×100/C150檁胴/PL15錨栓'
               : 'SC/SG主次鋼構&29排C150檁條'}
           </button>
           {(productType === 'sport_court' ||
             productType === 'roof_flush' ||
             productType === 'ground_mount' ||
-            productType === 'roof_canopy') && (
+            productType === 'roof_canopy' ||
+            productType === 'agri_solar') && (
             <button
               type="button"
               onClick={() => setShowMepAndRoof(v => !v)}
@@ -5714,6 +5852,8 @@ export default function SolarSite3DView({
                 ? '掛箱鋼棚(16逆變器)/升壓站/MOF開關站/跨路線槽'
                 : productType === 'roof_canopy'
                 ? 'W型浪板/水槽/5粉紅步道/護籠爬梯A&B'
+                : productType === 'agri_solar'
+                ? '61.4%採光浪板/防蟲圍牆/管理室逆變器'
                 : '浪板/+4.5m平台/母索/走道'}
             </button>
           )}
@@ -5730,6 +5870,8 @@ export default function SolarSite3DView({
               ? '山坡地形/468座基腳/擋土崁牆/溢水溝沙袋'
               : productType === 'roof_canopy'
               ? '保時捷2F展間/RFL車道/消防環管/R1F&R2F屋突'
+              : productType === 'agri_solar'
+              ? '永吉段597/598農地/農路/室內高架種植床'
               : '球場/2F校舍/800×700地梁'}
           </button>
           <button
@@ -5819,6 +5961,11 @@ export default function SolarSite3DView({
               （Blender 5.3 簽證圖1:1模型：M型雙山形5°浪板棚架826片 + R1F西屋突72片/R2F東北屋突47片[6°架] = 945片 · SC1 RH200/SC2 RH250轉向柱&X7斜撐 · 5橫1縱粉紅步道 · SUS304護籠A&B）
             </span>
           )}
+          {productType === 'agri_solar' && agriSolarSceneMode === 'blender_neimen_glb' && !customGlbUrl && (
+            <span className="ml-2 text-emerald-300 font-bold">
+              （Blender 5.3 簽證圖1:1模型：A區48×24m[160片] + B區24×66m[240片] + C區60×36m[300片] = 4,896m²/700片 · 遮蔽率38.6%≤40% · 182主柱RH200×100 · C150檁胴&斜撐 · PL15+6-M16柱腳）
+            </span>
+          )}
         </div>
         <div className="bg-slate-900/80 backdrop-blur-md text-white px-3.5 py-1.5 rounded-lg border border-slate-700/70 flex items-center gap-3 font-medium">
           {productType === 'sport_court' && sportCourtSceneMode === 'blender_a5_glb' && !customGlbUrl ? (
@@ -5860,6 +6007,14 @@ export default function SolarSite3DView({
               <span className="text-sky-400">怡和 ED7G54M-MW-430：945 片 (屋頂826+屋突119)</span>
               <span className="text-slate-400">|</span>
               <span className="text-amber-400 font-bold">總容量：406.35 kWp</span>
+            </>
+          ) : productType === 'agri_solar' && agriSolarSceneMode === 'blender_neimen_glb' && !customGlbUrl ? (
+            <>
+              <span>場域：高雄內門永吉段597/598 (三棟連跨溫室 4,896 m² · 高6.2m)</span>
+              <span className="text-slate-400">|</span>
+              <span className="text-sky-400">晶科 620W：700 片 (遮蔽率 38.6% ≤ 40%)</span>
+              <span className="text-slate-400">|</span>
+              <span className="text-emerald-400 font-bold">總容量：434.00 kWp</span>
             </>
           ) : (
             <>
