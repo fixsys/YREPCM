@@ -401,12 +401,12 @@ export default function SolarSite3DView({
     scene.fog = new THREE.FogExp2(0xeaf2f8, 0.00065);
     sceneRef.current = scene;
 
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 2000);
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 1800);
     const maxDim = Math.max(W, L);
     camera.position.set(maxDim * 1.05, maxDim * 0.75, maxDim * 1.15);
     cameraRef.current = camera;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, logarithmicDepthBuffer: true });
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
@@ -582,7 +582,7 @@ export default function SolarSite3DView({
       (productType === 'sport_court' && sportCourtSceneMode === 'blender_a5_glb'
         ? '/models/a5_shili_sport_court.glb?v=2'
         : productType === 'ground_mount' && groundMountSceneMode === 'master_houli'
-        ? '/models/houli_ground_mount_2015kwp.glb?v=1'
+        ? '/models/houli_ground_mount_2015kwp.glb?v=2'
         : productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb'
         ? '/models/houliao_ground_carport.glb?v=1'
         : productType === 'roof_canopy' && roofCanopySceneMode === 'master_porsche'

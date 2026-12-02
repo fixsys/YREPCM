@@ -187,13 +187,14 @@ def add_purlin_to_bm(bm, p1: Vector, p2: Vector, H=C_DEPTH, B=C_WIDTH, up_normal
     add_box_to_bm(bm, mid - y_axis * (H * 0.5 - t * 0.5), (B, t, L), rot, 0)
 
 def add_pv_module_to_bm(bm, center: Vector, dir_long: Vector, dir_wide: Vector):
-    """在 bm 加入單片茂迪 1755×1038×40mm 模組 (頂面 mat_idx=1 太陽能電池片, 邊框/底面 mat_idx=0 鋁框)"""
+    """在 bm 加入單片茂迪 1755×1038×40mm 模組 (頂面 mat_idx=1 太陽能電池片, 邊框/底面 mat_idx=0 鋁框)
+    微縮 20mm 視覺縫隙並採 55mm 視覺厚度，避免 380m 大尺度遠距渲染發生 Z-fighting 破圖"""
     u = dir_long.normalized()
     v = dir_wide.normalized()
     n = u.cross(v).normalized()
     v = n.cross(u).normalized()
     rot = Matrix((u, v, n)).transposed()
-    m = Matrix.Translation(center) @ rot.to_4x4() @ Matrix.Diagonal((MOD_L, MOD_W, MOD_T, 1.0))
+    m = Matrix.Translation(center) @ rot.to_4x4() @ Matrix.Diagonal((MOD_L - 0.020, MOD_W - 0.020, 0.055, 1.0))
     ret = bmesh.ops.create_cube(bm, size=1.0, matrix=m)
     verts = set(ret["verts"])
     # 找出法向朝向 +n 的頂面設為太陽能電池材質 (index 1)
@@ -505,8 +506,8 @@ for t_idx in range(22):
             pz = cz_rafter + ps * math.sin(STEEP_SLOPE_RAD) + C_DEPTH * 0.5
             add_purlin_to_bm(bm_sb_AB, Vector((px, y_purlin_n, pz)), Vector((px, y_purlin_s, pz)), up_normal=up_n_ab)
 
-        # 8 片南北並列模組
-        mod_center_base = Vector((cx, y_mid, cz_rafter)) + up_n_ab * (C_DEPTH + MOD_T * 0.5 + 0.005)
+        # 8 片南北並列模組 (保留 35mm 壓塊/桁條淨距防止遠距破圖)
+        mod_center_base = Vector((cx, y_mid, cz_rafter)) + up_n_ab * (C_DEPTH + 0.055 * 0.5 + 0.035)
         for c in range(8):
             cy_off = (c - 3.5) * PITCH_W
             mc = mod_center_base + Vector((0.0, cy_off, 0.0))
@@ -595,7 +596,7 @@ for t_idx in range(19):
             pz = cz_rafter + ps * math.sin(STEEP_SLOPE_RAD) + C_DEPTH * 0.5
             add_purlin_to_bm(bm_sb_AB, Vector((px, y_purlin_n, pz)), Vector((px, y_purlin_s, pz)), up_normal=up_n_ab)
 
-        mod_center_base = Vector((cx, y_mid, cz_rafter)) + up_n_ab * (C_DEPTH + MOD_T * 0.5 + 0.005)
+        mod_center_base = Vector((cx, y_mid, cz_rafter)) + up_n_ab * (C_DEPTH + 0.055 * 0.5 + 0.035)
         for c in range(8):
             cy_off = (c - 3.5) * PITCH_W
             mc = mod_center_base + Vector((0.0, cy_off, 0.0))
@@ -715,7 +716,7 @@ for t_idx in range(12):
         for c in range(n_cols_ew):
             cx = x_table_w + (c + 0.5) * PITCH_W - 0.0125
             cz = table_plane_z_c(cx, cy)
-            mc = Vector((cx, cy, cz)) + up_n_cd * (C_DEPTH + MOD_T * 0.5 + 0.005)
+            mc = Vector((cx, cy, cz)) + up_n_cd * (C_DEPTH + 0.055 * 0.5 + 0.035)
             add_pv_module_to_bm(bm_pv_C, mc, dir_ns_cd, dir_ew_cd)
             mod_count_C += 1
 
@@ -808,7 +809,7 @@ for t_idx in range(6):
         for c in range(n_cols_ew):
             cx = x_table_w + (c + 0.5) * PITCH_W - 0.0125
             cz = table_plane_z_d(cx, cy)
-            mc = Vector((cx, cy, cz)) + up_n_cd * (C_DEPTH + MOD_T * 0.5 + 0.005)
+            mc = Vector((cx, cy, cz)) + up_n_cd * (C_DEPTH + 0.055 * 0.5 + 0.035)
             add_pv_module_to_bm(bm_pv_D, mc, dir_ns_cd, dir_ew_cd)
             mod_count_D += 1
 
@@ -880,17 +881,28 @@ for fy in can_y_frames:
     add_hbeam_to_bm(bm_can_steel, Vector((CAN_XC - 2.48, fy, eave_z)), Vector((CAN_XC, fy, ridge_z)), 0.10, 0.10, 0.006, 0.008)
     add_hbeam_to_bm(bm_can_steel, Vector((CAN_XC + 2.48, fy, eave_z)), Vector((CAN_XC, fy, ridge_z)), 0.10, 0.10, 0.006, 0.008)
 
-# 屋面 C125 桁條與雙坡藍色浪板屋頂
+# 屋面 C125 桁條與雙坡藍色浪板屋頂 (修正右手 Z-up 繞 Y 軸旋轉符號 +sx*slope_ang，使浪板與斜梁/桁條完全密合)
+slope_ang = math.atan2(ridge_z - eave_z, 2.48)
+slope_len = math.hypot(2.48, ridge_z - eave_z)
 for sx in (-1, 1):
+    roof_n = Vector((sx * math.sin(slope_ang), 0.0, math.cos(slope_ang))).normalized()
     for r in range(4):
         u = (r + 0.5) / 4.0
-        px = CAN_XC + sx * u * 2.45
-        pz = ridge_z - u * (ridge_z - eave_z) + 0.06
-        add_purlin_to_bm(bm_can_steel, Vector((px, CAN_YC + 9.0, pz)), Vector((px, CAN_YC - 9.0, pz)))
-    # 藍色浪板坡面
-    slope_ang = math.atan2(ridge_z - eave_z, 2.48)
-    rot_r = Matrix.Rotation(-sx * slope_ang, 3, 'Y')
-    add_box_to_bm(bm_can_roof, Vector((CAN_XC + sx * 1.26, CAN_YC, (ridge_z + eave_z) * 0.5 + 0.12)), (2.60, 18.20, 0.045), rot_r)
+        px = CAN_XC + sx * u * 2.42
+        pz = ridge_z - u * (ridge_z - eave_z)
+        p_off = roof_n * (0.05 + C_DEPTH * 0.5)
+        add_purlin_to_bm(
+            bm_can_steel,
+            Vector((px, CAN_YC + 9.0, pz)) + p_off,
+            Vector((px, CAN_YC - 9.0, pz)) + p_off,
+            up_normal=roof_n,
+        )
+    # 藍色浪板坡面：順著斜梁由屋脊往兩側簷口下坡 (+sx * slope_ang) 並貼齊桁條頂面
+    rot_r = Matrix.Rotation(sx * slope_ang, 3, 'Y')
+    panel_mid = Vector((CAN_XC + sx * 1.28, CAN_YC, (ridge_z + eave_z) * 0.5)) + roof_n * (0.05 + C_DEPTH + 0.025)
+    add_box_to_bm(bm_can_roof, panel_mid, (slope_len + 0.24, 18.24, 0.045), rot_r)
+# 屋脊蓋板 (Ridge Cap) 銜接東西雙坡藍色浪板
+add_box_to_bm(bm_can_roof, Vector((CAN_XC, CAN_YC, ridge_z + 0.05 + C_DEPTH + 0.06)), (0.34, 18.26, 0.05))
 
 # 中央雙面 C125 掛箱橫檔 (高程 649 / +703 / +500 / +681 mm) [M-37]
 for side_x in (-0.375, 0.375):
@@ -1115,6 +1127,7 @@ bpy.ops.export_scene.gltf(
     export_apply=True,
     export_draco_mesh_compression_enable=True,
     export_draco_mesh_compression_level=6,
+    export_draco_position_quantization=16,
 )
 
 glb_bytes = os.path.getsize(glb_out)
