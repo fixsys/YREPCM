@@ -117,6 +117,41 @@ function describeBimMember(rawName: string): string {
     return `${rawName} ｜ 北口 6.4×5.0m 錶箱站體 (DS + MOF計量箱 + LBS) & 5.0×2.0m 台電配電場所基礎 [簽證圖 M-01, M-36]`;
   if (rawName.startsWith('MEP_HK_CableTrays'))
     return `${rawName} ｜ #C1/#C2 鋁線槽 300×100mm 與全區交直流主幹線槽 [簽證圖 M-09, M-35]`;
+  // 台南保時捷中心 (945片 = 406.35kWp) 簽證圖 BIM 構件說明
+  if (rawName.startsWith('PV_Mod_PC_MainRoof'))
+    return `${rawName} ｜ 主屋頂撐高型 怡和 ED7G54M-MW-430 (1722×1134×35mm · 826片 = 355.18kWp) [簽證圖 P.1, P.12~14]`;
+  if (rawName.startsWith('PV_Mod_PC_Penthouse'))
+    return `${rawName} ｜ 雙屋突6°撐高型 怡和 ED7G54M-MW-430 (西R1F 72片 + 東北R2F 47片 = 119片 · 51.17kWp) [簽證圖 P.1, P.7]`;
+  if (rawName.startsWith('STR_PC_SC1_'))
+    return `${rawName} ｜ 主屋頂鋼柱 SC1：RH200×100×5.5×8 (SS400 · 車道層PL15×260+6-M12植筋) [簽證圖 P.2, P.5, P.8]`;
+  if (rawName.startsWith('STR_PC_SC2_'))
+    return `${rawName} ｜ 東翼轉向鋼柱 SC2：RH250×125×6×9 (SS400 · 鋼構轉向90° · PL15×310+6-M12植筋) [簽證圖 P.2, P.6, P.8]`;
+  if (rawName.startsWith('STR_PC_Beams_RH200'))
+    return `${rawName} ｜ 主屋頂 M型雙山形5° 主次鋼梁：RH200×100×5.5×8 (脊高GL+3.6m / 谷高GL+2.5m) [簽證圖 P.3, P.5]`;
+  if (rawName.startsWith('STR_PC_Beams_RH250'))
+    return `${rawName} ｜ 東翼主梁與 X7 軸斜撐補強：RH250×125×6×9 (SS400 · 含斜撐接合 PL9) [簽證圖 P.3, P.6, P.9]`;
+  if (rawName.startsWith('STR_PC_Purlins_C150') || rawName.startsWith('STR_PC_Penthouse_C150'))
+    return `${rawName} ｜ 屋面連續桁條 C150×50×20×3.2 (SS400 / 屋突鎂鋁鋅 · 魚尾螺栓接合) [簽證圖 P.4, P.7, P.8]`;
+  if (rawName.startsWith('STR_PC_Penthouse_RH150'))
+    return `${rawName} ｜ 屋突 A-A 6° 撐高鋼構：RH150×75×5×7 (跨距4,500mm · 前柱707mm/後柱1,180mm · 斜梁5,014mm) [簽證圖 P.7]`;
+  if (rawName.startsWith('STR_PC_AluRails'))
+    return `${rawName} ｜ EPDM防水墊片 + 自攻釘 + h型腳座 + 40×40側開鋁擠支架 + 上壓4點壓塊 [簽證圖 P.13~14]`;
+  if (rawName.startsWith('JOINT_PC_Plates'))
+    return `${rawName} ｜ 柱底鈑 PL15×260/310 + 柱頂端鈑 PL9×300/350 + 梁端結合鈑 [簽證圖 P.8~9]`;
+  if (rawName.startsWith('JOINT_PC_WaterproofPads'))
+    return `${rawName} ｜ 車道層/屋突層 +50mm 無收縮水泥澆柱防水墩 (表面塗佈防水漆) [簽證圖 P.8]`;
+  if (rawName.startsWith('MEP_PC_CorrugatedDeck'))
+    return `${rawName} ｜ 新設金屬烤漆浪板頂蓋 (支撐架結合新設頂蓋範圍) [簽證圖 P.1, P.10~13]`;
+  if (rawName.startsWith('MEP_PC_ValleyGutter'))
+    return `${rawName} ｜ X5 軸 (GL+2,500mm) 中央排水天溝水槽 [簽證圖 P.5, P.8, P.12]`;
+  if (rawName.startsWith('MEP_PC_Walkways_FRP'))
+    return `${rawName} ｜ 屋面 FRP 檢修步道 (西側主縱向步道 + 5條東西向橫向步道) [簽證圖 P.1]`;
+  if (rawName.startsWith('MEP_PC_RedFirePipe'))
+    return `${rawName} ｜ 屋頂女兒牆內側紅色消防水管環管 (西北護籠A跨越處 Ø55cm) [簽證圖 P.1, 護籠圖 P.1]`;
+  if (rawName.startsWith('MEP_PC_SUS304_CageLadders'))
+    return `${rawName} ｜ SUS304 白鐵安全爬梯：西北護籠A (H=385cm 登 R1F) & 東北護籠B (L=233cm 13°斜靠登 R2F) [護籠圖 V2.1 P.1~8]`;
+  if (rawName.startsWith('ENV_PC_'))
+    return `${rawName} ｜ 台南保時捷中心旗艦展間建物 (1FL~2FL~RFL +7.80m · 西屋突R1F +11.40m · 東北屋突R2F +12.50m) [簽證圖 P.10~11]`;
   return rawName;
 }
 
@@ -512,6 +547,8 @@ export default function SolarSite3DView({
         ? '/models/houli_ground_mount_2015kwp.glb?v=1'
         : productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb'
         ? '/models/houliao_ground_carport.glb?v=1'
+        : productType === 'roof_canopy' && roofCanopySceneMode === 'master_porsche'
+        ? '/models/porsche_roof_canopy_406kwp.glb?v=1'
         : null);
 
     if (activeGlbPath) {
@@ -5075,32 +5112,32 @@ export default function SolarSite3DView({
       return;
     }
 
-    if (productType === 'roof_canopy' && roofCanopySceneMode === 'master_porsche') {
+    if (productType === 'roof_canopy' && roofCanopySceneMode === 'master_porsche' && !customGlbUrl) {
       if (preset === 'rc_wroof') {
-        // 特寫聚焦於 W/M 型雙山形 5° 浪板棚架、SC2 RH250×125 斜撐、X5 中央水槽與粉紅步道
-        controlsRef.current.target.set(6.0, 10.6, 2.0);
-        cameraRef.current.position.set(38.0, 18.5, 22.0);
+        // 特寫聚焦於 M 型雙山形 5° 浪板棚架、東翼 SC2 RH250×125 轉向柱與 X7 斜撐、X5 中央天溝與粉紅步道 [P.5~6, P.12]
+        controlsRef.current.target.set(16.0, 10.6, -4.0);
+        cameraRef.current.position.set(44.0, 17.5, 16.0);
         controlsRef.current.update();
         return;
       }
       if (preset === 'rc_penthouse') {
-        // 特寫聚焦於 R1F 西側屋突 (+11.4m, 72片) 與 R2F 東北屋突 (+12.5m, 47片) 之 6° RH150×75 撐高架
-        controlsRef.current.target.set(-10.0, 12.6, -12.0);
-        cameraRef.current.position.set(-40.0, 21.0, 16.0);
+        // 特寫聚焦於西屋突 R1F (+11.4m, 72片) 與東北屋突 R2F (+12.5m, 47片) 之 A-A 6° RH150×75 撐高架 [P.7]
+        controlsRef.current.target.set(-8.0, 12.2, -12.0);
+        cameraRef.current.position.set(-46.0, 22.5, -28.0);
         controlsRef.current.update();
         return;
       }
       if (preset === 'rc_ladders') {
-        // 特寫聚焦於 NW 角護籠A (跨 Ø55cm 紅消防水管上 R1F) 與 NE 側護籠B (13°斜靠上 R2F)
-        controlsRef.current.target.set(-22.0, 10.2, -10.5);
-        cameraRef.current.position.set(-36.5, 14.8, -22.5);
+        // 微距聚焦於西北角 SUS304 護籠爬梯A (H=385cm 跨越 Ø55cm 紅色消防水管登 R1F) 與東北護籠B [護籠圖 P.1~8]
+        controlsRef.current.target.set(-27.0, 10.0, -17.5);
+        cameraRef.current.position.set(-36.5, 14.2, -26.5);
         controlsRef.current.update();
         return;
       }
       if (preset === 'rc_building') {
-        // 特寫聚焦於台南保時捷 2F 展間玻璃帷幕立面、東南斜切角與 RFL 屋頂停車甲板
-        controlsRef.current.target.set(8.0, 6.2, 16.0);
-        cameraRef.current.position.set(42.0, 14.5, 52.0);
+        // 特寫聚焦於台南保時捷 2F 展間玻璃帷幕、保時捷紅飾帶、東南斜切立面與屋頂棚架全景 [P.10~11]
+        controlsRef.current.target.set(4.0, 6.5, 8.0);
+        cameraRef.current.position.set(45.0, 15.0, 52.0);
         controlsRef.current.update();
         return;
       }
@@ -5620,7 +5657,7 @@ export default function SolarSite3DView({
               </button>
             </>
           )}
-          {productType === 'roof_canopy' && (
+          {productType === 'roof_canopy' && !customGlbUrl && (
             <button
               type="button"
               onClick={() =>
@@ -5631,11 +5668,12 @@ export default function SolarSite3DView({
                   ? 'bg-sky-400 text-slate-950'
                   : 'bg-slate-700 text-sky-300 hover:bg-slate-600'
               }`}
-              title="切換台南保時捷中心 406.35kWp (945片) W型雙山形棚架母版全景 或 左側自訂模擬"
+              title="切換台南保時捷中心 406.35kWp (945片) Blender 5.3 簽證圖 1:1 模型 或 參數化模擬"
             >
+              <Box size={13} />
               {roofCanopySceneMode === 'master_porsche'
-                ? '🏎️ 台南保時捷母版全景 (945片)'
-                : '📐 切換回保時捷母版全景'}
+                ? '🎯 台南保時捷Blender 1:1母版 (945片)'
+                : '🏎️ 切換保時捷Blender母版'}
             </button>
           )}
           <button
@@ -5776,9 +5814,9 @@ export default function SolarSite3DView({
               （Blender 5.3 簽證圖1:1模型：A/B陡坡8° 324柱[3,640片] + C/D緩坡5° 144柱[1,595片] = 468柱/5,235片 · C~H二次加高柱墩 · 18×5m掛箱鋼棚16逆變器 · 2150kVA變電站 · 北口MOF錶箱站）
             </span>
           )}
-          {productType === 'roof_canopy' && roofCanopySceneMode === 'master_porsche' && (
+          {productType === 'roof_canopy' && roofCanopySceneMode === 'master_porsche' && !customGlbUrl && (
             <span className="ml-2 text-sky-300 font-bold">
-              （已套用台南保時捷中心母版：W型雙山形5°浪板棚架826片 + R1F/R2F雙屋突6°架119片 + SC1/SC2柱網 + SUS304護籠爬梯A&B）
+              （Blender 5.3 簽證圖1:1模型：M型雙山形5°浪板棚架826片 + R1F西屋突72片/R2F東北屋突47片[6°架] = 945片 · SC1 RH200/SC2 RH250轉向柱&X7斜撐 · 5橫1縱粉紅步道 · SUS304護籠A&B）
             </span>
           )}
         </div>
@@ -5815,13 +5853,13 @@ export default function SolarSite3DView({
               <span className="text-slate-400">|</span>
               <span className="text-emerald-400 font-bold">總容量：2,015.475 kWp</span>
             </>
-          ) : productType === 'roof_canopy' && roofCanopySceneMode === 'master_porsche' ? (
+          ) : productType === 'roof_canopy' && roofCanopySceneMode === 'master_porsche' && !customGlbUrl ? (
             <>
-              <span>場域：台南保時捷中心 (52.1m × 47.1m · 雙山形+雙屋突)</span>
+              <span>場域：台南保時捷中心 (52.1m × 44.6m · M型雙山形+雙屋突)</span>
               <span className="text-slate-400">|</span>
-              <span className="text-sky-400">模組：945 片 (屋頂826+屋突119)</span>
+              <span className="text-sky-400">怡和 ED7G54M-MW-430：945 片 (屋頂826+屋突119)</span>
               <span className="text-slate-400">|</span>
-              <span className="text-amber-400 font-bold">總容量：406.35 kWp (430Wp)</span>
+              <span className="text-amber-400 font-bold">總容量：406.35 kWp</span>
             </>
           ) : (
             <>

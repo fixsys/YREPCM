@@ -395,8 +395,8 @@ export const PRODUCT_TEMPLATE_PRESETS: Record<ProductTypeId, ProductTemplatePres
     {
       id: 'tpl_1796027911657_6947',
       productType: 'roof_canopy',
-      label: '模板① 台南保時捷中心 406.35kWp（W型雙山形棚架+雙屋突母版）',
-      badge: '保時捷母版 ①',
+      label: '模板① 台南保時捷中心 406.35kWp（Blender 1:1 簽證圖模型）',
+      badge: 'Blender 1:1 母版 ①',
       siteWidth: 52.1,
       siteLength: 47.1,
       edgeClearance: 0.5,
