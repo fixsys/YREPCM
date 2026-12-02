@@ -126,5 +126,18 @@
     "note": "澎湖後寮國小停車場地面型結構技師簽證圖（全套7頁：停車棚A 26片 + B 34片 = 60片 33kWp、RH200×100鋼構、C150鎂鋁鋅桁條與1000×1000×600基腳配筋）",
     "sizeBytes": 2078425,
     "uploadedAt": "2026-12-02T07:25:00.000Z"
+  },
+  {
+    "id": "custom_gm_houli_structural_full50",
+    "originalName": "台中后里牛稠坑-簽證圖.pdf",
+    "storedFileName": "gm-houli-structural-full50.pdf",
+    "categoryId": "ground_mount",
+    "templateId": "tpl_gm_houli",
+    "templateName": "后里牛稠坑 2,015kWp（山坡地單雙柱）",
+    "folderKey": "2.簽證圖",
+    "subFolder": "",
+    "note": "台中后里牛稠坑段 115-104 地號結構技師簽證設計圖全套 50 頁（M-00~M-38 含 ABCD 四區 468 柱、5,235 片模配、C~H 二次植筋加高柱墩、2150kVA 變電站、MOF 錶箱站與 18×5m 設備掛箱骨架）",
+    "sizeBytes": 20777177,
+    "uploadedAt": "2026-12-02T08:22:00.000Z"
   }
 ]

@@ -324,8 +324,8 @@ export const PRODUCT_TEMPLATE_PRESETS: Record<ProductTypeId, ProductTemplatePres
     {
       id: 'tpl_gm_houli',
       productType: 'ground_mount',
-      label: '模板① 后里牛稠坑山坡地單雙柱母版 (2,015kWp)',
-      badge: '山坡地母版 ①',
+      label: '模板① 后里牛稠坑山坡地單雙柱母版 2,015.475kWp（Blender 1:1 簽證圖模型）',
+      badge: 'Blender 1:1 母版 ①',
       siteWidth: 60.0,
       siteLength: 42.0,
       edgeClearance: 1.2,

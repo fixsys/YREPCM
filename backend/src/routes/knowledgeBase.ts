@@ -173,6 +173,19 @@ const BUILTIN_TEMPLATES: KnowledgeTemplatePack[] = [
 // 隨 Git 倉庫同步之預設上傳檔案索引（當實體檔案存在時自動併入，避免部署端 metadata.json 衝突或遺失）
 const SEEDED_CUSTOM_METADATA: CustomUploadedEntry[] = [
   {
+    id: 'custom_gm_houli_structural_full50',
+    originalName: '台中后里牛稠坑-簽證圖.pdf',
+    storedFileName: 'gm-houli-structural-full50.pdf',
+    categoryId: 'ground_mount',
+    templateId: 'tpl_gm_houli',
+    templateName: '后里牛稠坑 2,015kWp（山坡地單雙柱）',
+    folderKey: '2.簽證圖',
+    subFolder: '',
+    note: '台中后里牛稠坑段 115-104 地號結構技師簽證設計圖全套 50 頁（M-00~M-38 含 ABCD 四區 468 柱、5,235 片模配、C~H 二次植筋加高柱墩、2150kVA 變電站、MOF 錶箱站與 18×5m 設備掛箱骨架）',
+    sizeBytes: 20777177,
+    uploadedAt: '2026-12-02T08:22:00.000Z',
+  },
+  {
     id: 'custom_gm_houliao_structural_0903',
     originalName: '後寮國小地面型-簽證圖0903.pdf',
     storedFileName: 'gm-houliao-structural-0903.pdf',

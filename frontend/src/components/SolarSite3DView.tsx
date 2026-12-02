@@ -64,6 +64,59 @@ function describeBimMember(rawName: string): string {
     return `${rawName} ｜ 基礎底 100mm PC 混凝土打底層 (-600 ~ -700mm · 寬1,200mm) [簽證圖 P.5, P.7]`;
   if (rawName.startsWith('MEP_HL_'))
     return `${rawName} ｜ 30kW 併網型逆變器 / DC&AC 配電箱 / 熱浸鍍鋅線槽`;
+  // 台中后里牛稠坑段 115-104 地號 (5,235片 = 2,015.475kWp · 468柱) 簽證圖 BIM 構件說明
+  if (rawName.startsWith('PV_Mod_HK_ZoneA'))
+    return `${rawName} ｜ A區陡坡順坡8° 茂迪 XN60CD-385-B (1755×1038×40mm · 22桌×8列=1,704片) [簽證圖 M-10, M-12~15]`;
+  if (rawName.startsWith('PV_Mod_HK_ZoneB'))
+    return `${rawName} ｜ B區陡坡順坡8° 茂迪 XN60CD-385-B (1755×1038×40mm · 19桌×8列=1,936片) [簽證圖 M-10, M-17~20]`;
+  if (rawName.startsWith('PV_Mod_HK_ZoneC'))
+    return `${rawName} ｜ C區緩坡朝南5° 茂迪 XN60CD-385-B (1755×1038×40mm · 12桌共1,345片) [簽證圖 M-10, M-22~28]`;
+  if (rawName.startsWith('PV_Mod_HK_ZoneD'))
+    return `${rawName} ｜ D區緩坡朝南5° 茂迪 XN60CD-385-B (1755×1038×40mm · 6桌共250片) [簽證圖 M-10, M-30~32]`;
+  if (rawName.startsWith('STR_HK_SC_ZoneA'))
+    return `${rawName} ｜ A區主鋼柱 SC：RH150×75×5×7 (SN400B · A1~A6 / LINE 1~44 共156柱) [簽證圖 M-11]`;
+  if (rawName.startsWith('STR_HK_SC_ZoneB'))
+    return `${rawName} ｜ B區主鋼柱 SC：RH150×75×5×7 (SN400B · B1~B9 / LINE 45~82 共168柱) [簽證圖 M-16]`;
+  if (rawName.startsWith('STR_HK_SC_ZoneC'))
+    return `${rawName} ｜ C區雙柱階梯鋼柱 SC：RH150×75×5×7 (SN400B · 北高1557/南低789mm · 共116柱) [簽證圖 M-21, M-23]`;
+  if (rawName.startsWith('STR_HK_SC_ZoneD'))
+    return `${rawName} ｜ D區雙柱階梯鋼柱 SC：RH150×75×5×7 (SN400B · D1~D11 / LINE 107~118 共28柱) [簽證圖 M-29, M-31]`;
+  if (rawName.startsWith('STR_HK_SG_Rafters_SteepAB'))
+    return `${rawName} ｜ A/B陡坡區東西向主斜梁 SG：RH150×75×5×7 (SN400B · 順坡8° · L=14.11m~26.465m) [簽證圖 M-13~20]`;
+  if (rawName.startsWith('STR_HK_SG_Rafters_GentleCD'))
+    return `${rawName} ｜ C/D緩坡區南北向主斜梁 SG：RH150×75×5×7 (SN400B · 朝南5° · L=8,815mm) [簽證圖 M-23, M-31]`;
+  if (rawName.startsWith('STR_HK_SB_Purlins'))
+    return `${rawName} ｜ 屋面連續小樑/桁條 SB：C125×50×20×2.3 (A36 · P1/P2 魚尾螺絲接合) [簽證圖 M-08]`;
+  if (rawName.startsWith('STR_HK_Pedestals_CH'))
+    return `${rawName} ｜ 二次植筋加高柱墩 400×400mm (C~H型式 H=530~1,280mm · 8-#4主筋+#4@150箍筋 · 植筋深110mm) [簽證圖 P.39~45]`;
+  if (rawName.startsWith('STR_HK_Rebar_Cutaway'))
+    return `${rawName} ｜ 基腳配筋剖視展示：1000×1000×650mm 雙層 #3(D10)@20cm + 45cm馬凳 + 8-#4加柱植筋 [簽證圖 M-33, P.44]`;
+  if (rawName.startsWith('JOINT_HK_Plates'))
+    return `${rawName} ｜ 柱底板 PL16×175×150 + 柱頂接合板 PL10×151×160 (TYPE-A 4-M12) / PL10×311×160 (TYPE-B 8-M12) [簽證圖 M-08]`;
+  if (rawName.startsWith('JOINT_HK_Grout'))
+    return `${rawName} ｜ 200×200mm 無收縮水泥墩座 (H=50~400mm) [簽證圖 M-08, M-34]`;
+  if (rawName.startsWith('JOINT_HK_AnchorBolts'))
+    return `${rawName} ｜ 柱底 4-M16 化學植筋牙條 (植筋深度 130mm) [簽證圖 M-08, M-34]`;
+  if (rawName.startsWith('ENV_HK_Footings_Steep'))
+    return `${rawName} ｜ 陡坡區重力式獨立基礎 1,000×1,000×650mm (RC 0.65m³/座 · A+B區共324座) [簽證圖 M-05, M-06, M-33]`;
+  if (rawName.startsWith('ENV_HK_Footings_Gentle'))
+    return `${rawName} ｜ 緩坡區重力式獨立基礎 1,000×1,000×650mm (RC 0.65m³/座 · C+D區共144座) [簽證圖 M-04, M-06, M-33]`;
+  if (rawName.startsWith('ENV_HK_RetainingToeWall'))
+    return `${rawName} ｜ 下邊坡底線擋土崁牆 (分隔東側8°陡坡區與西側2°緩坡區) [簽證圖 M-01~M-03]`;
+  if (rawName.startsWith('ENV_HK_OverflowDitch') || rawName.startsWith('ENV_HK_SandbagBund'))
+    return `${rawName} ｜ 地界周圍水保溢水溝與內外雙排沙袋護坡 [簽證圖 M-09]`;
+  if (rawName.startsWith('ENV_HK_HillsideTerrain') || rawName.startsWith('ENV_HK_MaintenanceRoad'))
+    return `${rawName} ｜ 后里區牛稠坑段 115-104 地號山坡地地形 (EL+302.5m ~ EL+308.2m · 全長約380m) [簽證圖 M-07]`;
+  if (rawName.startsWith('MEP_HK_Inverters_16pcs'))
+    return `${rawName} ｜ 雙面掛載 16台 PrimeVOLT PV-125KH-U 變流器 (INV1-1~2-8) + 16座 DC-BOX + 監控箱 [簽證圖 M-37]`;
+  if (rawName.startsWith('MEP_HK_Canopy_'))
+    return `${rawName} ｜ 18.0×5.0m 設備掛箱骨架雙坡鋼棚 (H=3,404mm · RH100×100×6×8 + C125×50 + 6尺鍍鋅菱形網) [簽證圖 M-37~38]`;
+  if (rawName.startsWith('MEP_HK_Substation_2150kVA'))
+    return `${rawName} ｜ 8.95×5.0m 自設變電站 (DS+PT + VCB + 3Φ 2150kVA 升壓變壓器 + AC1 + AC2 · 預計8,500kg) [簽證圖 M-35]`;
+  if (rawName.startsWith('MEP_HK_MeterStation_MOF'))
+    return `${rawName} ｜ 北口 6.4×5.0m 錶箱站體 (DS + MOF計量箱 + LBS) & 5.0×2.0m 台電配電場所基礎 [簽證圖 M-01, M-36]`;
+  if (rawName.startsWith('MEP_HK_CableTrays'))
+    return `${rawName} ｜ #C1/#C2 鋁線槽 300×100mm 與全區交直流主幹線槽 [簽證圖 M-09, M-35]`;
   return rawName;
 }
 
@@ -275,7 +328,7 @@ export default function SolarSite3DView({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xeaf2f8);
-    scene.fog = new THREE.FogExp2(0xeaf2f8, 0.0022);
+    scene.fog = new THREE.FogExp2(0xeaf2f8, 0.00065);
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 2000);
@@ -424,9 +477,9 @@ export default function SolarSite3DView({
     } else if (productType === 'roof_flush' && roofFlushSceneMode === 'master_4bldgs') {
       controlsRef.current.target.set(0, 6.5, 0);
       cameraRef.current.position.set(58, 42, 68);
-    } else if (productType === 'ground_mount' && groundMountSceneMode === 'master_houli') {
-      controlsRef.current.target.set(0, 4.0, -2);
-      cameraRef.current.position.set(86, 56, 98);
+    } else if (productType === 'ground_mount' && groundMountSceneMode === 'master_houli' && !customGlbUrl) {
+      controlsRef.current.target.set(2.0, 3.5, 5.0);
+      cameraRef.current.position.set(-115, 92, 145);
     } else if (productType === 'roof_canopy' && roofCanopySceneMode === 'master_porsche') {
       controlsRef.current.target.set(0, 9.2, 0);
       cameraRef.current.position.set(52, 34, 62);
@@ -455,6 +508,8 @@ export default function SolarSite3DView({
       customGlbUrl ||
       (productType === 'sport_court' && sportCourtSceneMode === 'blender_a5_glb'
         ? '/models/a5_shili_sport_court.glb?v=2'
+        : productType === 'ground_mount' && groundMountSceneMode === 'master_houli'
+        ? '/models/houli_ground_mount_2015kwp.glb?v=1'
         : productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb'
         ? '/models/houliao_ground_carport.glb?v=1'
         : null);
@@ -5063,51 +5118,51 @@ export default function SolarSite3DView({
       return;
     }
 
-    if (productType === 'ground_mount' && groundMountSceneMode === 'master_houli') {
+    if (productType === 'ground_mount' && groundMountSceneMode === 'master_houli' && !customGlbUrl) {
       if (preset === 'gm_array') {
-        // 特寫聚焦於 A/B 單柱順坡構架、C/D 階梯雙柱構架與琥珀橘色 272 座二次植筋加高柱墩
-        controlsRef.current.target.set(16.0, 5.2, -16.0);
-        cameraRef.current.position.set(2.5, 9.2, -4.5);
+        // 特寫聚焦於下邊坡底線擋土崁牆交界：東側 A/B 順坡 8° 單柱排 vs 西側 C/D 朝南 5° 雙柱階梯與 C~H 加高柱墩
+        controlsRef.current.target.set(-4.0, 2.6, 18.0);
+        cameraRef.current.position.set(-34.0, 14.5, 48.0);
         controlsRef.current.update();
         return;
       }
       if (preset === 'gm_canopy') {
-        // 特寫聚焦於中央 18.0×5.0m 設備掛箱站雙坡鋼棚 (16台逆變器 INV1-1~2-8 + 16座DC箱 + 跨路高架線槽橋 V2.0)
-        controlsRef.current.target.set(14.5, 5.6, -2.5);
-        cameraRef.current.position.set(1.5, 10.2, 11.5);
+        // 特寫聚焦於 B 區東側口袋區 18.0×5.0m 設備掛箱骨架雙坡鋼棚 (16台 PV-125KH-U 逆變器 + 16座DC箱 + 監控箱) [M-37]
+        controlsRef.current.target.set(23.3, 5.4, 23.2);
+        cameraRef.current.position.set(9.5, 9.8, 36.5);
         controlsRef.current.update();
         return;
       }
       if (preset === 'gm_substation') {
-        // 特寫聚焦於 8.95×5.0m 22.8kV 升壓站 (AC1/AC2 + 3770A匯流排 + 3Φ 2150kVA 油浸變壓器 + VCB + DS+PT)
-        controlsRef.current.target.set(-12.5, 4.2, -2.5);
-        cameraRef.current.position.set(-4.0, 8.8, 10.5);
+        // 特寫聚焦於 8.95×5.0m 自設變電站 (DS+PT + VCB + 3Φ 2150kVA 變壓器 + AC1 + AC2 + #C1/#C2 300×100鋁線槽) [M-35]
+        controlsRef.current.target.set(23.3, 5.2, 8.2);
+        cameraRef.current.position.set(11.5, 9.2, 18.5);
         controlsRef.current.update();
         return;
       }
       if (preset === 'gm_sw_mof') {
-        // 特寫聚焦於北側入口 6.4×5.0m 開關站 (DS + MOF計量箱 + LBS) 與 5.0×2.0m 台電四路配電場所 + 200m 25kV 高壓埋管
-        controlsRef.current.target.set(-14.0, 5.4, -56.0);
-        cameraRef.current.position.set(-2.5, 10.5, -43.0);
+        // 特寫聚焦於 A 區北口 6.4×5.0m 錶箱站體 (DS + MOF + LBS) 與鄰接 5.0×2.0m 台電配電場所基礎 [M-01, M-36]
+        controlsRef.current.target.set(3.0, 2.8, -211.0);
+        cameraRef.current.position.set(-10.5, 8.5, -196.5);
         controlsRef.current.update();
         return;
       }
       if (preset === 'gm_pond') {
-        // 特寫聚焦於西南側水保滯洪沉砂池與 20 座雙層 RC 溢水牆 (DET-1 Ø135圓孔 × 9 + DET-2 350×180方孔 × 11)
-        controlsRef.current.target.set(-42.0, 1.8, 43.5);
-        cameraRef.current.position.set(-22.0, 11.5, 62.0);
+        // 微距聚焦於 C1/LINE 83 基腳配筋剖視 (#3@20cm雙層鋼筋+馬凳) 與 400×400 C~H 二次植筋加高柱墩 [M-33, P.44~45]
+        controlsRef.current.target.set(-33.0, 0.75, -10.0);
+        cameraRef.current.position.set(-38.2, 2.65, -5.2);
         controlsRef.current.update();
         return;
       }
-      controlsRef.current.target.set(0, 4.0, -2);
+      controlsRef.current.target.set(2.0, 3.5, 5.0);
       if (preset === 'iso') {
-        cameraRef.current.position.set(86, 56, 98);
+        cameraRef.current.position.set(-115, 92, 145);
       } else if (preset === 'front') {
-        cameraRef.current.position.set(4, 34, 122);
+        cameraRef.current.position.set(0, 52, 245);
       } else if (preset === 'side') {
-        cameraRef.current.position.set(126, 32, -2);
+        cameraRef.current.position.set(-175, 58, 5);
       } else if (preset === 'top') {
-        cameraRef.current.position.set(6, 168, -1.99);
+        cameraRef.current.position.set(0, 340, 5.01);
       }
       controlsRef.current.update();
       return;
@@ -5380,14 +5435,21 @@ export default function SolarSite3DView({
               </button>
             </>
           )}
-          {productType === 'ground_mount' && groundMountSceneMode === 'master_houli' && (
+          {productType === 'ground_mount' && groundMountSceneMode === 'master_houli' && !customGlbUrl && (
             <>
               <button
                 type="button"
                 onClick={() => setCameraPreset('gm_array')}
                 className="px-2.5 py-1 rounded bg-amber-500/95 hover:bg-amber-400 text-slate-950 transition-colors font-extrabold cursor-pointer"
               >
-                ⛰️ 單雙柱&272加高柱墩
+                ⛰️ 陡坡8°&緩坡5°交界
+              </button>
+              <button
+                type="button"
+                onClick={() => setCameraPreset('gm_pond')}
+                className="px-2.5 py-1 rounded bg-cyan-400 hover:bg-cyan-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
+              >
+                🧱 C1/83配筋剖視&C~H加柱
               </button>
               <button
                 type="button"
@@ -5401,21 +5463,14 @@ export default function SolarSite3DView({
                 onClick={() => setCameraPreset('gm_substation')}
                 className="px-2.5 py-1 rounded bg-rose-600/95 hover:bg-rose-500 text-white transition-colors font-extrabold cursor-pointer"
               >
-                ⚡ 2150kVA升壓站&跨路橋
+                ⚡ 2150kVA自設變電站
               </button>
               <button
                 type="button"
                 onClick={() => setCameraPreset('gm_sw_mof')}
                 className="px-2.5 py-1 rounded bg-emerald-500/95 hover:bg-emerald-400 text-slate-950 transition-colors font-extrabold cursor-pointer"
               >
-                🔌 開關站(MOF)&台電室
-              </button>
-              <button
-                type="button"
-                onClick={() => setCameraPreset('gm_pond')}
-                className="px-2.5 py-1 rounded bg-cyan-500/95 hover:bg-cyan-400 text-slate-950 transition-colors font-extrabold cursor-pointer"
-              >
-                🌊 滯洪池&DET1/2溢水牆
+                🔌 北口錶箱站體(MOF)
               </button>
             </>
           )}
@@ -5556,11 +5611,12 @@ export default function SolarSite3DView({
                     ? 'bg-emerald-400 text-slate-950'
                     : 'bg-slate-700 text-emerald-300 hover:bg-slate-600'
                 }`}
-                title="切換后里山坡地 2,015.475kWp (5,235片/468柱) 標準母版全景演示 或 參數化單區模擬"
+                title="切換台中后里牛稠坑 2,015.475kWp (5,235片/468柱) Blender 5.3 簽證圖 1:1 模型 或 參數化單區模擬"
               >
+                <Box size={13} />
                 {groundMountSceneMode === 'master_houli'
-                  ? '⛰️ 后里山坡地母版全景 (5,235片)'
-                  : '⛰️ 切換后里山坡地母版'}
+                  ? '🎯 后里牛稠坑Blender 1:1母版 (5,235片)'
+                  : '⛰️ 切換后里牛稠坑Blender母版'}
               </button>
             </>
           )}
@@ -5633,7 +5689,7 @@ export default function SolarSite3DView({
             {productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb'
               ? '停車場車位/P.C.圍牆/18座1000×1000基腳'
               : productType === 'ground_mount'
-              ? '山坡地形/農路/滯洪池溢水牆'
+              ? '山坡地形/468座基腳/擋土崁牆/溢水溝沙袋'
               : productType === 'roof_canopy'
               ? '保時捷2F展間/RFL車道/消防環管/R1F&R2F屋突'
               : '球場/2F校舍/800×700地梁'}
@@ -5715,9 +5771,9 @@ export default function SolarSite3DView({
               （Blender 5.3 簽證圖1:1模型：停車棚A 3.6m跨×26片 + 停車棚B 4.0m跨×34片 · 西高+3.952m單斜6° · RH200×100鋼構 · 6排C150鎂鋁鋅桁條 · 18座1000×1000×600基腳+4-M16錨栓）
             </span>
           )}
-          {productType === 'ground_mount' && groundMountSceneMode === 'master_houli' && (
+          {productType === 'ground_mount' && groundMountSceneMode === 'master_houli' && !customGlbUrl && (
             <span className="ml-2 text-emerald-300 font-bold">
-              （已套用后里牛稠坑母版：A/B順坡單柱+C/D階梯雙柱468柱+272座二次加高柱墩+18×5m掛箱鋼棚16逆變器+2150kVA升壓站+MOF開關站+滯洪池20座溢水牆）
+              （Blender 5.3 簽證圖1:1模型：A/B陡坡8° 324柱[3,640片] + C/D緩坡5° 144柱[1,595片] = 468柱/5,235片 · C~H二次加高柱墩 · 18×5m掛箱鋼棚16逆變器 · 2150kVA變電站 · 北口MOF錶箱站）
             </span>
           )}
           {productType === 'roof_canopy' && roofCanopySceneMode === 'master_porsche' && (
@@ -5751,13 +5807,13 @@ export default function SolarSite3DView({
               <span className="text-slate-400">|</span>
               <span className="text-amber-400 font-bold">總容量：496.78 kWp (&lt;500kW)</span>
             </>
-          ) : productType === 'ground_mount' && groundMountSceneMode === 'master_houli' ? (
+          ) : productType === 'ground_mount' && groundMountSceneMode === 'master_houli' && !customGlbUrl ? (
             <>
-              <span>場域：A/B/C/D 四區山坡地 (17,631 m² · 468柱/272加高墩)</span>
+              <span>場域：后里牛稠坑段115-104 (全長380m · 陡坡324座+緩坡144座=468柱)</span>
               <span className="text-slate-400">|</span>
-              <span className="text-sky-400">模組：5,235 片 (385Wp)</span>
+              <span className="text-sky-400">茂迪 XN60CD-385-B：5,235 片 (385Wp)</span>
               <span className="text-slate-400">|</span>
-              <span className="text-emerald-400 font-bold">總容量：2,015.475 kWp (22.8kV併網)</span>
+              <span className="text-emerald-400 font-bold">總容量：2,015.475 kWp</span>
             </>
           ) : productType === 'roof_canopy' && roofCanopySceneMode === 'master_porsche' ? (
             <>
