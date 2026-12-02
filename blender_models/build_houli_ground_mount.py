@@ -192,6 +192,8 @@ def add_pv_module_to_bm(bm, center: Vector, dir_long: Vector, dir_wide: Vector):
     u = dir_long.normalized()
     v = dir_wide.normalized()
     n = u.cross(v).normalized()
+    if n.z < 0:
+        n = -n
     v = n.cross(u).normalized()
     rot = Matrix((u, v, n)).transposed()
     m = Matrix.Translation(center) @ rot.to_4x4() @ Matrix.Diagonal((MOD_L - 0.020, MOD_W - 0.020, 0.055, 1.0))

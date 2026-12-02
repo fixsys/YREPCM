@@ -582,7 +582,7 @@ export default function SolarSite3DView({
       (productType === 'sport_court' && sportCourtSceneMode === 'blender_a5_glb'
         ? '/models/a5_shili_sport_court.glb?v=2'
         : productType === 'ground_mount' && groundMountSceneMode === 'master_houli'
-        ? '/models/houli_ground_mount_2015kwp.glb?v=2'
+        ? '/models/houli_ground_mount_2015kwp.glb?v=3'
         : productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb'
         ? '/models/houliao_ground_carport.glb?v=1'
         : productType === 'roof_canopy' && roofCanopySceneMode === 'master_porsche'
