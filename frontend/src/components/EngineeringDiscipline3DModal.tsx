@@ -1,7 +1,30 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { X, Eye, RotateCcw, Play, Pause, Layers, CheckCircle2, Box, Upload, FolderOpen, Maximize2, Minimize2 } from 'lucide-react';
+
+function describeCivilF1Member(rawName: string): string {
+  if (!rawName) return '';
+  if (rawName.startsWith('STEP1_ExcavationPit')) return '開挖底面 GL-1300mm（總開挖深度 1.3m，放樣墨線基準）';
+  if (rawName.startsWith('STEP1_PC_Blinding')) return '100mm 厚 PC 混凝土打底層（GL-1300 ~ GL-1200mm，寬 2,200×2,200mm）';
+  if (rawName.startsWith('STEP2_Rebar_Footing_Bot')) return '基礎底版下層獨立地網：#4@15（1,900×1,900mm 雙向 13×13 支，橫筋在下、縱筋疊上）';
+  if (rawName.startsWith('STEP2_Rebar_Footing_Top')) return '基礎底版上層獨立地網：#4@15（1,900×1,900mm 雙向 13×13 支，上下層分離不互連）';
+  if (rawName.startsWith('STEP3_Rebar_ColMain')) return '柱墩主筋：#6 鋼筋 16 支（600×600mm 周界每邊 5 支，底端向外 90° 彎折 300mm 落地錨定）';
+  if (rawName.startsWith('STEP3_Rebar_ColHoops')) return '柱墩外箍筋：#4 鋼筋 5 支（4@150=600mm，左上角雙 135° 耐震標準彎鉤）';
+  if (rawName.startsWith('STEP3_Rebar_ColTies')) return '柱墩耐震繫筋：#3 鋼筋 30 支（每層橫3+縱3 × 5層，一端 135° 斜鉤、另一端 90° 直角鉤包絡主筋）';
+  if (rawName.startsWith('STEP4_AnchorBolts')) return 'A.B 8-M25 L=600 預埋基礎螺栓（孔距 200×200mm 周界 8 支，含底部 90° 彎鉤＋雙六角螺帽華司）';
+  if (rawName.startsWith('STEP4_RC_Footing')) return '第一階段 RC 基礎底版：2,000×2,000×300mm（GL-1200 ~ GL-900mm，保護層 50mm）';
+  if (rawName.startsWith('STEP5_RC_Pedestal')) return '第二階段 RC 柱墩：700×700×700mm（GL-900 ~ GL-200mm，保護層 50mm）';
+  if (rawName.startsWith('STEP6_Grout_NonShrink')) return '5CM 無收縮水泥砂漿墊層（GL-200 ~ GL-150mm）';
+  if (rawName.startsWith('STEP6_Steel_BasePlate')) return '柱底板：PL-19×500×500mm（GL-150 ~ GL-131mm，8 孔螺栓定位）';
+  if (rawName.startsWith('STEP6_Steel_Stiffeners')) return '柱底加勁板：PL12 加勁肋 8 片（對齊 144+212+144 與 100+300+100）';
+  if (rawName.startsWith('STEP6_Steel_Column')) return '主鋼柱：RH300×300×10×15（自 GL-131 柱底板穿出 GL+0 地面）';
+  if (rawName.startsWith('STEP7_Backfill')) return '土方回填夯實至 GL+0 地面完成面（完工狀態）';
+  return rawName;
+}
 
 export type EngineeringDisciplineId = 'CIVIL' | 'STEEL' | 'MEP';
 
@@ -254,6 +277,8 @@ export default function EngineeringDiscipline3DModal({
   const [isPlayingSteps, setIsPlayingSteps] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [cssFullscreenFallback, setCssFullscreenFallback] = useState<boolean>(false);
+  const [selectedCivilMember, setSelectedCivilMember] = useState<string>('');
+  const [civilGlbLoading, setCivilGlbLoading] = useState<boolean>(false);
 
   const viewportWrapRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -262,6 +287,7 @@ export default function EngineeringDiscipline3DModal({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const groupRef = useRef<THREE.Group | null>(null);
+  const civilGlbCacheRef = useRef<THREE.Group | null>(null);
   const animRef = useRef<number>(0);
 
   const currentMeta =
@@ -288,9 +314,14 @@ export default function EngineeringDiscipline3DModal({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
+
+    const pmremGen = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmremGen.fromScene(new RoomEnvironment(), 0.04).texture;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -299,6 +330,28 @@ export default function EngineeringDiscipline3DModal({
     controls.autoRotateSpeed = 1.2;
     controls.target.set(0, 2.5, 0);
     controlsRef.current = controls;
+
+    // 點擊 3D 構件檢視《基礎鋼筋綁紮示意圖(F1)》詳細規格
+    const raycaster = new THREE.Raycaster();
+    const downPos = new THREE.Vector2();
+    const onPointerDown = (ev: PointerEvent) => downPos.set(ev.clientX, ev.clientY);
+    const onPointerUp = (ev: PointerEvent) => {
+      if (Math.hypot(ev.clientX - downPos.x, ev.clientY - downPos.y) > 5) return;
+      if (!rendererRef.current || !cameraRef.current || !groupRef.current) return;
+      const rect = rendererRef.current.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((ev.clientX - rect.left) / rect.width) * 2 - 1,
+        -((ev.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(ndc, cameraRef.current);
+      const hits = raycaster.intersectObjects(groupRef.current.children, true);
+      const hit = hits.find(h => h.object.visible && h.object.name && h.object.name.startsWith('STEP'));
+      if (hit) {
+        setSelectedCivilMember(describeCivilF1Member(hit.object.name));
+      }
+    };
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
 
     scene.add(new THREE.AmbientLight(0xffffff, 0.85));
     const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 0.55);
@@ -351,10 +404,13 @@ export default function EngineeringDiscipline3DModal({
     animate();
 
     return () => {
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('resize', handleResize);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       resizeObserver.disconnect();
       cancelAnimationFrame(animRef.current);
+      pmremGen.dispose();
       controls.dispose();
       renderer.dispose();
     };
@@ -405,12 +461,98 @@ export default function EngineeringDiscipline3DModal({
     while (group.children.length > 0) {
       const child = group.children[0] as any;
       group.remove(child);
-      if (child.geometry) child.geometry.dispose();
+      if (child !== civilGlbCacheRef.current && child.geometry) {
+        child.geometry.dispose();
+      }
     }
 
     const expOffset = explodedView ? 1.8 : 0;
 
     if (activeDiscipline === 'CIVIL') {
+      // ★ 載入 Blender 5.3 依《基礎鋼筋綁紮示意圖.pdf (F1)》1:1 精細建模之真實 .glb 模型
+      // 完整對應 Step 1 ~ Step 7 由下而上工序動畫、X-Ray 半透明混凝土透視與垂直分層爆炸演示！
+      const S = 2.0; // 1m = 2.0 Three.js 單位，與 GL+0 (Y=0) 地面網格完美對齊
+      const applyCivilVisualState = (root: THREE.Group) => {
+        root.scale.set(S, S, S);
+        root.traverse(obj => {
+          const nm = obj.name || '';
+          const stepMatch = nm.match(/^STEP(\d)_/);
+          if (stepMatch) {
+            const st = Number(stepMatch[1]);
+            obj.visible = st <= civilStep;
+            // 垂直分層爆炸演示偏移（以原始 Blender 座標偏移 Y 軸）
+            if (obj.userData.baseY === undefined) {
+              obj.userData.baseY = obj.position.y;
+            }
+            const layerLift = explodedView ? (st - 1) * 0.28 : 0;
+            obj.position.y = (obj.userData.baseY as number) + layerLift;
+          }
+          if ((obj as THREE.Mesh).isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            const isConcreteOrSoil = nm.includes('_RC_') || nm.includes('Backfill');
+            if (isConcreteOrSoil) {
+              const mat = (obj as THREE.Mesh).material as THREE.MeshStandardMaterial;
+              if (mat) {
+                mat.transparent = true;
+                mat.opacity = nm.includes('Backfill')
+                  ? (xrayMode ? 0.16 : 0.48)
+                  : (xrayMode ? 0.24 : 0.88);
+                mat.depthWrite = !xrayMode;
+                mat.needsUpdate = true;
+              }
+            }
+          }
+        });
+      };
+
+      // GL+0 (G0) 地面參考外框線 (Y = 0)
+      const gl0Box = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(5.6, 0.01, 5.6)),
+        new THREE.LineBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.85 })
+      );
+      gl0Box.position.set(0, 0.005, 0);
+      group.add(gl0Box);
+
+      if (civilGlbCacheRef.current) {
+        applyCivilVisualState(civilGlbCacheRef.current);
+        group.add(civilGlbCacheRef.current);
+        return;
+      }
+
+      let cancelled = false;
+      setCivilGlbLoading(true);
+      const dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+      const gltfLoader = new GLTFLoader();
+      gltfLoader.setDRACOLoader(dracoLoader);
+
+      gltfLoader.load(
+        '/models/civil_f1_foundation.glb?v=1',
+        gltf => {
+          if (cancelled) return;
+          setCivilGlbLoading(false);
+          const root = gltf.scene;
+          civilGlbCacheRef.current = root;
+          applyCivilVisualState(root);
+          if (groupRef.current) {
+            groupRef.current.add(root);
+          }
+        },
+        undefined,
+        err => {
+          console.error('Failed to load civil_f1_foundation.glb:', err);
+          if (!cancelled) setCivilGlbLoading(false);
+        }
+      );
+
+      return () => {
+        cancelled = true;
+        dracoLoader.dispose();
+      };
+    }
+
+    if (false && activeDiscipline === 'CIVIL') {
       // =======================================================================
       // 🧱 1. 土木與基礎工程 3D 演示 — 1:1 嚴格依據《基礎鋼筋綁紮示意圖.pdf (F1)》建模
       //   (單位換算：1m = 2.0 3D 單位，讓鋼筋籠細節在視窗中極致清晰呈現)
@@ -1721,7 +1863,10 @@ export default function EngineeringDiscipline3DModal({
             {activeDiscipline === 'CIVIL' && (
               <div className="absolute top-14 left-3 right-3 z-10 bg-slate-900/90 backdrop-blur-md text-white p-2.5 rounded-xl border border-amber-500/40 shadow-lg space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded bg-orange-400 text-slate-950 font-black text-[11px]">
+                      🎯 Blender 5.3 1:1 精細模型
+                    </span>
                     <span className="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-black text-[11px]">
                       由下而上施工演示 ({civilStep}/7)
                     </span>
@@ -1795,15 +1940,40 @@ export default function EngineeringDiscipline3DModal({
               </div>
             )}
 
+            {/* Clicked BIM Member Info / Loading Toast for CIVIL */}
+            {activeDiscipline === 'CIVIL' && (civilGlbLoading || selectedCivilMember) && (
+              <div className="absolute bottom-14 left-3 z-10 pointer-events-auto flex items-center gap-2 bg-slate-900/95 backdrop-blur-md text-white px-3.5 py-2 rounded-lg border border-amber-400/70 shadow-xl text-xs max-w-[92%]">
+                {civilGlbLoading ? (
+                  <span className="text-amber-300 font-bold animate-pulse">
+                    正在載入 Blender 5.3 F1 基礎鋼筋籠 1:1 模型 (.glb)...
+                  </span>
+                ) : (
+                  <>
+                    <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-extrabold shrink-0">
+                      F1 構件規格
+                    </span>
+                    <span className="font-bold text-sky-300">{selectedCivilMember}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCivilMember('')}
+                      className="ml-1 text-slate-400 hover:text-white cursor-pointer shrink-0"
+                    >
+                      ✕
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+
             {/* Color Legend Overlay at Bottom */}
             <div className="absolute bottom-3 left-3 right-3 z-10 bg-slate-900/85 backdrop-blur-md text-slate-200 px-3.5 py-2 rounded-xl border border-slate-700/80 text-xs flex flex-wrap items-center justify-between gap-2 pointer-events-none">
               {activeDiscipline === 'CIVIL' && (
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-xs bg-emerald-600 inline-block" /> 底版下層 + 上層 (雙層) #4@15 鋼筋地網
+                    <span className="w-3 h-3 rounded-xs bg-emerald-500 inline-block" /> 底版下層 + 上層 (雙層) #4@15 鋼筋地網
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-xs bg-sky-400 inline-block" /> #6 柱墩主筋 (16支)
+                    <span className="w-3 h-3 rounded-xs bg-amber-500 inline-block" /> #6 柱墩主筋 (16支)
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="w-3 h-3 rounded-xs bg-red-500 inline-block" /> #4 箍筋 (5支, 4@150=600)
@@ -1815,7 +1985,7 @@ export default function EngineeringDiscipline3DModal({
                     <span className="w-3 h-3 rounded-xs bg-yellow-400 inline-block" /> A.B 8-M25 L=600 基礎螺栓
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-xs bg-green-400 inline-block" /> GL+0 (G0) 地面基準面 (Y=0)
+                    <span className="w-3 h-3 rounded-xs bg-green-400 inline-block" /> GL+0 地面基準（點擊構件可查規格）
                   </span>
                 </div>
               )}
