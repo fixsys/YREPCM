@@ -29,10 +29,14 @@ const storage = multer.diskStorage({
 });
 const upload = multer({ storage: storage });
 
+export const TOC_APPROVED_CATEGORY = '__TOC_APPROVED_PDF__';
+const TOC_TEMPLATE_DOCX_PATH = path.resolve(__dirname, '../../assets/目錄核定表.docx');
+const getTocStateKey = (projectId: string) => `toc_approval_state_${projectId}`;
+
 export const EXECUTION_BOOK_ITEMS = [
   { indexLabel: '一', category: '合約', departments: ['業務部', '法務部'], legacyAliases: ['合約', '一、合約'] },
   { indexLabel: '二', category: '預算書', departments: ['預算組'], legacyAliases: ['預算書', '二、預算書'] },
-  { indexLabel: '三', category: '施工計畫', departments: ['工務部', '工務部'], legacyAliases: ['施工計畫', '三、施工計畫', '施工規範', '施工進度表', '施工品檢表'] },
+  { indexLabel: '三', category: '施工計畫', departments: ['工務部'], legacyAliases: ['施工計畫', '三、施工計畫', '施工規範', '施工進度表', '施工品檢表'] },
   { indexLabel: '四', category: '採購計畫', departments: ['採購'], legacyAliases: ['採購計畫', '四、採購計畫', '追加項目'] },
   { indexLabel: '五', category: '結構計算書', departments: ['工務部'], legacyAliases: ['結構計算書', '五、結構計算書', '結構計算書及圖說'] },
   { indexLabel: '六', category: '加工圖面', departments: ['設計部'], legacyAliases: ['加工圖面', '六、加工圖面'] },
@@ -41,12 +45,15 @@ export const EXECUTION_BOOK_ITEMS = [
   { indexLabel: '九', category: '內部異常單', departments: [''], legacyAliases: ['內部異常單', '八、內部異常單', '九、內部異常單'] },
 ];
 
-// Get files for project
+// Get files for project (excluding internal signed TOC record)
 router.get('/', authenticateToken, async (req: AuthRequest, res) => {
   try {
     const projectId = req.params.projectId as string;
     const files = await prisma.projectFile.findMany({
-      where: { project_id: projectId },
+      where: {
+        project_id: projectId,
+        category: { not: TOC_APPROVED_CATEGORY },
+      },
       include: {
         uploader: {
           select: {
@@ -62,6 +69,200 @@ router.get('/', authenticateToken, async (req: AuthRequest, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: '獲取檔案失敗' });
+  }
+});
+
+// Get 目錄核定表 approval status & uploaded signed scan info
+router.get('/toc-approval', authenticateToken, async (req: AuthRequest, res) => {
+  try {
+    const projectId = req.params.projectId as string;
+    const [setting, approvedFile] = await Promise.all([
+      prisma.systemSetting.findUnique({ where: { key: getTocStateKey(projectId) } }),
+      prisma.projectFile.findFirst({
+        where: { project_id: projectId, category: TOC_APPROVED_CATEGORY },
+        include: {
+          uploader: {
+            select: {
+              id: true,
+              name: true,
+              department: { select: { name: true } },
+            },
+          },
+        },
+        orderBy: { uploaded_at: 'desc' },
+      }),
+    ]);
+
+    let parsed: any = {};
+    if (setting?.value) {
+      try {
+        parsed = JSON.parse(setting.value);
+      } catch {
+        parsed = {};
+      }
+    }
+
+    let status: 'NONE' | 'PENDING_UPLOAD' | 'APPROVED' = 'NONE';
+    if (approvedFile) {
+      status = 'APPROVED';
+    } else if (parsed.status === 'PENDING_UPLOAD') {
+      status = 'PENDING_UPLOAD';
+    }
+
+    res.json({
+      status,
+      initiatedBy: parsed.initiatedBy || null,
+      initiatedAt: parsed.initiatedAt || null,
+      approvedFile: approvedFile || null,
+    });
+  } catch (error) {
+    console.error('Get toc-approval error:', error);
+    res.status(500).json({ error: '讀取目錄核定狀態失敗' });
+  }
+});
+
+// Helper to stream 目錄核定表.docx
+async function streamTocTemplateDocx(projectId: string, res: any) {
+  if (!fs.existsSync(TOC_TEMPLATE_DOCX_PATH)) {
+    return res.status(404).json({ error: '找不到目錄核定表範本檔案 (目錄核定表.docx)' });
+  }
+  const project = await prisma.project.findUnique({
+    where: { id: projectId },
+    select: { project_code: true, name: true },
+  });
+  const prefix = project?.project_code ? `${project.project_code}_` : '';
+  const downloadName = encodeURIComponent(`${prefix}目錄核定表.docx`);
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  );
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${downloadName}`);
+  fs.createReadStream(TOC_TEMPLATE_DOCX_PATH).pipe(res);
+}
+
+// Step 1: Click "核定" -> switch status to "PENDING_UPLOAD" (待核定上傳) and download 目錄核定表.docx
+router.post('/toc-approval/start', authenticateToken, async (req: AuthRequest, res) => {
+  if (!req.user) return res.status(401).json({ error: '未授權' });
+  try {
+    const projectId = req.params.projectId as string;
+    const existingApproved = await prisma.projectFile.findFirst({
+      where: { project_id: projectId, category: TOC_APPROVED_CATEGORY },
+    });
+
+    if (!existingApproved) {
+      const statePayload = JSON.stringify({
+        status: 'PENDING_UPLOAD',
+        initiatedBy: (req.user as any).name || req.user.id,
+        initiatedAt: new Date().toISOString(),
+      });
+      await prisma.systemSetting.upsert({
+        where: { key: getTocStateKey(projectId) },
+        update: { value: statePayload, description: '開案執行書目錄核定狀態' },
+        create: {
+          key: getTocStateKey(projectId),
+          value: statePayload,
+          description: '開案執行書目錄核定狀態',
+        },
+      });
+    }
+
+    await streamTocTemplateDocx(projectId, res);
+  } catch (error) {
+    console.error('Start toc-approval error:', error);
+    res.status(500).json({ error: '啟動目錄核定並下載範本失敗' });
+  }
+});
+
+// Re-download blank 目錄核定表.docx anytime without changing status
+router.get('/toc-approval/template', authenticateToken, async (req: AuthRequest, res) => {
+  try {
+    const projectId = req.params.projectId as string;
+    await streamTocTemplateDocx(projectId, res);
+  } catch (error) {
+    console.error('Download toc-approval template error:', error);
+    res.status(500).json({ error: '下載目錄核定表範本失敗' });
+  }
+});
+
+// Step 2: Upload signed & scanned 目錄核定表 PDF -> auto transition to "APPROVED" (已核定)
+router.post('/toc-approval/upload', authenticateToken, upload.single('file'), async (req: AuthRequest, res) => {
+  if (!req.user) return res.status(401).json({ error: '未授權' });
+  const projectId = req.params.projectId as string;
+  const file = req.file;
+  if (!file) {
+    return res.status(400).json({ error: '請選擇已簽名之目錄核定表掃描檔 (PDF 或圖檔)' });
+  }
+
+  const ext = path.extname(file.originalname || file.filename).toLowerCase();
+  if (!['.pdf', '.png', '.jpg', '.jpeg', '.webp'].includes(ext)) {
+    const tmpDisk = path.join(uploadDir, file.filename);
+    if (fs.existsSync(tmpDisk)) fs.unlinkSync(tmpDisk);
+    return res.status(400).json({ error: '僅支援上傳 PDF 掃描檔或圖片格式 (.pdf / .jpg / .png)' });
+  }
+
+  try {
+    // 移除先前舊版已核定掃描檔，確保單一最新核定目錄
+    const oldFiles = await prisma.projectFile.findMany({
+      where: { project_id: projectId, category: TOC_APPROVED_CATEGORY },
+    });
+    for (const old of oldFiles) {
+      const oldDisk = path.join(__dirname, '../../', old.file_path);
+      if (fs.existsSync(oldDisk)) {
+        try {
+          fs.unlinkSync(oldDisk);
+        } catch {
+          // ignore unlink error
+        }
+      }
+    }
+    if (oldFiles.length > 0) {
+      await prisma.projectFile.deleteMany({
+        where: { project_id: projectId, category: TOC_APPROVED_CATEGORY },
+      });
+    }
+
+    const created = await prisma.projectFile.create({
+      data: {
+        project_id: projectId,
+        category: TOC_APPROVED_CATEGORY,
+        file_name: file.originalname,
+        file_path: `/uploads/projects/${file.filename}`,
+        uploaded_by: req.user.id,
+      },
+      include: {
+        uploader: {
+          select: {
+            id: true,
+            name: true,
+            department: { select: { name: true } },
+          },
+        },
+      },
+    });
+
+    const statePayload = JSON.stringify({
+      status: 'APPROVED',
+      approvedFileId: created.id,
+      approvedBy: created.uploader?.name || req.user.id,
+      approvedAt: new Date().toISOString(),
+    });
+    await prisma.systemSetting.upsert({
+      where: { key: getTocStateKey(projectId) },
+      update: { value: statePayload, description: '開案執行書目錄核定狀態' },
+      create: {
+        key: getTocStateKey(projectId),
+        value: statePayload,
+        description: '開案執行書目錄核定狀態',
+      },
+    });
+
+    res.json({
+      status: 'APPROVED',
+      approvedFile: created,
+    });
+  } catch (error) {
+    console.error('Upload toc-approval error:', error);
+    res.status(500).json({ error: '上傳已簽名目錄核定表失敗' });
   }
 });
 
@@ -340,8 +541,15 @@ router.get('/export-pdf', authenticateToken, async (req: AuthRequest, res) => {
       }
     };
 
-    // 1. Render Cover Page (執行書封面v3.docx) + TOC Page (新目錄v7.docx)
-    const coverAndTocHtml = `
+    // 檢查是否已有上傳完成簽核之「目錄核定表」掃描檔
+    const approvedTocFile = [...files].reverse().find(f => f.category === TOC_APPROVED_CATEGORY);
+    const approvedTocDiskPath = approvedTocFile
+      ? path.join(__dirname, '../../', approvedTocFile.file_path)
+      : '';
+    const hasSignedTocFile = Boolean(approvedTocDiskPath && fs.existsSync(approvedTocDiskPath));
+
+    // 1. Render Cover Page (執行書封面v3.docx) + (若尚未核定則附加預設 TOC Page)
+    const buildFrontMatterHtml = (includeDefaultToc: boolean) => `
       <!DOCTYPE html>
       <html lang="zh-TW">
       <head>
@@ -459,7 +667,7 @@ router.get('/export-pdf', authenticateToken, async (req: AuthRequest, res) => {
       </head>
       <body>
         <!-- Page 1: Cover Page -->
-        <div class="page">
+        <div class="page" style="${includeDefaultToc ? '' : 'page-break-after: avoid;'}">
           <div class="cover-container">
             <div class="cover-top-box">
               <div class="cover-main-title">元融集團開案執行書</div>
@@ -473,7 +681,9 @@ router.get('/export-pdf', authenticateToken, async (req: AuthRequest, res) => {
             <div class="cover-version">${escapeHtml(versionDateStr)}</div>
           </div>
         </div>
-
+        ${
+          includeDefaultToc
+            ? `
         <!-- Page 2: Table of Contents -->
         <div class="page" style="page-break-after: avoid;">
           <div class="toc-container">
@@ -498,13 +708,79 @@ router.get('/export-pdf', authenticateToken, async (req: AuthRequest, res) => {
               </tbody>
             </table>
           </div>
-        </div>
+        </div>`
+            : ''
+        }
       </body>
       </html>
     `;
 
-    updateProgress(14, '正在產生「開案執行書封面」與「目錄頁」...', `${project.project_code} - ${project.name}`, -1);
-    await appendHtmlPagesToPdf(coverAndTocHtml);
+    if (hasSignedTocFile && approvedTocFile) {
+      updateProgress(12, '正在產生「開案執行書封面」...', `${project.project_code} - ${project.name}`, -1);
+      await appendHtmlPagesToPdf(buildFrontMatterHtml(false));
+
+      updateProgress(
+        16,
+        '正在套用「已簽名目錄核定表」作為執行書目錄頁...',
+        approvedTocFile.file_name,
+        -1
+      );
+      let insertedSignedToc = false;
+      const tocExt = path.extname(approvedTocFile.file_name || approvedTocFile.file_path).toLowerCase();
+
+      if (tocExt === '.pdf') {
+        try {
+          const tocBytes = fs.readFileSync(approvedTocDiskPath);
+          const signedTocPdf = await PDFDocument.load(tocBytes, { ignoreEncryption: true });
+          const copiedTocPages = await mergedPdf.copyPages(signedTocPdf, signedTocPdf.getPageIndices());
+          copiedTocPages.forEach(p => mergedPdf.addPage(p));
+          insertedSignedToc = true;
+        } catch (tocErr) {
+          console.error('Failed to merge signed TOC PDF, falling back to image/default TOC:', tocErr);
+        }
+      } else if (['.png', '.jpg', '.jpeg', '.webp'].includes(tocExt)) {
+        try {
+          const imgBytes = fs.readFileSync(approvedTocDiskPath);
+          const mimeMap: Record<string, string> = {
+            '.png': 'image/png',
+            '.jpg': 'image/jpeg',
+            '.jpeg': 'image/jpeg',
+            '.webp': 'image/webp',
+          };
+          const dataUri = `data:${mimeMap[tocExt] || 'image/jpeg'};base64,${imgBytes.toString('base64')}`;
+          const signedImgHtml = `
+            <!DOCTYPE html>
+            <html lang="zh-TW">
+            <head>
+              <meta charset="UTF-8" />
+              <style>
+                @page { size: A4 portrait; margin: 0; }
+                body { margin: 0; padding: 0; width: 210mm; height: 297mm; display: flex; align-items: center; justify-content: center; background: #fff; }
+                img { width: 100%; height: 100%; object-fit: contain; }
+              </style>
+            </head>
+            <body><img src="${dataUri}" alt="已簽名目錄核定表" /></body>
+            </html>
+          `;
+          await appendHtmlPagesToPdf(signedImgHtml);
+          insertedSignedToc = true;
+        } catch (imgTocErr) {
+          console.error('Failed to embed signed TOC image:', imgTocErr);
+        }
+      }
+
+      if (!insertedSignedToc) {
+        // Fallback if uploaded file was corrupted
+        const fallbackTocHtml = buildFrontMatterHtml(true).replace(
+          /<!-- Page 1: Cover Page -->[\s\S]*?<!-- Page 2: Table of Contents -->/,
+          '<!-- Page 2: Table of Contents -->'
+        );
+        await appendHtmlPagesToPdf(fallbackTocHtml);
+      }
+    } else {
+      updateProgress(14, '正在產生「開案執行書封面」與「目錄頁」...', `${project.project_code} - ${project.name}`, -1);
+      await appendHtmlPagesToPdf(buildFrontMatterHtml(true));
+    }
 
     // 2. For each item in EXECUTION_BOOK_ITEMS order:
     //    Insert Section Divider Page (matching 新目錄v7.docx 標楷體 100pt centered) + Uploaded Files

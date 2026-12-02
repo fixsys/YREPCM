@@ -370,6 +370,19 @@ const ProjectDetails = () => {
   const [dragOverCategory, setDragOverCategory] = useState<string | null>(null);
   const [moveBannerMsg, setMoveBannerMsg] = useState<string>('');
 
+  // 開案執行書「目錄核定表」三階段狀態 (NONE: 核定 -> PENDING_UPLOAD: 待核定上傳 -> APPROVED: 已核定)
+  const [tocApproval, setTocApproval] = useState<{
+    status: 'NONE' | 'PENDING_UPLOAD' | 'APPROVED';
+    initiatedBy?: string | null;
+    initiatedAt?: string | null;
+    approvedFile?: any | null;
+  }>({ status: 'NONE', approvedFile: null });
+  const [isStartingTocApproval, setIsStartingTocApproval] = useState(false);
+  const [isTocUploadModalOpen, setIsTocUploadModalOpen] = useState(false);
+  const [tocSignedFile, setTocSignedFile] = useState<File | null>(null);
+  const [isUploadingTocSigned, setIsUploadingTocSigned] = useState(false);
+  const [tocUploadError, setTocUploadError] = useState('');
+
   const canManageExecutionBookFiles = Boolean(
     (user?.level && user.level >= 50) || user?.role === 'SystemAdmin'
   );
@@ -408,13 +421,14 @@ const ProjectDetails = () => {
 
   const fetchData = async () => {
     try {
-      const [projectRes, toolboxRes, laborRes, tasksRes, contribRes, filesRes, tplRes, wfRes] = await Promise.all([
+      const [projectRes, toolboxRes, laborRes, tasksRes, contribRes, filesRes, tocApprovalRes, tplRes, wfRes] = await Promise.all([
         axios.get(`/api/projects/${id}`, { headers: { Authorization: `Bearer ${token}` } }),
         axios.get(`/api/toolbox-meetings?project_id=${id}`, { headers: { Authorization: `Bearer ${token}` } }),
         axios.get(`/api/labor-reports?project_id=${id}`, { headers: { Authorization: `Bearer ${token}` } }),
         axios.get(`/api/tasks?project_id=${id}`, { headers: { Authorization: `Bearer ${token}` } }),
         axios.get(`/api/projects/${id}/contribution`, { headers: { Authorization: `Bearer ${token}` } }).catch(() => ({ data: null })),
         axios.get(`/api/projects/${id}/files`, { headers: { Authorization: `Bearer ${token}` } }).catch(() => ({ data: [] })),
+        axios.get(`/api/projects/${id}/files/toc-approval`, { headers: { Authorization: `Bearer ${token}` } }).catch(() => ({ data: { status: 'NONE', approvedFile: null } })),
         axios.get(`/api/workflows/templates`, { headers: { Authorization: `Bearer ${token}` } }).catch(() => ({ data: [] })),
         axios.get(`/api/projects/${id}/workflow`, { headers: { Authorization: `Bearer ${token}` } }).catch(() => ({ data: null }))
       ]);
@@ -429,6 +443,9 @@ const ProjectDetails = () => {
       setTasks(tasksRes.data);
       setContributionData(contribRes.data);
       setProjectFiles(filesRes.data);
+      if (tocApprovalRes?.data) {
+        setTocApproval(tocApprovalRes.data);
+      }
       setTemplates(tplRes.data || []);
       setProjectWorkflow(wfRes.data);
       
@@ -601,6 +618,100 @@ const ProjectDetails = () => {
     setUploadFiles([]);
     setFileSubmitError('');
     setIsFileModalOpen(true);
+  };
+
+  // Step 1: 按下「核定」-> 狀態變更為「待核定上傳」並自動下載 目錄核定表.docx
+  const handleStartTocApproval = async () => {
+    if (!id || isStartingTocApproval) return;
+    setIsStartingTocApproval(true);
+    try {
+      const response = await axios.post(
+        `/api/projects/${id}/files/toc-approval/start`,
+        {},
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          responseType: 'blob',
+        }
+      );
+      const blob = new Blob([response.data], {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${project?.project_code || 'Project'}_目錄核定表.docx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+
+      setTocApproval(prev => ({
+        ...prev,
+        status: prev.approvedFile ? 'APPROVED' : 'PENDING_UPLOAD',
+      }));
+      setMoveBannerMsg(
+        '已下載「目錄核定表.docx」！請交由各部門人員簽名並掃描成 PDF 後，點擊「待核定上傳」完成歸檔。'
+      );
+    } catch (error: any) {
+      alert('下載目錄核定表失敗，請稍後再試');
+    } finally {
+      setIsStartingTocApproval(false);
+    }
+  };
+
+  const handleRedownloadTocTemplate = async () => {
+    if (!id) return;
+    try {
+      const response = await axios.get(`/api/projects/${id}/files/toc-approval/template`, {
+        headers: { Authorization: `Bearer ${token}` },
+        responseType: 'blob',
+      });
+      const blob = new Blob([response.data], {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${project?.project_code || 'Project'}_目錄核定表.docx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch {
+      alert('下載空白目錄核定表失敗');
+    }
+  };
+
+  // Step 2: 按下「待核定上傳」並上傳簽名掃描檔 -> 自動變為「已核定」
+  const handleUploadSignedToc = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!id) return;
+    if (!tocSignedFile) {
+      setTocUploadError('請選擇已簽名掃描之 PDF 檔案');
+      return;
+    }
+    setTocUploadError('');
+    setIsUploadingTocSigned(true);
+    const formData = new FormData();
+    formData.append('file', tocSignedFile);
+    try {
+      const res = await axios.post(`/api/projects/${id}/files/toc-approval/upload`, formData, {
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' },
+      });
+      setTocApproval({
+        status: 'APPROVED',
+        approvedFile: res.data.approvedFile,
+      });
+      setTocSignedFile(null);
+      setIsTocUploadModalOpen(false);
+      setMoveBannerMsg(
+        `已完成簽名目錄核定表「${res.data.approvedFile?.file_name || ''}」上傳！匯出整份執行書 PDF 時將自動替換目錄頁。`
+      );
+    } catch (error: any) {
+      setTocUploadError(error.response?.data?.error || '上傳目錄核定表失敗');
+    } finally {
+      setIsUploadingTocSigned(false);
+    }
   };
 
   const handleExportExecutionBookPdf = async () => {
@@ -1432,23 +1543,131 @@ const ProjectDetails = () => {
                     </p>
                   )}
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  {tocApproval.status === 'NONE' && (
+                    <button
+                      type="button"
+                      onClick={handleStartTocApproval}
+                      disabled={isStartingTocApproval}
+                      className="bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-bold shadow-sm transition-colors cursor-pointer"
+                      title="點擊後變更為「待核定上傳」並自動下載目錄核定表.docx"
+                    >
+                      <FileText size={16} />
+                      {isStartingTocApproval ? '下載中...' : '核定'}
+                    </button>
+                  )}
+                  {tocApproval.status === 'PENDING_UPLOAD' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTocUploadError('');
+                        setTocSignedFile(null);
+                        setIsTocUploadModalOpen(true);
+                      }}
+                      className="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-bold shadow-sm ring-2 ring-amber-200 transition-colors cursor-pointer"
+                      title="點擊上傳各方人員簽名後之目錄核定表 PDF 掃描檔"
+                    >
+                      <UploadCloud size={16} />
+                      待核定上傳
+                    </button>
+                  )}
+                  {tocApproval.status === 'APPROVED' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTocUploadError('');
+                        setTocSignedFile(null);
+                        setIsTocUploadModalOpen(true);
+                      }}
+                      className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-bold shadow-sm transition-colors cursor-pointer"
+                      title="目錄核定表已完成簽核上傳（點擊可檢視或重新上傳更新）"
+                    >
+                      <CheckCircle2 size={16} />
+                      已核定
+                    </button>
+                  )}
                   <button
                     onClick={handleExportExecutionBookPdf}
                     disabled={isExportingBookPdf}
-                    className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-bold shadow-sm transition-colors"
+                    className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-bold shadow-sm transition-colors cursor-pointer"
                   >
                     <Download size={16} />
                     {isExportingBookPdf ? '整合匯出 PDF 中...' : '匯出 PDF (整份執行書)'}
                   </button>
                   <button
                     onClick={() => openFileUploadForCategory(EXECUTION_BOOK_ITEMS[0].category)}
-                    className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-bold shadow-sm transition-colors"
+                    className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-bold shadow-sm transition-colors cursor-pointer"
                   >
                     <UploadCloud size={16} /> 上傳項次檔案
                   </button>
                 </div>
               </div>
+
+              {tocApproval.status === 'PENDING_UPLOAD' && (
+                <div className="px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <Clock size={16} className="text-amber-600 shrink-0" />
+                    <span>
+                      目前狀態：<strong>待核定上傳</strong> — 請將下載的「目錄核定表.docx」交由各方人員簽名並掃描成 PDF 後，點擊「待核定上傳」上傳掃描檔。
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleRedownloadTocTemplate}
+                      className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      重新下載目錄核定表.docx
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTocUploadError('');
+                        setTocSignedFile(null);
+                        setIsTocUploadModalOpen(true);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      上傳簽名 PDF
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {tocApproval.status === 'APPROVED' && tocApproval.approvedFile && (
+                <div className="px-4 py-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2 font-semibold">
+                    <CheckCircle2 size={16} className="text-teal-600 shrink-0" />
+                    <span>
+                      目錄狀態：<strong>已核定</strong>（匯出整份執行書 PDF 時，目錄頁將自動替換為已簽名之核定表）｜檔案：
+                    </span>
+                    <a
+                      href={tocApproval.approvedFile.file_path}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-teal-700 hover:text-teal-950 underline font-bold break-all"
+                    >
+                      {tocApproval.approvedFile.file_name}
+                    </a>
+                    {tocApproval.approvedFile.uploader?.name && (
+                      <span className="text-xs text-teal-700/80 font-normal">
+                        （上傳人：{tocApproval.approvedFile.uploader.name}）
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTocUploadError('');
+                      setTocSignedFile(null);
+                      setIsTocUploadModalOpen(true);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-white hover:bg-teal-100 text-teal-800 border border-teal-300 text-xs font-bold transition-colors shrink-0 cursor-pointer"
+                  >
+                    更新簽名核定表
+                  </button>
+                </div>
+              )}
 
               {moveBannerMsg && (
                 <div className="px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-bold flex items-center justify-between">
@@ -2147,6 +2366,123 @@ const ProjectDetails = () => {
                   className="px-4 py-2 bg-blue-600 disabled:bg-blue-300 text-white rounded-lg hover:bg-blue-700 font-medium transition-colors"
                 >
                   {isUploadingFiles ? '上傳中...' : `確認上傳${uploadFiles.length > 0 ? ` (${uploadFiles.length} 個檔案)` : ''}`}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Upload Signed 目錄核定表 Modal */}
+      {isTocUploadModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/55 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-100">
+            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+              <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                <CheckCircle2 size={20} className="text-teal-600" />
+                {tocApproval.status === 'APPROVED' ? '已簽名目錄核定表檢視 / 更新' : '上傳已簽名目錄核定表 (PDF 掃描檔)'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsTocUploadModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <form onSubmit={handleUploadSignedToc} className="p-6 space-y-4">
+              {tocUploadError && (
+                <div className="bg-red-50 border border-red-200 text-red-600 p-3 rounded-lg text-sm font-medium">
+                  {tocUploadError}
+                </div>
+              )}
+
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs text-slate-600 space-y-2">
+                <p className="font-semibold text-slate-700">簽核歸檔說明：</p>
+                <ol className="list-decimal list-inside space-y-1">
+                  <li>列印「目錄核定表.docx」交由各負責部門核定人員親筆簽名。</li>
+                  <li>將簽名完成之紙本掃描為 <strong>PDF 檔</strong>（亦支援 JPG / PNG 掃描圖檔）後於下方上傳。</li>
+                  <li>上傳完成後狀態自動轉為「<strong>已核定</strong>」，點擊「匯出 PDF (整份執行書)」時將自動以此簽名核定表替換預設目錄頁。</li>
+                </ol>
+                <div className="pt-1 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleRedownloadTocTemplate}
+                    className="text-indigo-600 hover:text-indigo-800 font-bold underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Download size={13} /> 重新下載空白「目錄核定表.docx」
+                  </button>
+                  {tocApproval.approvedFile && (
+                    <a
+                      href={tocApproval.approvedFile.file_path}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-teal-700 hover:text-teal-900 font-bold underline inline-flex items-center gap-1"
+                    >
+                      <FileText size={13} /> 檢視目前已上傳核定表 ({tocApproval.approvedFile.file_name})
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              <div
+                onDragOver={e => e.preventDefault()}
+                onDrop={e => {
+                  e.preventDefault();
+                  const f = e.dataTransfer.files?.[0];
+                  if (f) {
+                    setTocSignedFile(f);
+                    setTocUploadError('');
+                  }
+                }}
+                className="border-2 border-dashed border-slate-300 hover:border-amber-400 rounded-xl p-6 text-center transition-colors bg-slate-50/50"
+              >
+                <input
+                  id="toc-signed-pdf-input"
+                  type="file"
+                  accept=".pdf,image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={e => {
+                    const f = e.target.files?.[0] || null;
+                    setTocSignedFile(f);
+                    setTocUploadError('');
+                  }}
+                />
+                <label htmlFor="toc-signed-pdf-input" className="cursor-pointer flex flex-col items-center gap-2">
+                  <UploadCloud size={32} className="text-amber-500" />
+                  <span className="text-sm font-bold text-slate-700">
+                    點擊選取或拖曳「已簽名目錄核定表 PDF 掃描檔」至此處
+                  </span>
+                  <span className="text-xs text-slate-400">支援格式：.pdf（建議）、.jpg、.png</span>
+                </label>
+                {tocSignedFile && (
+                  <div className="mt-4 px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg flex items-center justify-between text-xs font-bold text-amber-900">
+                    <span className="truncate pr-2">📄 已選取：{tocSignedFile.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => setTocSignedFile(null)}
+                      className="text-amber-700 hover:text-red-600 shrink-0 cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-3 flex justify-end gap-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsTocUploadModalOpen(false)}
+                  className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-medium transition-colors cursor-pointer"
+                >
+                  取消
+                </button>
+                <button
+                  type="submit"
+                  disabled={isUploadingTocSigned || !tocSignedFile}
+                  className="px-5 py-2 bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 text-white rounded-lg font-bold transition-colors cursor-pointer"
+                >
+                  {isUploadingTocSigned ? '上傳核定中...' : '確認上傳並完成核定'}
                 </button>
               </div>
             </form>
