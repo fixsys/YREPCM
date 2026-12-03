@@ -186,6 +186,19 @@ const BUILTIN_TEMPLATES: KnowledgeTemplatePack[] = [
 // 隨 Git 倉庫同步之預設上傳檔案索引（當實體檔案存在時自動併入，避免部署端 metadata.json 衝突或遺失）
 const SEEDED_CUSTOM_METADATA: CustomUploadedEntry[] = [
   {
+    id: 'custom_sport_shili_lego_manual',
+    originalName: '澎湖嵵裡國小風雨球場_樂高式土木鋼構組裝施工說明書.pdf',
+    storedFileName: 'sport-shili-lego-assembly-manual.pdf',
+    categoryId: 'sport_court',
+    templateId: 'tpl_sport_shili',
+    templateName: '嵵裡國小 156.75kWp（22m無中柱雙坡）',
+    folderKey: '0.設計規範',
+    subFolder: '',
+    note: 'A4 橫式樂高積木式土木與鋼構組裝施工說明書（共 13 頁：5 大分袋零件總清點表、非等距柱網 5/5/5.5/5.5/5.5/5m 放樣防呆圖、Blender 5.3 1:1 9 步驟亮橘高亮組裝圖解、四大節點微距詳圖、全案螺栓扭力總表與竣工簽認表）',
+    sizeBytes: 9596800,
+    uploadedAt: '2026-12-03T21:06:00.000Z',
+  },
+  {
     id: 'custom_sport_zhongxiao_plan_v3_1',
     originalName: '115.11.27-永康忠孝公園-風雨球場-施工計畫V3-1.pdf',
     storedFileName: 'sport-zhongxiao-construction-plan-v3-1.pdf',

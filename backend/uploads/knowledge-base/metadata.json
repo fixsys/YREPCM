@@ -178,5 +178,18 @@
     "note": "臺南市永康區忠孝公園風雨球場施工計畫書 V3-1（全套45頁：假設工程1.8m全阻隔圍籬/25T吊車、圖10工程進度表、圖11 F1基礎綁筋、圖12 255片595W模配、苔綠760浪板與圖17 90cm安全欄杆）",
     "sizeBytes": 7233195,
     "uploadedAt": "2026-12-03T20:08:00.000Z"
+  },
+  {
+    "id": "custom_sport_shili_lego_manual",
+    "originalName": "澎湖嵵裡國小風雨球場_樂高式土木鋼構組裝施工說明書.pdf",
+    "storedFileName": "sport-shili-lego-assembly-manual.pdf",
+    "categoryId": "sport_court",
+    "templateId": "tpl_sport_shili",
+    "templateName": "嵵裡國小 156.75kWp（22m無中柱雙坡）",
+    "folderKey": "0.設計規範",
+    "subFolder": "",
+    "note": "A4 橫式樂高積木式土木與鋼構組裝施工說明書（共 13 頁：5 大分袋零件總清點表、非等距柱網 5/5/5.5/5.5/5.5/5m 放樣防呆圖、Blender 5.3 1:1 9 步驟亮橘高亮組裝圖解、四大節點微距詳圖、全案螺栓扭力總表與竣工簽認表）",
+    "sizeBytes": 9596800,
+    "uploadedAt": "2026-12-03T21:06:00.000Z"
   }
 ]
