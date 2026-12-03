@@ -165,5 +165,18 @@
     "note": "臺南市永康區忠孝運動公園太陽能光電風雨球場結構計算書（全套35頁，TNN-110PV1060：SC RH300×300 / SG RH400×200 / UV-C150×75膝撐 / E1 / CP / CC125@1m / PL16+8-M20剛接 / 2×2m基腳與5,400Pa壓塊檢核）",
     "sizeBytes": 2305378,
     "uploadedAt": "2026-12-03T19:56:00.000Z"
+  },
+  {
+    "id": "custom_sport_zhongxiao_plan_v3_1",
+    "originalName": "115.11.27-永康忠孝公園-風雨球場-施工計畫V3-1.pdf",
+    "storedFileName": "sport-zhongxiao-construction-plan-v3-1.pdf",
+    "categoryId": "sport_court",
+    "templateId": "tpl_sport_zhongxiao",
+    "templateName": "Y26P009017-永康忠孝公園風雨球場",
+    "folderKey": "5.其他補充資料",
+    "subFolder": "",
+    "note": "臺南市永康區忠孝公園風雨球場施工計畫書 V3-1（全套45頁：假設工程1.8m全阻隔圍籬/25T吊車、圖10工程進度表、圖11 F1基礎綁筋、圖12 255片595W模配、苔綠760浪板與圖17 90cm安全欄杆）",
+    "sizeBytes": 7233195,
+    "uploadedAt": "2026-12-03T20:08:00.000Z"
   }
 ]

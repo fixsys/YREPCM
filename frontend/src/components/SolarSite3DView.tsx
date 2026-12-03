@@ -4,7 +4,135 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { RotateCcw, Camera, Eye, Play, Pause, Layers, Zap, Maximize2, Minimize2, Upload, Box } from 'lucide-react';
+import { RotateCcw, Camera, Eye, Play, Pause, Layers, Zap, Maximize2, Minimize2, Upload, Box, Film, SkipBack, SkipForward } from 'lucide-react';
+
+const ZHONGXIAO_SOP_STEPS = [
+  {
+    step: 1,
+    short: '1.圍籬放樣',
+    title: 'Step 1｜假設工程、1.8m 全阻隔安全圍籬與放樣',
+    period: '10/22 ~ 10/29',
+    qc: '架設 1.8m 甲種全阻隔圍籬、設置材料暫存區（連桿＋三角錐＋警示燈）並完成全站儀基準放樣。',
+  },
+  {
+    step: 2,
+    short: '2.開挖綁筋',
+    title: 'Step 2｜基礎開挖（GL-1300）、PC 打底與 F1 鋼筋預埋',
+    period: '10/30 ~ 11/05',
+    qc: '開挖 14 座基坑至 GL-1300、100mm PC 打底、綁紮 2×2m #4@15 底版筋＋16-#6 柱墩主筋並預埋 8-M25 L=600 錨栓。',
+  },
+  {
+    step: 3,
+    short: '3.基礎澆置',
+    title: 'Step 3｜基礎混凝土澆置（3,000 psi）與回填養護',
+    period: '11/06 ~ 11/12',
+    qc: '澆置 210 kg/cm² 混凝土（取樣 3 顆圓柱試體 28 天抗壓試驗）、50mm 無收縮水泥砂漿整平與基坑回填。',
+  },
+  {
+    step: 4,
+    short: '4.鋼構吊裝',
+    title: 'Step 4｜25T 吊車進場與主次鋼構吊裝組立',
+    period: '11/13 ~ 11/18',
+    qc: '25 噸移動式吊車進場，依序吊裝 14 支 SC RH300×300 主柱、7 榀 SG RH400×200 斜梁、UV-C 150×75 膝撐與 E1/CP/CC125@1m，鎖固 PL16+8-M20。',
+  },
+  {
+    step: 5,
+    short: '5.浪板欄杆',
+    title: 'Step 5｜苔綠色鎂鋁鋅 760 浪板、中脊步道與 90cm 安全欄杆',
+    period: '11/19 ~ 11/28',
+    qc: '鋪設苔綠色鎂鋁鋅 760 浪板 K27（0.5mm）、安裝屋脊維修步道與四邊 90cm 熱浸鍍鋅安全欄杆（L-38×t2.3）防墜設施。',
+  },
+  {
+    step: 6,
+    short: '6.支架模組',
+    title: 'Step 6｜鋁擠型導軌與 255 片元晶 595W 光電模組鋪設',
+    period: '02/11 ~ 02/16',
+    qc: '浪峰自攻釘＋7090 矽利康多層防水、架設鋁擠導軌，鋪設 255 片 WST-595NGX72-AB（151.725 kWp · 4 處上壓塊通過 5,400 Pa 檢核）。',
+  },
+  {
+    step: 7,
+    short: '7.機電照明',
+    title: 'Step 7｜DC/AC 線槽配線、併網盤體與 LED 球場照明',
+    period: '02/12 ~ 02/28',
+    qc: '佈設熱浸鍍鋅線槽與交直流管線、安裝併網逆變器/AC 配電盤/KWH 電錶箱及球場夜間 LED 投光燈具。',
+  },
+  {
+    step: 8,
+    short: '8.復原掛錶',
+    title: 'Step 8｜圍籬吊車撤場、籃球場壓克力地坪復原畫線與掛錶',
+    period: '12/04 ~ 03/09',
+    qc: '拆除 1.8m 臨時圍籬與暫存區，完成 FIBA 籃球場壓克力地坪復原畫線、籃球架安裝與台電併聯掛錶啟用。',
+  },
+] as const;
+
+function applyZhongxiaoSopToRoot(root: THREE.Object3D, active: boolean, step: number, elapsedSec: number) {
+  const t = Math.min(1, Math.max(0, elapsedSec / 0.85));
+  const ease = 1 - Math.pow(1 - t, 3); // smooth cubic ease-out
+
+  root.traverse(obj => {
+    const nm = obj.name || '';
+    if (!nm) return;
+    if (obj.userData.basePosY === undefined) {
+      obj.userData.basePosY = obj.position.y;
+      obj.userData.basePosZ = obj.position.z;
+    }
+    const baseY = obj.userData.basePosY as number;
+    const baseZ = obj.userData.basePosZ as number;
+
+    // 非 SOP 模式：顯示完整竣工狀態，隱藏所有臨時工程物件
+    if (!active) {
+      if (nm.startsWith('SOP_ZX_')) {
+        obj.visible = false;
+      }
+      obj.position.y = baseY;
+      obj.position.z = baseZ;
+      return;
+    }
+
+    // SOP 8 階段控制
+    if (nm.startsWith('ENV_ZX_ParkGround')) {
+      obj.visible = true;
+      obj.position.y = baseY;
+      obj.position.z = baseZ;
+    } else if (nm.startsWith('SOP_ZX_S1_SiteFence')) {
+      obj.visible = step >= 1 && step <= 7;
+      obj.position.y = step === 1 ? baseY - (1 - ease) * 1.9 : baseY;
+      obj.position.z = baseZ;
+    } else if (nm.startsWith('SOP_ZX_S2_Excavation')) {
+      obj.visible = step >= 2 && step <= 3;
+      obj.position.y = step === 2 ? baseY - (1 - ease) * 1.2 : baseY;
+      obj.position.z = baseZ;
+    } else if (nm.startsWith('ENV_ZX_RC_Footings')) {
+      obj.visible = step >= 3;
+      obj.position.y = step === 3 ? baseY - (1 - ease) * 0.9 : baseY;
+      obj.position.z = baseZ;
+    } else if (nm.startsWith('SOP_ZX_S4_MobileCrane')) {
+      obj.visible = step >= 4 && step <= 5;
+      obj.position.y = baseY;
+      obj.position.z = step === 4 ? baseZ + (1 - ease) * 14.0 : baseZ;
+    } else if (nm.startsWith('STR_ZX_') || nm.startsWith('JOINT_ZX_')) {
+      obj.visible = step >= 4;
+      obj.position.y = step === 4 ? baseY + (1 - ease) * 7.5 : baseY;
+      obj.position.z = baseZ;
+    } else if (nm.startsWith('MEP_ZX_Corrugated_RoofDeck') || nm.startsWith('MEP_ZX_RidgeWalkway')) {
+      obj.visible = step >= 5;
+      obj.position.y = step === 5 ? baseY + (1 - ease) * 5.5 : baseY;
+      obj.position.z = baseZ;
+    } else if (nm.startsWith('MEP_ZX_AluRails') || nm.startsWith('PV_Mod_ZX_')) {
+      obj.visible = step >= 6;
+      obj.position.y = step === 6 ? baseY + (1 - ease) * 4.5 : baseY;
+      obj.position.z = baseZ;
+    } else if (nm.startsWith('MEP_ZX_LED_') || nm.startsWith('MEP_ZX_Inverter_')) {
+      obj.visible = step >= 7;
+      obj.position.y = step === 7 ? baseY + (1 - ease) * 3.0 : baseY;
+      obj.position.z = baseZ;
+    } else if (nm.startsWith('ENV_ZX_BasketballCourt') || nm.startsWith('ENV_ZX_BasketballHoops')) {
+      obj.visible = step >= 8;
+      obj.position.y = step === 8 ? baseY - (1 - ease) * 0.6 : baseY;
+      obj.position.z = baseZ;
+    }
+  });
+}
 
 function describeBimMember(rawName: string): string {
   if (!rawName) return '';
@@ -199,13 +327,23 @@ function describeBimMember(rawName: string): string {
   if (rawName.startsWith('ENV_ZX_RC_Footings'))
     return `${rawName} ｜ 獨立基礎 2.0×2.0m RC基腳 (#4@150 雙向配筋 · 共14座) [結構計算書 P.26~28]`;
   if (rawName.startsWith('MEP_ZX_Corrugated_RoofDeck'))
-    return `${rawName} ｜ 屋面壓型鋼板 (雙坡7.5° · 總高9.0m · 設計風速42.5m/s 17級陣風) [結構計算書 P.4~5]`;
+    return `${rawName} ｜ 苔綠色鎂鋁鋅 760 浪板 K27 (0.5mm · 雙坡6.5° · 設計風速42.5m/s) [施工計畫 P.22]`;
   if (rawName.startsWith('MEP_ZX_AluRails'))
-    return `${rawName} ｜ 屋面鋁擠型支架軌道 + 自攻釘腳座(91.2kgf) + 4處上壓塊(5,400Pa抗風檢核) [結構計算書 P.29~31]`;
-  if (rawName.startsWith('MEP_ZX_RidgeWalkway') || rawName.startsWith('MEP_ZX_LED_CourtLights'))
-    return `${rawName} ｜ 屋脊檢修步道與球場夜間 LED 投光照明系統`;
+    return `${rawName} ｜ 屋面鋁擠型支架軌道 + 浪峰不鏽鋼自攻釘/7090矽利康防水 + 4處上壓塊(5,400Pa) [施工計畫 P.24]`;
+  if (rawName.startsWith('MEP_ZX_RidgeWalkway'))
+    return `${rawName} ｜ 屋脊檢修步道 + 四邊 90cm 熱浸鍍鋅安全欄杆 (L-38×t2.3) [施工計畫 P.25~26 圖17]`;
+  if (rawName.startsWith('MEP_ZX_LED_CourtLights'))
+    return `${rawName} ｜ 風雨球場夜間 LED 投光照明系統`;
+  if (rawName.startsWith('MEP_ZX_Inverter_'))
+    return `${rawName} ｜ 併網逆變器、DC/AC 配電盤體、KWH 電錶箱與熱浸鍍鋅線槽 [施工計畫 P.27]`;
   if (rawName.startsWith('PV_Mod_ZX_'))
-    return `${rawName} ｜ 永康忠孝公園光電模組 (單片面積2.16m² · 280片 = 154.00kWp · 5,400Pa抗風檢核) [結構計算書 P.31]`;
+    return `${rawName} ｜ 元晶 WST-595NGX72-AB (595Wp · 255片 = 151.725kWp · 5,400Pa抗風檢核) [施工計畫 P.22 圖12]`;
+  if (rawName.startsWith('SOP_ZX_S1_'))
+    return `${rawName} ｜ 假設工程：1.8m 全阻隔甲種安全圍籬 + 材料暫存區 (連桿/三角錐) [施工計畫 P.14~16]`;
+  if (rawName.startsWith('SOP_ZX_S2_'))
+    return `${rawName} ｜ 基礎開挖 GL-1300 + 100mm PC + F1 鋼筋籠 (2×2m #4@15 底版 + 16-#6 柱墩 + 8-M25) [施工計畫 P.21 圖11]`;
+  if (rawName.startsWith('SOP_ZX_S4_'))
+    return `${rawName} ｜ 25 噸移動式起重機進場吊裝作業 [施工計畫 P.14 圖6]`;
   if (rawName.startsWith('ENV_ZX_'))
     return `${rawName} ｜ 臺南市永康區忠孝運動公園 FIBA 標準籃球場 (28m×15m · 復華里忠孝路250號) [結構計算書 P.1]`;
   return rawName;
@@ -359,8 +497,44 @@ export default function SolarSite3DView({
   const [showEnvironment, setShowEnvironment] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [cssFullscreenFallback, setCssFullscreenFallback] = useState(false);
-  // 風雨球場專屬模式：'blender_a5_glb' = 嵵裡國小 156.75kWp；'blender_zhongxiao_glb' = Y26P009017 永康忠孝公園 154.00kWp；'custom_single' = 參數化模擬
+  // 風雨球場專屬模式：'blender_a5_glb' = 嵵裡國小 156.75kWp；'blender_zhongxiao_glb' = Y26P009017 永康忠孝公園 151.725kWp；'custom_single' = 參數化模擬
   const [sportCourtSceneMode, setSportCourtSceneMode] = useState<'blender_a5_glb' | 'blender_zhongxiao_glb' | 'custom_single'>('blender_a5_glb');
+  // 永康忠孝公園 8 階段施工動畫 SOP 狀態 (依施工計畫 V3-1)
+  const [zxSopActive, setZxSopActive] = useState(false);
+  const [zxSopStep, setZxSopStep] = useState<number>(8);
+  const [zxSopPlaying, setZxSopPlaying] = useState(false);
+  const zxSopRootRef = useRef<THREE.Object3D | null>(null);
+  const zxSopAnimStartRef = useRef<number>(performance.now());
+  const zxSopStateRef = useRef<{ active: boolean; step: number }>({ active: false, step: 8 });
+
+  useEffect(() => {
+    zxSopStateRef.current = { active: zxSopActive, step: zxSopStep };
+    zxSopAnimStartRef.current = performance.now();
+    if (zxSopRootRef.current) {
+      applyZhongxiaoSopToRoot(zxSopRootRef.current, zxSopActive, zxSopStep, 0);
+    }
+  }, [zxSopActive, zxSopStep]);
+
+  useEffect(() => {
+    if (!zxSopActive || !zxSopPlaying) return;
+    const timer = window.setInterval(() => {
+      setZxSopStep(prev => {
+        if (prev >= 8) {
+          setZxSopPlaying(false);
+          return 8;
+        }
+        return prev + 1;
+      });
+    }, 3200);
+    return () => window.clearInterval(timer);
+  }, [zxSopActive, zxSopPlaying]);
+
+  useEffect(() => {
+    if (productType !== 'sport_court' || sportCourtSceneMode !== 'blender_zhongxiao_glb') {
+      setZxSopActive(false);
+      setZxSopPlaying(false);
+    }
+  }, [productType, sportCourtSceneMode]);
   // 支援上傳任意自訂 Blender .glb 檔案即時預覽
   const [customGlbUrl, setCustomGlbUrl] = useState<string | null>(null);
   const [customGlbName, setCustomGlbName] = useState<string>('');
@@ -540,6 +714,10 @@ export default function SolarSite3DView({
 
     const animate = () => {
       animFrameRef.current = requestAnimationFrame(animate);
+      if (zxSopRootRef.current && zxSopStateRef.current.active) {
+        const elapsedSec = (performance.now() - zxSopAnimStartRef.current) / 1000;
+        applyZhongxiaoSopToRoot(zxSopRootRef.current, true, zxSopStateRef.current.step, elapsedSec);
+      }
       if (controlsRef.current) {
         controlsRef.current.update();
       }
@@ -620,7 +798,7 @@ export default function SolarSite3DView({
       (productType === 'sport_court' && sportCourtSceneMode === 'blender_a5_glb'
         ? '/models/a5_shili_sport_court.glb?v=2'
         : productType === 'sport_court' && sportCourtSceneMode === 'blender_zhongxiao_glb'
-        ? '/models/sport_zhongxiao_park.glb?v=1'
+        ? '/models/sport_zhongxiao_park.glb?v=2'
         : productType === 'ground_mount' && groundMountSceneMode === 'master_houli'
         ? '/models/houli_ground_mount_2015kwp.glb?v=3'
         : productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb'
@@ -653,7 +831,9 @@ export default function SolarSite3DView({
               obj.receiveShadow = true;
             }
             const nm = obj.name || '';
-            if (nm.startsWith('ENV_')) {
+            if (nm.startsWith('SOP_ZX_')) {
+              obj.visible = false;
+            } else if (nm.startsWith('ENV_')) {
               obj.visible = showEnvironment;
             } else if (
               nm.startsWith('STR_') ||
@@ -677,6 +857,13 @@ export default function SolarSite3DView({
               obj.visible = showMepAndRoof;
             }
           });
+
+          if (productType === 'sport_court' && sportCourtSceneMode === 'blender_zhongxiao_glb' && !customGlbUrl) {
+            zxSopRootRef.current = root;
+            applyZhongxiaoSopToRoot(root, zxSopStateRef.current.active, zxSopStateRef.current.step, 1);
+          } else {
+            zxSopRootRef.current = null;
+          }
 
           // 若為使用者自行上傳之任意 .glb，自動計算邊界置中並貼齊地面 (Y=0) 與調整相機距離
           if (customGlbUrl) {
@@ -5570,6 +5757,26 @@ export default function SolarSite3DView({
                 <>
                   <button
                     type="button"
+                    onClick={() => {
+                      if (!zxSopActive) {
+                        setZxSopActive(true);
+                        setZxSopStep(1);
+                        setZxSopPlaying(true);
+                      } else {
+                        setZxSopPlaying(p => !p);
+                      }
+                    }}
+                    className={`px-2.5 py-1 rounded flex items-center gap-1 transition-colors font-extrabold cursor-pointer ${
+                      zxSopActive
+                        ? 'bg-rose-500 hover:bg-rose-400 text-white'
+                        : 'bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950'
+                    }`}
+                  >
+                    <Film size={13} />
+                    {!zxSopActive ? '🎬 施工動畫SOP (8步驟)' : zxSopPlaying ? '⏸ 暫停施工動畫' : '▶ 繼續施工動畫'}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setCameraPreset('zx_portal_brace')}
                     className="px-2.5 py-1 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
                   >
@@ -5844,7 +6051,7 @@ export default function SolarSite3DView({
               >
                 <Box size={13} />
                 {sportCourtSceneMode === 'blender_zhongxiao_glb'
-                  ? '🎯 永康忠孝公園Blender 1:1 (280片)'
+                  ? '🎯 永康忠孝公園Blender 1:1 (255片)'
                   : '🏀 永康忠孝公園Blender'}
               </button>
             </>
@@ -6061,6 +6268,103 @@ export default function SolarSite3DView({
         </div>
       )}
 
+      {/* 永康忠孝公園 8 階段施工動畫 SOP 控制台 (依施工計畫 V3-1) */}
+      {productType === 'sport_court' && sportCourtSceneMode === 'blender_zhongxiao_glb' && !customGlbUrl && zxSopActive && (
+        <div className="absolute bottom-14 left-3 right-3 z-20 pointer-events-auto bg-slate-950/92 backdrop-blur-md text-white px-4 py-3 rounded-xl border border-amber-400/60 shadow-2xl">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-extrabold text-xs">
+                施工計畫 V3-1 SOP
+              </span>
+              <span className="font-bold text-sm text-amber-200">
+                {ZHONGXIAO_SOP_STEPS[zxSopStep - 1]?.title}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-slate-800 text-sky-300 font-mono text-xs border border-slate-700">
+                預定工期：{ZHONGXIAO_SOP_STEPS[zxSopStep - 1]?.period}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setZxSopPlaying(false);
+                  setZxSopStep(s => Math.max(1, s - 1));
+                }}
+                disabled={zxSopStep <= 1}
+                className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+              >
+                <SkipBack size={13} /> 上一步
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (zxSopStep >= 8 && !zxSopPlaying) {
+                    setZxSopStep(1);
+                    setZxSopPlaying(true);
+                  } else {
+                    setZxSopPlaying(p => !p);
+                  }
+                }}
+                className="px-3 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold flex items-center gap-1 cursor-pointer"
+              >
+                {zxSopPlaying ? <Pause size={13} /> : <Play size={13} />}
+                {zxSopPlaying ? '暫停連播' : zxSopStep >= 8 ? '重播全流程' : '自動連播'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setZxSopPlaying(false);
+                  setZxSopStep(s => Math.min(8, s + 1));
+                }}
+                disabled={zxSopStep >= 8}
+                className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+              >
+                下一步 <SkipForward size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setZxSopPlaying(false);
+                  setZxSopActive(false);
+                  setZxSopStep(8);
+                }}
+                className="px-2.5 py-1 rounded bg-slate-700 hover:bg-rose-600 text-white font-bold ml-1 cursor-pointer"
+              >
+                ✕ 關閉SOP (回竣工全景)
+              </button>
+            </div>
+          </div>
+          <p className="text-xs text-slate-300 mb-2.5">
+            品管重點：{ZHONGXIAO_SOP_STEPS[zxSopStep - 1]?.qc}
+          </p>
+          <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+            {ZHONGXIAO_SOP_STEPS.map(item => {
+              const isCurr = zxSopStep === item.step;
+              const isDone = zxSopStep > item.step;
+              return (
+                <button
+                  key={item.step}
+                  type="button"
+                  onClick={() => {
+                    setZxSopPlaying(false);
+                    setZxSopStep(item.step);
+                  }}
+                  className={`px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer border ${
+                    isCurr
+                      ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-md scale-[1.02]'
+                      : isDone
+                      ? 'bg-emerald-900/60 text-emerald-200 border-emerald-700/70 hover:bg-emerald-800/70'
+                      : 'bg-slate-800/80 text-slate-400 border-slate-700 hover:bg-slate-700 hover:text-white'
+                  }`}
+                >
+                  {item.short}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Bottom Floating Info Overlay */}
       <div className="absolute bottom-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none text-xs">
         <div className="bg-slate-900/75 backdrop-blur-md text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700/70">
@@ -6072,7 +6376,7 @@ export default function SolarSite3DView({
           )}
           {productType === 'sport_court' && sportCourtSceneMode === 'blender_zhongxiao_glb' && !customGlbUrl && (
             <span className="ml-2 text-emerald-300 font-bold">
-              （Blender 5.3 結構計算書1:1模型：7榀門架18.8m跨×30m長 · SC RH300×300(7.254m) · SG RH400×200(半跨9.47m) · UV-C150×75膝撐 · E1/CP/CC125@1m · 2×2m基腳 · 280片5,400Pa）
+              （Blender 5.3 施工計畫V3-1模型：7榀門架18.8×30m · SC RH300/SG RH400/UV-C膝撐 · 苔綠760浪板+90cm安全欄杆 · 255片元晶595W · 點擊「🎬 施工動畫SOP」觀看8步驟動畫）
             </span>
           )}
           {productType === 'sport_court' && sportCourtSceneMode === 'custom_single' && !customGlbUrl && (
@@ -6117,11 +6421,11 @@ export default function SolarSite3DView({
             </>
           ) : productType === 'sport_court' && sportCourtSceneMode === 'blender_zhongxiao_glb' && !customGlbUrl ? (
             <>
-              <span>場域：Y26P009017 永康忠孝運動公園 (柱網 18.8m × 30.0m · 總高 9.0m)</span>
+              <span>場域：Y26P009017 永康忠孝運動公園 (柱網 18.8m × 30.0m · 苔綠浪板+90cm欄杆)</span>
               <span className="text-slate-400">|</span>
-              <span className="text-sky-400">2.16m² 抗風5,400Pa模組：280 片 (雙坡5×28)</span>
+              <span className="text-sky-400">元晶 WST-595NGX72-AB：255 片 (595Wp)</span>
               <span className="text-slate-400">|</span>
-              <span className="text-emerald-400 font-bold">總容量：154.00 kWp</span>
+              <span className="text-emerald-400 font-bold">總容量：151.725 kWp</span>
             </>
           ) : productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb' && !customGlbUrl ? (
             <>

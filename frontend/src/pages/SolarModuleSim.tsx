@@ -278,19 +278,19 @@ export const PRODUCT_TEMPLATE_PRESETS: Record<ProductTypeId, ProductTemplatePres
     {
       id: 'tpl_sport_zhongxiao',
       productType: 'sport_court',
-      label: '模板② Y26P009017-永康忠孝公園風雨球場 154.00kWp（Blender 1:1 結構計算書模型）',
-      badge: 'Blender 1:1 ②',
+      label: '模板② Y26P009017-永康忠孝公園風雨球場 151.725kWp（Blender 1:1 含8步驟施工SOP動畫）',
+      badge: 'Blender SOP ②',
       siteWidth: 21.4,
       siteLength: 33.0,
       edgeClearance: 0.6,
       dripHeight: 7.25,
-      tiltAngle: 7.5,
+      tiltAngle: 6.5,
       slopeType: 'gable',
       panelWidth: 1.134,
-      panelLength: 1.908,
-      panelPower: 550,
+      panelLength: 2.278,
+      panelPower: 595,
       panelSpacing: 0.03,
-      orientation: 'portrait',
+      orientation: 'landscape',
       hWalkwayCount: 1,
       hWalkwayWidth: 1.0,
       vWalkwayCount: 0,
@@ -959,12 +959,12 @@ export default function SolarModuleSim() {
       };
     }
     if (preset === 'sport_zhongxiao_glb') {
-      const cap = 154.0;
+      const cap = 151.725;
       return {
         capacityKW: cap,
-        panels: 280,
-        panelSpecLabel: '單片 2.16m² / 550 Wp（雙坡 5×28 · 5,400Pa）',
-        siteScaleLabel: '18.8m × 30.0m 柱網（總高9.0m · 7榀門架）',
+        panels: 255,
+        panelSpecLabel: '元晶 595 Wp（WST-595NGX72-AB · 5,400Pa）',
+        siteScaleLabel: '18.8m × 30.0m 柱網（苔綠760浪板 · 8步驟SOP）',
         annualKWh: Math.round(cap * 3.55 * 365),
       };
     }
