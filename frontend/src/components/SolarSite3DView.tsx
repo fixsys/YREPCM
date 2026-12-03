@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RotateCcw, Camera, Eye, Play, Pause, Layers, Zap, Maximize2, Minimize2, Upload, Box, Film, SkipBack, SkipForward } from 'lucide-react';
+import { createZhongxiaoSopActorRig, ZHONGXIAO_SOP_CAMERA_FOCUS, type ZhongxiaoSopActorRig } from './zhongxiaoSopActors';
 
 const ZHONGXIAO_SOP_STEPS = [
   {
@@ -107,9 +108,10 @@ function applyZhongxiaoSopToRoot(root: THREE.Object3D, active: boolean, step: nu
       obj.position.y = step === 3 ? baseY - (1 - ease) * 0.9 : baseY;
       obj.position.z = baseZ;
     } else if (nm.startsWith('SOP_ZX_S4_MobileCrane')) {
-      obj.visible = step >= 4 && step <= 5;
+      // 由動態多軸連動 25T 吊車 (zhongxiaoSopActors) 接管，隱藏靜態版避免重疊
+      obj.visible = false;
       obj.position.y = baseY;
-      obj.position.z = step === 4 ? baseZ + (1 - ease) * 14.0 : baseZ;
+      obj.position.z = baseZ;
     } else if (nm.startsWith('STR_ZX_') || nm.startsWith('JOINT_ZX_')) {
       obj.visible = step >= 4;
       obj.position.y = step === 4 ? baseY + (1 - ease) * 7.5 : baseY;
@@ -503,7 +505,9 @@ export default function SolarSite3DView({
   const [zxSopActive, setZxSopActive] = useState(false);
   const [zxSopStep, setZxSopStep] = useState<number>(8);
   const [zxSopPlaying, setZxSopPlaying] = useState(false);
+  const [zxSopAutoCam, setZxSopAutoCam] = useState(true);
   const zxSopRootRef = useRef<THREE.Object3D | null>(null);
+  const zxSopActorRigRef = useRef<ZhongxiaoSopActorRig | null>(null);
   const zxSopAnimStartRef = useRef<number>(performance.now());
   const zxSopStateRef = useRef<{ active: boolean; step: number }>({ active: false, step: 8 });
 
@@ -513,7 +517,18 @@ export default function SolarSite3DView({
     if (zxSopRootRef.current) {
       applyZhongxiaoSopToRoot(zxSopRootRef.current, zxSopActive, zxSopStep, 0);
     }
-  }, [zxSopActive, zxSopStep]);
+    if (zxSopActorRigRef.current) {
+      zxSopActorRigRef.current.update(zxSopActive, zxSopStep, performance.now() / 1000, 0);
+    }
+    if (zxSopActive && zxSopAutoCam && cameraRef.current && controlsRef.current) {
+      const focus = ZHONGXIAO_SOP_CAMERA_FOCUS[zxSopStep];
+      if (focus) {
+        cameraRef.current.position.set(...focus.pos);
+        controlsRef.current.target.set(...focus.target);
+        controlsRef.current.update();
+      }
+    }
+  }, [zxSopActive, zxSopStep, zxSopAutoCam]);
 
   useEffect(() => {
     if (!zxSopActive || !zxSopPlaying) return;
@@ -525,7 +540,7 @@ export default function SolarSite3DView({
         }
         return prev + 1;
       });
-    }, 3200);
+    }, 4500);
     return () => window.clearInterval(timer);
   }, [zxSopActive, zxSopPlaying]);
 
@@ -714,9 +729,17 @@ export default function SolarSite3DView({
 
     const animate = () => {
       animFrameRef.current = requestAnimationFrame(animate);
-      if (zxSopRootRef.current && zxSopStateRef.current.active) {
-        const elapsedSec = (performance.now() - zxSopAnimStartRef.current) / 1000;
-        applyZhongxiaoSopToRoot(zxSopRootRef.current, true, zxSopStateRef.current.step, elapsedSec);
+      const nowMs = performance.now();
+      if (zxSopStateRef.current.active) {
+        const elapsedSec = (nowMs - zxSopAnimStartRef.current) / 1000;
+        if (zxSopRootRef.current) {
+          applyZhongxiaoSopToRoot(zxSopRootRef.current, true, zxSopStateRef.current.step, elapsedSec);
+        }
+        if (zxSopActorRigRef.current) {
+          zxSopActorRigRef.current.update(true, zxSopStateRef.current.step, nowMs / 1000, elapsedSec);
+        }
+      } else if (zxSopActorRigRef.current) {
+        zxSopActorRigRef.current.update(false, 8, nowMs / 1000, 1);
       }
       if (controlsRef.current) {
         controlsRef.current.update();
@@ -858,9 +881,17 @@ export default function SolarSite3DView({
             }
           });
 
+          if (zxSopActorRigRef.current) {
+            zxSopActorRigRef.current.dispose();
+            zxSopActorRigRef.current = null;
+          }
           if (productType === 'sport_court' && sportCourtSceneMode === 'blender_zhongxiao_glb' && !customGlbUrl) {
             zxSopRootRef.current = root;
             applyZhongxiaoSopToRoot(root, zxSopStateRef.current.active, zxSopStateRef.current.step, 1);
+            const rig = createZhongxiaoSopActorRig();
+            rig.update(zxSopStateRef.current.active, zxSopStateRef.current.step, performance.now() / 1000, 1);
+            zxSopActorRigRef.current = rig;
+            group.add(rig.root);
           } else {
             zxSopRootRef.current = null;
           }
@@ -6320,6 +6351,16 @@ export default function SolarSite3DView({
                 className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 flex items-center gap-1 cursor-pointer"
               >
                 下一步 <SkipForward size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setZxSopAutoCam(v => !v)}
+                className={`px-2 py-1 rounded font-bold cursor-pointer ${
+                  zxSopAutoCam ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+                title="切換步驟時自動將鏡頭聚焦於當前機具與工班作業點"
+              >
+                🎥 {zxSopAutoCam ? '鏡頭跟隨：開' : '鏡頭跟隨：關'}
               </button>
               <button
                 type="button"
