@@ -88,6 +88,18 @@ const BUILTIN_TEMPLATES: KnowledgeTemplatePack[] = [
     createdAt: '2026-11-01T00:00:00.000Z',
   },
   {
+    id: 'tpl_sport_zhongxiao',
+    categoryId: 'sport_court',
+    name: 'Y26P009017-永康忠孝公園風雨球場（154.00kWp・Blender 1:1 結構計算書模型）',
+    shortName: 'Y26P009017-永康忠孝公園風雨球場',
+    capacityKw: '154.00 kWp',
+    structureType: '7榀門架 18.8m×30.0m / SC RH300×300 / SG RH400×200 / UV-C150×75膝撐 / 2×2m基腳',
+    summary: '臺南市永康區忠孝運動公園風雨球場（備案編號 TNN-110PV1060，構物高 9.0m，17級陣風42.5m/s與5,400Pa抗風壓塊檢核，含 Blender 5.3 1:1 結構模型與完整結構計算書）。',
+    scene3DPreset: 'sport_zhongxiao_glb',
+    isBuiltIn: true,
+    createdAt: '2026-12-03T00:00:00.000Z',
+  },
+  {
     id: 'tpl_gm_houli',
     categoryId: 'ground_mount',
     name: '台中后里牛稠坑 2,015.475kWp（山坡地A~D單雙柱・22.8kV升壓母版）',
@@ -173,6 +185,19 @@ const BUILTIN_TEMPLATES: KnowledgeTemplatePack[] = [
 
 // 隨 Git 倉庫同步之預設上傳檔案索引（當實體檔案存在時自動併入，避免部署端 metadata.json 衝突或遺失）
 const SEEDED_CUSTOM_METADATA: CustomUploadedEntry[] = [
+  {
+    id: 'custom_sport_zhongxiao_calc',
+    originalName: 'S260926_永康-忠孝公園-風雨球場結構計算書.pdf',
+    storedFileName: 'sport-zhongxiao-structural-calc.pdf',
+    categoryId: 'sport_court',
+    templateId: 'tpl_sport_zhongxiao',
+    templateName: 'Y26P009017-永康忠孝公園風雨球場',
+    folderKey: '2.簽證圖',
+    subFolder: '',
+    note: '臺南市永康區忠孝運動公園太陽能光電風雨球場結構計算書（全套35頁，TNN-110PV1060：SC RH300×300 / SG RH400×200 / UV-C150×75膝撐 / E1 / CP / CC125@1m / PL16+8-M20剛接 / 2×2m基腳與5,400Pa壓塊檢核）',
+    sizeBytes: 2305378,
+    uploadedAt: '2026-12-03T19:56:00.000Z',
+  },
   {
     id: 'custom_agri_neimen_structural_v01',
     originalName: '260132.V01.結構簽證.pdf',

@@ -179,6 +179,35 @@ function describeBimMember(rawName: string): string {
     return `${rawName} ｜ 溫室內部高架種植畦床與綠意農作物 (總種植建築面積 4,896 m²) [簽證圖 A0-1]`;
   if (rawName.startsWith('ENV_NM_'))
     return `${rawName} ｜ 高雄市內門區永吉段 597、598 地號農地基地 (8,247.68 m² · 建蔽率59.36% < 60%) [簽證圖 A0-1, A1-1]`;
+  // 臺南市永康區忠孝運動公園風雨球場 (Y26P009017 · TNN-110PV1060 · 7榀門架/14柱/280片=154.00kWp) 結構計算書 BIM 構件說明
+  if (rawName.startsWith('STR_ZX_SC_'))
+    return `${rawName} ｜ 主鋼柱 SC：RH 300×300×10×15 (SN400 · L=7.254m · 無側撐柱高5.854m · 共14支) [結構計算書 P.12]`;
+  if (rawName.startsWith('STR_ZX_SG_'))
+    return `${rawName} ｜ 雙坡主斜梁 SG：RH 400×200×8×13 (SN400 · 半跨9.470m/全跨18.80m · 7榀門架) [結構計算書 P.9]`;
+  if (rawName.startsWith('STR_ZX_Brace_UVC_'))
+    return `${rawName} ｜ 柱頭45°斜向膝撐 UV-C：C 150×75×6.5×10 (SN400 · L=2.212m · 14支) [結構計算書 P.13, P.15]`;
+  if (rawName.startsWith('STR_ZX_E1_'))
+    return `${rawName} ｜ 縱向繫梁 E1：RH 300×150×6.5×9 (SN400 · 柱距5.000m) [結構計算書 P.10]`;
+  if (rawName.startsWith('STR_ZX_CP_'))
+    return `${rawName} ｜ 屋面縱向次梁 CP：RH 250×125×6×9 (SN400 · 跨距5.000m) [結構計算書 P.11]`;
+  if (rawName.startsWith('STR_ZX_Purlins_CC125'))
+    return `${rawName} ｜ 屋面檁條 CC 125×50×20×3.2@1000 (SSC400 · 計算長4.650m) [結構計算書 P.14]`;
+  if (rawName.startsWith('JOINT_ZX_ColBeam_'))
+    return `${rawName} ｜ 梁柱剛接詳圖(一)：PL16×300 + 柱腹板加勁板 PL8×372 & 柱腳基座板含十字加勁肋板 [結構計算書 P.15~21]`;
+  if (rawName.startsWith('JOINT_ZX_Bolts_'))
+    return `${rawName} ｜ 梁柱 8-M20×70L (A325) 高強度螺栓 & 柱腳 8支基礎錨栓 (@200mm) [結構計算書 P.15~18]`;
+  if (rawName.startsWith('ENV_ZX_RC_Footings'))
+    return `${rawName} ｜ 獨立基礎 2.0×2.0m RC基腳 (#4@150 雙向配筋 · 共14座) [結構計算書 P.26~28]`;
+  if (rawName.startsWith('MEP_ZX_Corrugated_RoofDeck'))
+    return `${rawName} ｜ 屋面壓型鋼板 (雙坡7.5° · 總高9.0m · 設計風速42.5m/s 17級陣風) [結構計算書 P.4~5]`;
+  if (rawName.startsWith('MEP_ZX_AluRails'))
+    return `${rawName} ｜ 屋面鋁擠型支架軌道 + 自攻釘腳座(91.2kgf) + 4處上壓塊(5,400Pa抗風檢核) [結構計算書 P.29~31]`;
+  if (rawName.startsWith('MEP_ZX_RidgeWalkway') || rawName.startsWith('MEP_ZX_LED_CourtLights'))
+    return `${rawName} ｜ 屋脊檢修步道與球場夜間 LED 投光照明系統`;
+  if (rawName.startsWith('PV_Mod_ZX_'))
+    return `${rawName} ｜ 永康忠孝公園光電模組 (單片面積2.16m² · 280片 = 154.00kWp · 5,400Pa抗風檢核) [結構計算書 P.31]`;
+  if (rawName.startsWith('ENV_ZX_'))
+    return `${rawName} ｜ 臺南市永康區忠孝運動公園 FIBA 標準籃球場 (28m×15m · 復華里忠孝路250號) [結構計算書 P.1]`;
   return rawName;
 }
 
@@ -330,8 +359,8 @@ export default function SolarSite3DView({
   const [showEnvironment, setShowEnvironment] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [cssFullscreenFallback, setCssFullscreenFallback] = useState(false);
-  // 風雨球場專屬模式：'blender_a5_glb' = 載入由《A-5.嵵裡國小風雨球場-簽證圖0903.pdf》透過 Blender 5.3 1:1 建模匯出之真實 .glb 模型；'custom_single' = 依左側自訂或切換其他模板模擬
-  const [sportCourtSceneMode, setSportCourtSceneMode] = useState<'blender_a5_glb' | 'custom_single'>('blender_a5_glb');
+  // 風雨球場專屬模式：'blender_a5_glb' = 嵵裡國小 156.75kWp；'blender_zhongxiao_glb' = Y26P009017 永康忠孝公園 154.00kWp；'custom_single' = 參數化模擬
+  const [sportCourtSceneMode, setSportCourtSceneMode] = useState<'blender_a5_glb' | 'blender_zhongxiao_glb' | 'custom_single'>('blender_a5_glb');
   // 支援上傳任意自訂 Blender .glb 檔案即時預覽
   const [customGlbUrl, setCustomGlbUrl] = useState<string | null>(null);
   const [customGlbName, setCustomGlbName] = useState<string>('');
@@ -360,7 +389,13 @@ export default function SolarSite3DView({
     setSelectedBimInfo('');
     if (!activeTemplatePreset) return;
     if (productType === 'sport_court') {
-      setSportCourtSceneMode(activeTemplatePreset === 'sport_shili_156kw' || activeTemplatePreset === 'tpl_sport_shili' ? 'blender_a5_glb' : 'custom_single');
+      if (activeTemplatePreset === 'sport_zhongxiao_glb' || activeTemplatePreset === 'tpl_sport_zhongxiao') {
+        setSportCourtSceneMode('blender_zhongxiao_glb');
+      } else if (activeTemplatePreset === 'sport_shili_156kw' || activeTemplatePreset === 'tpl_sport_shili') {
+        setSportCourtSceneMode('blender_a5_glb');
+      } else {
+        setSportCourtSceneMode('custom_single');
+      }
     } else if (productType === 'roof_flush') {
       setRoofFlushSceneMode(activeTemplatePreset === 'rf_xinshi_496kw' ? 'master_4bldgs' : 'custom_single');
     } else if (productType === 'ground_mount') {
@@ -541,6 +576,9 @@ export default function SolarSite3DView({
     if (productType === 'sport_court' && sportCourtSceneMode === 'blender_a5_glb' && !customGlbUrl) {
       controlsRef.current.target.set(0, 4.5, 0);
       cameraRef.current.position.set(32, 22, 36);
+    } else if (productType === 'sport_court' && sportCourtSceneMode === 'blender_zhongxiao_glb' && !customGlbUrl) {
+      controlsRef.current.target.set(0, 4.2, 0);
+      cameraRef.current.position.set(28, 19, 32);
     } else if (productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb' && !customGlbUrl) {
       controlsRef.current.target.set(-1.5, 2.2, 0);
       cameraRef.current.position.set(28, 16, 30);
@@ -581,6 +619,8 @@ export default function SolarSite3DView({
       customGlbUrl ||
       (productType === 'sport_court' && sportCourtSceneMode === 'blender_a5_glb'
         ? '/models/a5_shili_sport_court.glb?v=2'
+        : productType === 'sport_court' && sportCourtSceneMode === 'blender_zhongxiao_glb'
+        ? '/models/sport_zhongxiao_park.glb?v=1'
         : productType === 'ground_mount' && groundMountSceneMode === 'master_houli'
         ? '/models/houli_ground_mount_2015kwp.glb?v=3'
         : productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb'
@@ -5065,8 +5105,51 @@ export default function SolarSite3DView({
       | 'ag_zone_b'
       | 'ag_zone_c'
       | 'ag_interior_crops'
+      | 'zx_portal_brace'
+      | 'zx_col_beam_joint'
+      | 'zx_base_footing'
+      | 'zx_court_interior'
   ) => {
     if (!cameraRef.current || !controlsRef.current) return;
+
+    if (productType === 'sport_court' && sportCourtSceneMode === 'blender_zhongxiao_glb' && !customGlbUrl) {
+      if (preset === 'zx_portal_brace') {
+        controlsRef.current.target.set(0, 6.8, -5);
+        cameraRef.current.position.set(0, 4.8, 13);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'zx_col_beam_joint') {
+        controlsRef.current.target.set(9.0, 6.8, 5.0);
+        cameraRef.current.position.set(4.5, 6.2, 10.2);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'zx_base_footing') {
+        controlsRef.current.target.set(9.4, 0.35, 10.0);
+        cameraRef.current.position.set(13.2, 2.2, 13.8);
+        controlsRef.current.update();
+        return;
+      }
+      if (preset === 'zx_court_interior') {
+        controlsRef.current.target.set(0, 3.2, -10);
+        cameraRef.current.position.set(-7.5, 2.4, 15.5);
+        controlsRef.current.update();
+        return;
+      }
+      controlsRef.current.target.set(0, 4.2, 0);
+      if (preset === 'iso') {
+        cameraRef.current.position.set(28, 19, 32);
+      } else if (preset === 'front') {
+        cameraRef.current.position.set(0, 8.5, 40);
+      } else if (preset === 'side') {
+        cameraRef.current.position.set(36, 9.5, 0);
+      } else if (preset === 'top') {
+        cameraRef.current.position.set(0, 52, 0.01);
+      }
+      controlsRef.current.update();
+      return;
+    }
 
     if (productType === 'agri_solar' && agriSolarSceneMode === 'blender_neimen_glb' && !customGlbUrl) {
       if (preset === 'ag_zone_a') {
@@ -5483,6 +5566,38 @@ export default function SolarSite3DView({
                   </button>
                 </>
               )}
+              {sportCourtSceneMode === 'blender_zhongxiao_glb' && !customGlbUrl && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setCameraPreset('zx_portal_brace')}
+                    className="px-2.5 py-1 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
+                  >
+                    🏗️ 18.8m門架&UV-C膝撐
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCameraPreset('zx_col_beam_joint')}
+                    className="px-2.5 py-1 rounded bg-emerald-400 hover:bg-emerald-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
+                  >
+                    🔩 PL16+8-M20梁柱剛接
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCameraPreset('zx_base_footing')}
+                    className="px-2.5 py-1 rounded bg-cyan-400 hover:bg-cyan-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
+                  >
+                    🧱 2×2m基腳&加勁肋板
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCameraPreset('zx_court_interior')}
+                    className="px-2.5 py-1 rounded bg-sky-400 hover:bg-sky-300 text-slate-950 transition-colors font-extrabold cursor-pointer"
+                  >
+                    🏀 忠孝公園球場視角
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => setCameraPreset('ladder')}
@@ -5697,23 +5812,42 @@ export default function SolarSite3DView({
             </button>
           )}
           {productType === 'sport_court' && !customGlbUrl && (
-            <button
-              type="button"
-              onClick={() =>
-                setSportCourtSceneMode(m => (m === 'blender_a5_glb' ? 'custom_single' : 'blender_a5_glb'))
-              }
-              className={`px-2.5 py-1 rounded flex items-center gap-1 transition-colors font-extrabold cursor-pointer ${
-                sportCourtSceneMode === 'blender_a5_glb'
-                  ? 'bg-orange-400 text-slate-950'
-                  : 'bg-slate-700 text-orange-300 hover:bg-slate-600'
-              }`}
-              title="切換 Blender 5.3 依《A-5 嵵裡國小簽證圖》1:1 建模之 .glb 真實模型 或 參數化動態模擬"
-            >
-              <Box size={13} />
-              {sportCourtSceneMode === 'blender_a5_glb'
-                ? '🎯 Blender簽證圖1:1模型 (285片)'
-                : '📐 切換至Blender簽證圖1:1模型'}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  setSportCourtSceneMode(m => (m === 'blender_a5_glb' ? 'custom_single' : 'blender_a5_glb'))
+                }
+                className={`px-2.5 py-1 rounded flex items-center gap-1 transition-colors font-extrabold cursor-pointer ${
+                  sportCourtSceneMode === 'blender_a5_glb'
+                    ? 'bg-orange-400 text-slate-950'
+                    : 'bg-slate-700 text-orange-300 hover:bg-slate-600'
+                }`}
+                title="切換 Blender 5.3 依《A-5 嵵裡國小簽證圖》1:1 建模之 .glb 真實模型 或 參數化動態模擬"
+              >
+                <Box size={13} />
+                {sportCourtSceneMode === 'blender_a5_glb'
+                  ? '🎯 嵵裡國小Blender 1:1 (285片)'
+                  : '📦 嵵裡國小Blender'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setSportCourtSceneMode(m => (m === 'blender_zhongxiao_glb' ? 'custom_single' : 'blender_zhongxiao_glb'))
+                }
+                className={`px-2.5 py-1 rounded flex items-center gap-1 transition-colors font-extrabold cursor-pointer ${
+                  sportCourtSceneMode === 'blender_zhongxiao_glb'
+                    ? 'bg-emerald-400 text-slate-950'
+                    : 'bg-slate-700 text-emerald-300 hover:bg-slate-600'
+                }`}
+                title="切換 Blender 5.3 依《永康忠孝公園結構計算書》1:1 建模之 .glb 真實模型"
+              >
+                <Box size={13} />
+                {sportCourtSceneMode === 'blender_zhongxiao_glb'
+                  ? '🎯 永康忠孝公園Blender 1:1 (280片)'
+                  : '🏀 永康忠孝公園Blender'}
+              </button>
+            </>
           )}
           {productType === 'roof_flush' && (
             <button
@@ -5936,7 +6070,12 @@ export default function SolarSite3DView({
               （Blender 5.3 簽證圖1:1模型：非等距柱網5/5/5.5/5.5/5.5/5m · 左8右7共285片 · 29排C150檁條 · 3668mm屋脊加腋 · 軸5 A~B +4.5m平台）
             </span>
           )}
-          {productType === 'sport_court' && sportCourtSceneMode !== 'blender_a5_glb' && !customGlbUrl && (
+          {productType === 'sport_court' && sportCourtSceneMode === 'blender_zhongxiao_glb' && !customGlbUrl && (
+            <span className="ml-2 text-emerald-300 font-bold">
+              （Blender 5.3 結構計算書1:1模型：7榀門架18.8m跨×30m長 · SC RH300×300(7.254m) · SG RH400×200(半跨9.47m) · UV-C150×75膝撐 · E1/CP/CC125@1m · 2×2m基腳 · 280片5,400Pa）
+            </span>
+          )}
+          {productType === 'sport_court' && sportCourtSceneMode === 'custom_single' && !customGlbUrl && (
             <span className="ml-2 text-amber-300 font-bold">
               （參數化動態模擬模式：依左側自訂尺寸即時計算）
             </span>
@@ -5975,6 +6114,14 @@ export default function SolarSite3DView({
               <span className="text-sky-400">同昱 GTEC-550G9B6C：285 片 (左8右7×19列)</span>
               <span className="text-slate-400">|</span>
               <span className="text-orange-400 font-bold">總容量：156.75 kWp</span>
+            </>
+          ) : productType === 'sport_court' && sportCourtSceneMode === 'blender_zhongxiao_glb' && !customGlbUrl ? (
+            <>
+              <span>場域：Y26P009017 永康忠孝運動公園 (柱網 18.8m × 30.0m · 總高 9.0m)</span>
+              <span className="text-slate-400">|</span>
+              <span className="text-sky-400">2.16m² 抗風5,400Pa模組：280 片 (雙坡5×28)</span>
+              <span className="text-slate-400">|</span>
+              <span className="text-emerald-400 font-bold">總容量：154.00 kWp</span>
             </>
           ) : productType === 'ground_mount' && groundMountSceneMode === 'blender_houliao_glb' && !customGlbUrl ? (
             <>

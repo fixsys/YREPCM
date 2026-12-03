@@ -152,5 +152,18 @@
     "note": "高雄市內門區永吉段 597、598 地號農棚結構技師簽證圖全套 15 頁（A/B/C 三棟連跨溫室 4,896m²、700片晶科620W = 434.00kWp、遮蔽率38.6%≤40%、182主柱RH200×100、C150檁胴斜撐與PL15+6-M16柱腳接合詳圖）",
     "sizeBytes": 1036109,
     "uploadedAt": "2026-12-02T14:03:00.000Z"
+  },
+  {
+    "id": "custom_sport_zhongxiao_calc",
+    "originalName": "S260926_永康-忠孝公園-風雨球場結構計算書.pdf",
+    "storedFileName": "sport-zhongxiao-structural-calc.pdf",
+    "categoryId": "sport_court",
+    "templateId": "tpl_sport_zhongxiao",
+    "templateName": "Y26P009017-永康忠孝公園風雨球場",
+    "folderKey": "2.簽證圖",
+    "subFolder": "",
+    "note": "臺南市永康區忠孝運動公園太陽能光電風雨球場結構計算書（全套35頁，TNN-110PV1060：SC RH300×300 / SG RH400×200 / UV-C150×75膝撐 / E1 / CP / CC125@1m / PL16+8-M20剛接 / 2×2m基腳與5,400Pa壓塊檢核）",
+    "sizeBytes": 2305378,
+    "uploadedAt": "2026-12-03T19:56:00.000Z"
   }
 ]

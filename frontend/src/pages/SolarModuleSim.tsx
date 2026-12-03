@@ -276,26 +276,26 @@ export const PRODUCT_TEMPLATE_PRESETS: Record<ProductTypeId, ProductTemplatePres
       scene3DPreset: 'sport_shili_156kw',
     },
     {
-      id: 'tpl_sport_double_court',
+      id: 'tpl_sport_zhongxiao',
       productType: 'sport_court',
-      label: '模板② 雙籃球場連跨大跨距型 (313kWp)',
-      badge: '連跨模板 ②',
-      siteWidth: 36.5,
-      siteLength: 44.0,
-      edgeClearance: 1.0,
-      dripHeight: 7.2,
-      tiltAngle: 6,
+      label: '模板② Y26P009017-永康忠孝公園風雨球場 154.00kWp（Blender 1:1 結構計算書模型）',
+      badge: 'Blender 1:1 ②',
+      siteWidth: 21.4,
+      siteLength: 33.0,
+      edgeClearance: 0.6,
+      dripHeight: 7.25,
+      tiltAngle: 7.5,
       slopeType: 'gable',
       panelWidth: 1.134,
-      panelLength: 2.278,
-      panelPower: 590,
-      panelSpacing: 0.04,
-      orientation: 'landscape',
+      panelLength: 1.908,
+      panelPower: 550,
+      panelSpacing: 0.03,
+      orientation: 'portrait',
       hWalkwayCount: 1,
-      hWalkwayWidth: 1.2,
-      vWalkwayCount: 1,
-      vWalkwayWidth: 1.0,
-      scene3DPreset: 'sport_double_313kw',
+      hWalkwayWidth: 1.0,
+      vWalkwayCount: 0,
+      vWalkwayWidth: 0.8,
+      scene3DPreset: 'sport_zhongxiao_glb',
     },
     {
       id: 'tpl_sport_single_slope',
@@ -796,13 +796,15 @@ export default function SolarModuleSim() {
       .filter(kt => kt.categoryId === productType && !builtInIds.has(kt.id))
       .map((kt, idx) => {
         const base = builtIns[0] || PRODUCT_TEMPLATE_PRESETS.sport_court[0];
+        const rawLabel = `${kt.shortName || kt.name}`;
+        const isZhongxiao = rawLabel.includes('Y26P009017') || rawLabel.includes('忠孝');
         return {
           ...base,
           id: kt.id,
           productType,
-          label: `${kt.shortName || kt.name}${kt.capacityKw ? ` (${kt.capacityKw})` : ''}`,
-          badge: `知識庫自訂模板 #${idx + 1}`,
-          scene3DPreset: kt.scene3DPreset || 'custom_kb',
+          label: `${rawLabel}${kt.capacityKw ? ` (${kt.capacityKw})` : ''}`,
+          badge: isZhongxiao ? 'Blender 1:1 ②' : `知識庫自訂模板 #${idx + 1}`,
+          scene3DPreset: kt.scene3DPreset || (isZhongxiao ? 'sport_zhongxiao_glb' : 'custom_kb'),
         };
       });
     return [...builtIns, ...extraKbTpls];
@@ -953,6 +955,16 @@ export default function SolarModuleSim() {
         panels: 285,
         panelSpecLabel: '單片 550 Wp（19排 × 15列）',
         siteScaleLabel: '22.0m × 31.5m（單座籃球場）',
+        annualKWh: Math.round(cap * 3.55 * 365),
+      };
+    }
+    if (preset === 'sport_zhongxiao_glb') {
+      const cap = 154.0;
+      return {
+        capacityKW: cap,
+        panels: 280,
+        panelSpecLabel: '單片 2.16m² / 550 Wp（雙坡 5×28 · 5,400Pa）',
+        siteScaleLabel: '18.8m × 30.0m 柱網（總高9.0m · 7榀門架）',
         annualKWh: Math.round(cap * 3.55 * 365),
       };
     }
