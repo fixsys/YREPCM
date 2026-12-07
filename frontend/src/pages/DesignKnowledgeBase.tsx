@@ -73,6 +73,7 @@ interface KnowledgeFileItem {
   typeCategory: string;
   previewable: boolean;
   categoryId: IndependentCategoryId;
+  parentProductId?: IndependentCategoryId;
   templateId?: string;
   templateName?: string;
   isCustomUpload?: boolean;
@@ -423,6 +424,11 @@ const DesignKnowledgeBase: React.FC = () => {
       ? initialParam
       : 'sport_court'
   );
+  // 記錄目前選中的「六大太陽能系統產品」ID（土木/鋼構/機電皆隸屬於此產品之下）
+  const [activeProductId, setActiveProductId] = useState<IndependentCategoryId>(
+    SOLAR_PRODUCTS.some(p => p.id === initialParam) ? initialParam : 'sport_court'
+  );
+  const [exportingZipKey, setExportingZipKey] = useState<string | null>(null);
   // 記錄第 6 項「魚電共生」卡片目前啟用的子型態 ('fish_outdoor' | 'fish_indoor')
   const [activeFishSubType, setActiveFishSubType] = useState<'fish_outdoor' | 'fish_indoor'>(
     initialParam === 'fish_indoor' ? 'fish_indoor' : 'fish_outdoor'
@@ -474,26 +480,31 @@ const DesignKnowledgeBase: React.FC = () => {
   const [previewFile, setPreviewFile] = useState<KnowledgeFileItem | null>(null);
 
   const isCurrentDiscipline = isDisciplineCategory(selectedCategoryId);
+  const activeProductSpec: SolarProductSpec = useMemo(
+    () => SOLAR_PRODUCTS.find(p => p.id === activeProductId) || SOLAR_PRODUCTS[0],
+    [activeProductId]
+  );
   const currentProductSpec: SolarProductSpec | null = useMemo(
-    () => (!isCurrentDiscipline ? SOLAR_PRODUCTS.find(p => p.id === selectedCategoryId) || null : null),
-    [selectedCategoryId, isCurrentDiscipline]
+    () => (!isCurrentDiscipline ? activeProductSpec : null),
+    [activeProductSpec, isCurrentDiscipline]
   );
   const currentDisciplineMeta: DisciplineMeta | null = useMemo(
     () => (isCurrentDiscipline ? ENGINEERING_DISCIPLINES.find(d => d.id === selectedCategoryId) || null : null),
     [selectedCategoryId, isCurrentDiscipline]
   );
 
+  const activeProductTitle = `${activeProductSpec.code}. ${activeProductSpec.name}`;
   const currentCategoryTitle = useMemo(() => {
+    if (currentDisciplineMeta) return `${activeProductSpec.name} › ${currentDisciplineMeta.code} 類｜${currentDisciplineMeta.name}`;
     if (currentProductSpec) return `${currentProductSpec.code}. ${currentProductSpec.name}`;
-    if (currentDisciplineMeta) return `${currentDisciplineMeta.code} 類｜${currentDisciplineMeta.name}`;
     return '1. 風雨球場';
-  }, [currentProductSpec, currentDisciplineMeta]);
+  }, [currentProductSpec, currentDisciplineMeta, activeProductSpec]);
 
   const currentCategoryShortName = useMemo(() => {
+    if (currentDisciplineMeta) return `${activeProductSpec.name}・${currentDisciplineMeta.name}`;
     if (currentProductSpec) return currentProductSpec.name;
-    if (currentDisciplineMeta) return currentDisciplineMeta.name;
     return '風雨球場';
-  }, [currentProductSpec, currentDisciplineMeta]);
+  }, [currentProductSpec, currentDisciplineMeta, activeProductSpec]);
 
   const currentCategoryKb = useMemo(
     () => CATEGORY_KNOWLEDGE_CONFIG[selectedCategoryId] || CATEGORY_KNOWLEDGE_CONFIG.sport_court,
@@ -520,14 +531,17 @@ const DesignKnowledgeBase: React.FC = () => {
     if (token) fetchKb();
   }, [token]);
 
-  // 當前選中產品底下的所有範例模板套組
+  // 當前選中產品底下的所有範例模板套組（即使切換到該產品底下的土木/鋼構/機電，上方模板庫仍維持該產品）
   const categoryTemplates = useMemo(
-    () => templates.filter(t => t.categoryId === selectedCategoryId),
-    [templates, selectedCategoryId]
+    () => templates.filter(t => t.categoryId === activeProductId),
+    [templates, activeProductId]
   );
 
   // 若切換至其他產品後，原先選中之 templateId 不屬於新產品，自動回到 'ALL'
   useEffect(() => {
+    if (!isDisciplineCategory(selectedCategoryId)) {
+      setActiveProductId(selectedCategoryId);
+    }
     if (selectedCategoryId === 'fish_outdoor' || selectedCategoryId === 'fish_indoor') {
       setActiveFishSubType(selectedCategoryId);
     }
@@ -811,6 +825,9 @@ const DesignKnowledgeBase: React.FC = () => {
 
       formData.append('folderKey', uploadFolderKey);
       formData.append('subFolder', uploadSubFolder);
+      if (isDisciplineCategory(uploadCategoryId)) {
+        formData.append('parentProductId', activeProductId);
+      }
 
       const res = await axios.post('/api/knowledge-base/upload', formData, {
         headers: {
@@ -864,6 +881,47 @@ const DesignKnowledgeBase: React.FC = () => {
     link.remove();
   };
 
+  // 打包下載指定模板（或該產品全模板）之完整實體檔案 ZIP（嚴格保留 0.設計規範 ~ 5.其他補充資料 結構）
+  const handleExportTemplateZip = async (
+    productCatId: IndependentCategoryId,
+    templateId: string,
+    label: string
+  ) => {
+    const key = `${productCatId}:${templateId}`;
+    setExportingZipKey(key);
+    try {
+      const res = await axios.get('/api/knowledge-base/export-zip', {
+        params: { category: productCatId, templateId },
+        responseType: 'blob',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const blob = new Blob([res.data], { type: 'application/zip' });
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      const safeLabel = label.replace(/[\\/:"*?<>|]/g, '_');
+      link.setAttribute('download', `${safeLabel}.zip`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch (err: any) {
+      let msg = '打包下載模板失敗';
+      if (err?.response?.data instanceof Blob) {
+        try {
+          const text = await err.response.data.text();
+          const parsed = JSON.parse(text);
+          if (parsed?.error) msg = parsed.error;
+        } catch {}
+      } else if (err?.response?.data?.error) {
+        msg = err.response.data.error;
+      }
+      alert(msg);
+    } finally {
+      setExportingZipKey(null);
+    }
+  };
+
   const getPreviewUrl = (file: KnowledgeFileItem) =>
     `/api/knowledge-base/file?path=${encodeURIComponent(file.relativePath)}&download=0`;
 
@@ -897,11 +955,35 @@ const DesignKnowledgeBase: React.FC = () => {
     return counts;
   }, [templates]);
 
-  // 該分類底下（並依目前選中之範例模板套組過濾後）的檔案清單
-  const categoryAllFiles = useMemo(
-    () => allFiles.filter(f => f.categoryId === selectedCategoryId),
-    [allFiles, selectedCategoryId]
+  // 當前產品底下的「土木 / 鋼構 / 機電」專屬檔案數
+  const activeProductDisciplineCounts = useMemo(() => {
+    const counts: Record<EngineeringDisciplineId, number> = { CIVIL: 0, STEEL: 0, MEP: 0 };
+    allFiles.forEach(f => {
+      if (
+        (f.categoryId === 'CIVIL' || f.categoryId === 'STEEL' || f.categoryId === 'MEP') &&
+        (f.parentProductId || 'sport_court') === activeProductId
+      ) {
+        counts[f.categoryId]++;
+      }
+    });
+    return counts;
+  }, [allFiles, activeProductId]);
+
+  // 當前產品底下的 0~5 模板檔案清單
+  const activeProductFiles = useMemo(
+    () => allFiles.filter(f => f.categoryId === activeProductId),
+    [allFiles, activeProductId]
   );
+
+  // 該分類底下（若選中土木/鋼構/機電則自動限定在目前產品 activeProductId 之下）的檔案清單
+  const categoryAllFiles = useMemo(() => {
+    if (isCurrentDiscipline) {
+      return allFiles.filter(
+        f => f.categoryId === selectedCategoryId && (f.parentProductId || 'sport_court') === activeProductId
+      );
+    }
+    return activeProductFiles;
+  }, [allFiles, selectedCategoryId, isCurrentDiscipline, activeProductId, activeProductFiles]);
 
   const categoryScopedFiles = useMemo(() => {
     if (isCurrentDiscipline || selectedTemplateId === 'ALL') {
@@ -912,13 +994,13 @@ const DesignKnowledgeBase: React.FC = () => {
 
   const templateFileCountMap = useMemo(() => {
     const map: Record<string, number> = {};
-    categoryAllFiles.forEach(f => {
+    activeProductFiles.forEach(f => {
       if (f.templateId) {
         map[f.templateId] = (map[f.templateId] || 0) + 1;
       }
     });
     return map;
-  }, [categoryAllFiles]);
+  }, [activeProductFiles]);
 
   const filteredFiles = useMemo(() => {
     return categoryScopedFiles.filter(f => {
@@ -1109,8 +1191,8 @@ const DesignKnowledgeBase: React.FC = () => {
             const leafSpec = SOLAR_PRODUCTS.find(p => p.id === effectiveLeafId) || SOLAR_PRODUCTS[0];
 
             const isSelected = isFishGroup
-              ? selectedCategoryId === 'fish_outdoor' || selectedCategoryId === 'fish_indoor'
-              : selectedCategoryId === grp.defaultId;
+              ? activeProductId === 'fish_outdoor' || activeProductId === 'fish_indoor'
+              : activeProductId === grp.defaultId;
 
             const totalFilesForCard = isFishGroup
               ? (categoryFileCounts.fish_outdoor || 0) + (categoryFileCounts.fish_indoor || 0)
@@ -1124,6 +1206,7 @@ const DesignKnowledgeBase: React.FC = () => {
               <div
                 key={grp.groupCode}
                 onClick={() => {
+                  setActiveProductId(effectiveLeafId);
                   setSelectedCategoryId(effectiveLeafId);
                   setSelectedFolderKey('ALL');
                 }}
@@ -1161,8 +1244,8 @@ const DesignKnowledgeBase: React.FC = () => {
                     <div className="mt-2 grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200/80">
                       {grp.subTypes.map(sub => {
                         const isSubActive =
-                          (selectedCategoryId === 'fish_outdoor' || selectedCategoryId === 'fish_indoor')
-                            ? selectedCategoryId === sub.id
+                          (activeProductId === 'fish_outdoor' || activeProductId === 'fish_indoor')
+                            ? activeProductId === sub.id
                             : activeFishSubType === sub.id;
                         const subCount = categoryFileCounts[sub.id] || 0;
                         return (
@@ -1172,6 +1255,7 @@ const DesignKnowledgeBase: React.FC = () => {
                             onClick={e => {
                               e.stopPropagation();
                               setActiveFishSubType(sub.id as 'fish_outdoor' | 'fish_indoor');
+                              setActiveProductId(sub.id);
                               setSelectedCategoryId(sub.id);
                               setSelectedFolderKey('ALL');
                             }}
@@ -1205,7 +1289,7 @@ const DesignKnowledgeBase: React.FC = () => {
                   <span className="text-[11px] font-extrabold text-indigo-700 truncate">
                     {isSelected
                       ? isFishGroup
-                        ? `● ${selectedCategoryId === 'fish_indoor' ? '室內型' : '室外型'}`
+                        ? `● ${activeProductId === 'fish_indoor' ? '室內型' : '室外型'}`
                         : '● 目前檢視中'
                       : '切換至此產品'}
                   </span>
@@ -1239,304 +1323,363 @@ const DesignKnowledgeBase: React.FC = () => {
           })}
         </div>
 
-        {/* ★ 當前產品之「多套範例模板套組選擇與管理區」（回應日後同一種產品會有多種不同型式範例模板的需求） */}
-        {!isCurrentDiscipline && (
-          <div className="mt-2 pt-4 border-t border-slate-200 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-extrabold">
-                  📚 【{currentCategoryTitle}】範例模板套組庫
-                </span>
-                <span className="text-xs text-slate-600">
-                  同一產品可建立多套不同跨距、結構或併網型式的範例模板，各套圖面獨立歸類不混淆
-                </span>
-              </div>
+        {/* ★ 當前產品之「多套範例模板套組選擇與管理區」（永遠顯示在六大產品下方，並支援各模板 0~5 結構打包下載） */}
+        <div className="mt-2 pt-4 border-t border-slate-200 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-extrabold">
+                📚 【{activeProductTitle}】範例模板套組庫
+              </span>
+              <span className="text-xs text-slate-600">
+                同一產品可建立多套不同跨距、結構或併網型式的範例模板，並支援依「0.設計規範 ~ 5.其他補充資料」原結構一鍵打包下載
+              </span>
+            </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                {selectedCategoryId === 'fish_outdoor' || selectedCategoryId === 'fish_indoor' ? (
-                  <div className="flex items-center gap-1 bg-sky-50 border border-sky-200 p-1 rounded-lg text-xs">
-                    <span className="font-bold text-sky-900 px-1.5">魚電細分：</span>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedCategoryId('fish_outdoor')}
-                      className={`px-2.5 py-1 rounded font-extrabold cursor-pointer transition-colors ${
-                        selectedCategoryId === 'fish_outdoor'
-                          ? 'bg-sky-600 text-white'
-                          : 'text-sky-800 hover:bg-white'
-                      }`}
-                    >
-                      🌊 室外型 ({categoryFileCounts.fish_outdoor || 0})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedCategoryId('fish_indoor')}
-                      className={`px-2.5 py-1 rounded font-extrabold cursor-pointer transition-colors ${
-                        selectedCategoryId === 'fish_indoor'
-                          ? 'bg-teal-600 text-white'
-                          : 'text-teal-800 hover:bg-white'
-                      }`}
-                    >
-                      🏠 室內型 ({categoryFileCounts.fish_indoor || 0})
-                    </button>
-                  </div>
-                ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              {activeProductId === 'fish_outdoor' || activeProductId === 'fish_indoor' ? (
+                <div className="flex items-center gap-1 bg-sky-50 border border-sky-200 p-1 rounded-lg text-xs">
+                  <span className="font-bold text-sky-900 px-1.5">魚電細分：</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveProductId('fish_outdoor');
+                      setSelectedCategoryId('fish_outdoor');
+                    }}
+                    className={`px-2.5 py-1 rounded font-extrabold cursor-pointer transition-colors ${
+                      activeProductId === 'fish_outdoor'
+                        ? 'bg-sky-600 text-white'
+                        : 'text-sky-800 hover:bg-white'
+                    }`}
+                  >
+                    🌊 室外型 ({categoryFileCounts.fish_outdoor || 0})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveProductId('fish_indoor');
+                      setSelectedCategoryId('fish_indoor');
+                    }}
+                    className={`px-2.5 py-1 rounded font-extrabold cursor-pointer transition-colors ${
+                      activeProductId === 'fish_indoor'
+                        ? 'bg-teal-600 text-white'
+                        : 'text-teal-800 hover:bg-white'
+                    }`}
+                  >
+                    🏠 室內型 ({categoryFileCounts.fish_indoor || 0})
+                  </button>
+                </div>
+              ) : null}
 
+              {perm.canCreate && (
                 <button
                   type="button"
-                  onClick={() => handleOpenNewTemplateModal(selectedCategoryId)}
+                  onClick={() => handleOpenNewTemplateModal(activeProductId)}
                   className="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-extrabold flex items-center gap-1 transition-colors cursor-pointer"
                 >
-                  <Plus size={14} /> 新增一套【{currentCategoryShortName}】範例模板
+                  <Plus size={14} /> 新增一套【{activeProductSpec.name}】範例模板
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+            {/* 全部模板總覽卡片 */}
+            <div
+              onClick={() => {
+                setSelectedCategoryId(activeProductId);
+                setSelectedTemplateId('ALL');
+              }}
+              className={`rounded-xl border p-3.5 cursor-pointer transition-all flex flex-col justify-between ${
+                !isCurrentDiscipline && selectedTemplateId === 'ALL'
+                  ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-500/20 shadow-2xs'
+                  : 'border-slate-200 bg-slate-50/60 hover:border-indigo-300 hover:bg-white'
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="px-2 py-0.5 rounded bg-slate-800 text-white text-[10px] font-extrabold">
+                    全部模板總覽
+                  </span>
+                  <span className="text-[11px] font-mono font-bold text-slate-600">
+                    共 {categoryTemplates.length} 套 · {activeProductFiles.length} 檔
+                  </span>
+                </div>
+                <div className="font-extrabold text-sm text-slate-800 mt-1">
+                  檢視【{activeProductSpec.name}】所有模板圖檔
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  合併顯示此產品底下所有範例模板套組的檔案，或一鍵打包下載整類完整結構 ZIP。
+                </p>
+              </div>
+              <div className="mt-2.5 pt-2 border-t border-slate-200/70 flex items-center justify-between gap-1">
+                <span className="text-[11px] font-extrabold text-indigo-700">
+                  {!isCurrentDiscipline && selectedTemplateId === 'ALL' ? '● 目前顯示全部模板' : '點擊顯示全部模板'}
+                </span>
+                <button
+                  type="button"
+                  disabled={exportingZipKey === `${activeProductId}:ALL`}
+                  onClick={e => {
+                    e.stopPropagation();
+                    handleExportTemplateZip(activeProductId, 'ALL', `${activeProductTitle}_全模板圖說包`);
+                  }}
+                  className="px-2 py-1 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded text-[10px] font-extrabold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  title="打包下載此產品全部模板（含 0~5 完整資料夾結構）"
+                >
+                  <Download size={11} /> {exportingZipKey === `${activeProductId}:ALL` ? '打包中...' : '整類打包'}
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-              {/* 全部模板總覽卡片 */}
-              <div
-                onClick={() => setSelectedTemplateId('ALL')}
-                className={`rounded-xl border p-3.5 cursor-pointer transition-all flex flex-col justify-between ${
-                  selectedTemplateId === 'ALL'
-                    ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-500/20 shadow-2xs'
-                    : 'border-slate-200 bg-slate-50/60 hover:border-indigo-300 hover:bg-white'
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="px-2 py-0.5 rounded bg-slate-800 text-white text-[10px] font-extrabold">
-                      全部模板總覽
-                    </span>
-                    <span className="text-[11px] font-mono font-bold text-slate-600">
-                      共 {categoryTemplates.length} 套 · {categoryAllFiles.length} 檔
-                    </span>
-                  </div>
-                  <div className="font-extrabold text-sm text-slate-800 mt-1">
-                    檢視【{currentCategoryShortName}】所有模板圖檔
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    合併顯示此產品底下所有範例模板套組的檔案，並標示各檔案所屬模板標籤。
-                  </p>
-                </div>
-                <div className="mt-2.5 pt-2 border-t border-slate-200/70 text-[11px] font-extrabold text-indigo-700">
-                  {selectedTemplateId === 'ALL' ? '● 目前顯示全部模板' : '點擊顯示全部模板'}
-                </div>
-              </div>
-
-              {/* 各套獨立範例模板卡片 */}
-              {categoryTemplates.map((tpl, idx) => {
-                const isTplSelected = selectedTemplateId === tpl.id;
-                const tplCount = templateFileCountMap[tpl.id] || 0;
-                return (
-                  <div
-                    key={tpl.id}
-                    onClick={() => setSelectedTemplateId(tpl.id)}
-                    className={`rounded-xl border p-3.5 cursor-pointer transition-all flex flex-col justify-between ${
-                      isTplSelected
-                        ? 'border-indigo-600 bg-indigo-50/80 ring-2 ring-indigo-500/25 shadow-sm'
-                        : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50/50'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-1.5 mb-1.5">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-extrabold ${
-                            tpl.isBuiltIn
-                              ? 'bg-indigo-600 text-white'
-                              : 'bg-emerald-600 text-white'
-                          }`}
-                        >
-                          模板 #{idx + 1} {tpl.isBuiltIn ? '(標準母版)' : '(自訂擴充)'}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-extrabold">
-                            {tplCount} 份圖檔
-                          </span>
-                          {!tpl.isBuiltIn && perm.canDelete && (
-                            <button
-                              type="button"
-                              onClick={e => {
-                                e.stopPropagation();
-                                handleDeleteTemplatePack(tpl);
-                              }}
-                              className="p-1 text-rose-500 hover:bg-rose-50 rounded transition-colors cursor-pointer"
-                              title="刪除此自訂模板套組"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="font-extrabold text-sm text-slate-800 leading-snug line-clamp-2" title={tpl.name}>
-                        {tpl.shortName || tpl.name}
-                      </div>
-
-                      {(tpl.capacityKw || tpl.structureType) && (
-                        <div className="flex flex-wrap gap-1 mt-1.5">
-                          {tpl.capacityKw && (
-                            <span className="px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded text-[10px] font-bold">
-                              ⚡ {tpl.capacityKw}
-                            </span>
-                          )}
-                          {tpl.structureType && (
-                            <span className="px-1.5 py-0.5 bg-blue-50 text-blue-800 border border-blue-200 rounded text-[10px] font-bold truncate max-w-full">
-                              🏗️ {tpl.structureType}
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      <p className="text-[11px] text-slate-500 mt-1.5 line-clamp-2">{tpl.summary}</p>
-                    </div>
-
-                    <div className="mt-3 pt-2 border-t border-slate-200/80 flex items-center justify-between gap-1">
-                      <span className="text-[11px] font-extrabold text-indigo-700">
-                        {isTplSelected ? '● 目前檢視此模板' : '切換至此模板'}
+            {/* 各套獨立範例模板卡片 */}
+            {categoryTemplates.map((tpl, idx) => {
+              const isTplSelected = !isCurrentDiscipline && selectedTemplateId === tpl.id;
+              const tplCount = templateFileCountMap[tpl.id] || 0;
+              const zipKey = `${activeProductId}:${tpl.id}`;
+              const isPackingThis = exportingZipKey === zipKey;
+              return (
+                <div
+                  key={tpl.id}
+                  onClick={() => {
+                    setSelectedCategoryId(activeProductId);
+                    setSelectedTemplateId(tpl.id);
+                  }}
+                  className={`rounded-xl border p-3.5 cursor-pointer transition-all flex flex-col justify-between ${
+                    isTplSelected
+                      ? 'border-indigo-600 bg-indigo-50/80 ring-2 ring-indigo-500/25 shadow-sm'
+                      : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50/50'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-1.5 mb-1.5">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-extrabold ${
+                          tpl.isBuiltIn
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-emerald-600 text-white'
+                        }`}
+                      >
+                        模板 #{idx + 1} {tpl.isBuiltIn ? '(標準母版)' : '(自訂擴充)'}
                       </span>
                       <div className="flex items-center gap-1">
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-extrabold">
+                          {tplCount} 份圖檔
+                        </span>
+                        {!tpl.isBuiltIn && perm.canDelete && (
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              handleDeleteTemplatePack(tpl);
+                            }}
+                            className="p-1 text-rose-500 hover:bg-rose-50 rounded transition-colors cursor-pointer"
+                            title="刪除此自訂模板套組"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="font-extrabold text-sm text-slate-800 leading-snug line-clamp-2" title={tpl.name}>
+                      {tpl.shortName || tpl.name}
+                    </div>
+
+                    {(tpl.capacityKw || tpl.structureType) && (
+                      <div className="flex flex-wrap gap-1 mt-1.5">
+                        {tpl.capacityKw && (
+                          <span className="px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded text-[10px] font-bold">
+                            ⚡ {tpl.capacityKw}
+                          </span>
+                        )}
+                        {tpl.structureType && (
+                          <span className="px-1.5 py-0.5 bg-blue-50 text-blue-800 border border-blue-200 rounded text-[10px] font-bold truncate max-w-full">
+                            🏗️ {tpl.structureType}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    <p className="text-[11px] text-slate-500 mt-1.5 line-clamp-2">{tpl.summary}</p>
+                  </div>
+
+                  <div className="mt-3 pt-2 border-t border-slate-200/80 flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-extrabold text-indigo-700 truncate">
+                      {isTplSelected ? '● 目前檢視此模板' : '切換至此模板'}
+                    </span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        disabled={isPackingThis}
+                        onClick={e => {
+                          e.stopPropagation();
+                          handleExportTemplateZip(activeProductId, tpl.id, `${activeProductTitle}_${tpl.shortName || tpl.name}`);
+                        }}
+                        className="px-2 py-1 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded text-[10px] font-extrabold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        title="打包下載此模板（含 0.設計規範 ~ 5.其他補充資料 完整結構）"
+                      >
+                        <Download size={11} /> {isPackingThis ? '打包中' : '打包下載'}
+                      </button>
+                      {perm.canCreate && (
                         <button
                           type="button"
                           onClick={e => {
                             e.stopPropagation();
-                            handleOpenUploadForCategory(selectedCategoryId, tpl.id);
+                            handleOpenUploadForCategory(activeProductId, tpl.id);
                           }}
                           className="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-[10px] font-extrabold flex items-center gap-1 cursor-pointer"
                           title="上傳圖檔至此模板套組"
                         >
                           <Upload size={11} /> 傳圖
                         </button>
-                        <button
-                          type="button"
-                          onClick={e => {
-                            e.stopPropagation();
-                            navigate(
-                              `/simulators/solar?product=${selectedCategoryId}&template=${encodeURIComponent(tpl.id)}`
-                            );
-                          }}
-                          className="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[10px] font-extrabold flex items-center gap-1 cursor-pointer"
-                        >
-                          <Zap size={11} /> 3D
-                        </button>
-                      </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          navigate(
+                            `/simulators/solar?product=${activeProductId}&template=${encodeURIComponent(tpl.id)}`
+                          );
+                        }}
+                        className="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[10px] font-extrabold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Zap size={11} /> 3D
+                      </button>
                     </div>
                   </div>
-                );
-              })}
+                </div>
+              );
+            })}
 
-              {/* 快速新增下一套模板虛線卡片 */}
+            {/* 快速新增下一套模板虛線卡片 */}
+            {perm.canCreate && (
               <button
                 type="button"
-                onClick={() => handleOpenNewTemplateModal(selectedCategoryId)}
+                onClick={() => handleOpenNewTemplateModal(activeProductId)}
                 className="rounded-xl border-2 border-dashed border-slate-300 hover:border-indigo-400 hover:bg-indigo-50/40 p-4 flex flex-col items-center justify-center gap-1.5 text-slate-500 hover:text-indigo-700 transition-all cursor-pointer min-h-[136px]"
               >
                 <FolderPlus size={22} />
-                <span className="text-xs font-extrabold">＋ 新增【{currentCategoryShortName}】新模板套組</span>
+                <span className="text-xs font-extrabold">＋ 新增【{activeProductSpec.name}】新模板套組</span>
                 <span className="text-[11px] text-slate-400 text-center">
                   例如不同跨距、屋面或新案場標準圖組
                 </span>
               </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* =====================================================================
-          第二區：三大工程專業項目分類（🧱 土木、🏗️ 鋼構、⚡ 機電 — 與六大產品完全分離獨立）
-      ===================================================================== */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base sm:text-lg font-extrabold text-slate-800 flex items-center gap-2">
-              <Layers size={20} className="text-indigo-600" />
-              二、三大工程專業項目獨立分類（土木工程 × 鋼構工程 × 機電工程）
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              此三類與上方六大產品完全分開獨立。點擊卡片即可切換檢視「土木」、「鋼構」或「機電」的專屬圖說母版，或開啟 3D 工程演示
-            </p>
+            )}
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {ENGINEERING_DISCIPLINES.map(disc => {
-            const isSelected = selectedCategoryId === disc.id;
-            const count = categoryFileCounts[disc.id] || 0;
-            const iconEmoji = disc.id === 'CIVIL' ? '🧱' : disc.id === 'STEEL' ? '🏗️' : '⚡';
-
-            return (
-              <div
-                key={disc.id}
+        {/* ★ 隸屬於當前六大產品之下的「三大工程專業項目（土木工程 × 鋼構工程 × 機電工程）」 */}
+        <div className="mt-2 pt-4 border-t border-slate-200 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-white text-xs font-extrabold flex items-center gap-1.5">
+                <Layers size={14} /> 【{activeProductTitle}】三大工程專業項目（土木 × 鋼構 × 機電）
+              </span>
+              <span className="text-xs text-slate-500">
+                點擊卡片即可檢視【{activeProductSpec.name}】專屬之土木、鋼構或機電圖說母版與 3D 工程演示
+              </span>
+            </div>
+            {isCurrentDiscipline && (
+              <button
+                type="button"
                 onClick={() => {
-                  setSelectedCategoryId(disc.id);
+                  setSelectedCategoryId(activeProductId);
                   setSelectedFolderKey('ALL');
                 }}
-                className={`rounded-xl border-2 p-4 transition-all cursor-pointer flex flex-col justify-between relative overflow-hidden ${
-                  isSelected
-                    ? 'border-indigo-600 bg-indigo-50/60 ring-2 ring-indigo-500/20 shadow-md -translate-y-0.5'
-                    : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50/70'
-                }`}
+                className="px-3 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-extrabold cursor-pointer"
               >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-xs font-black text-white bg-gradient-to-r ${disc.badgeColor} shadow-2xs`}
-                    >
-                      {iconEmoji} {disc.code} 類｜{disc.name}
-                    </span>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${
-                        count > 0
-                          ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                          : 'bg-slate-100 text-slate-600 border-slate-200'
-                      }`}
-                    >
-                      專屬檔案 ({count})
-                    </span>
-                  </div>
+                ← 返回【{activeProductSpec.name}】0~5 階段模板圖檔
+              </button>
+            )}
+          </div>
 
-                  <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">{disc.summary}</p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            {ENGINEERING_DISCIPLINES.map(disc => {
+              const isSelected = selectedCategoryId === disc.id;
+              const count = activeProductDisciplineCounts[disc.id] || 0;
+              const iconEmoji = disc.id === 'CIVIL' ? '🧱' : disc.id === 'STEEL' ? '🏗️' : '⚡';
 
-                  <div className="pt-1 flex flex-wrap gap-1.5">
-                    {disc.checkpoints.map((cp, idx) => (
+              return (
+                <div
+                  key={disc.id}
+                  onClick={() => {
+                    if (isSelected) {
+                      setSelectedCategoryId(activeProductId);
+                    } else {
+                      setSelectedCategoryId(disc.id);
+                    }
+                    setSelectedFolderKey('ALL');
+                  }}
+                  className={`rounded-xl border-2 p-4 transition-all cursor-pointer flex flex-col justify-between relative overflow-hidden ${
+                    isSelected
+                      ? 'border-indigo-600 bg-indigo-50/60 ring-2 ring-indigo-500/20 shadow-md -translate-y-0.5'
+                      : 'border-slate-200 bg-slate-50/40 hover:border-indigo-300 hover:bg-white'
+                  }`}
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
                       <span
-                        key={idx}
-                        className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[11px] font-bold truncate max-w-full"
+                        className={`inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-xs font-black text-white bg-gradient-to-r ${disc.badgeColor} shadow-2xs`}
                       >
-                        • {cp.title.replace(/^\d+\.\s*/, '')}
+                        {iconEmoji} {disc.code} 類｜{disc.name}
                       </span>
-                    ))}
-                  </div>
-                </div>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${
+                          count > 0
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        專屬檔案 ({count})
+                      </span>
+                    </div>
 
-                <div className="mt-3.5 pt-3 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold text-indigo-700">
-                    {isSelected ? '● 目前檢視中' : '切換至此工程分類'}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={e => {
-                        e.stopPropagation();
-                        handleOpenUploadForCategory(disc.id);
-                      }}
-                      className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-extrabold flex items-center gap-1 transition-colors cursor-pointer"
-                    >
-                      <Upload size={12} /> 上傳母版
-                    </button>
-                    <button
-                      type="button"
-                      onClick={e => {
-                        e.stopPropagation();
-                        setDiscipline3DModalTarget(disc.id);
-                      }}
-                      className={`px-3 py-1.5 bg-gradient-to-r ${disc.badgeColor} hover:opacity-90 text-white rounded-lg text-xs font-extrabold flex items-center gap-1 shadow-sm transition-all cursor-pointer`}
-                    >
-                      <Box size={13} /> 3D 演示
-                    </button>
+                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">{disc.summary}</p>
+
+                    <div className="pt-1 flex flex-wrap gap-1.5">
+                      {disc.checkpoints.map((cp, idx) => (
+                        <span
+                          key={idx}
+                          className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[11px] font-bold truncate max-w-full"
+                        >
+                          • {cp.title.replace(/^\d+\.\s*/, '')}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mt-3.5 pt-3 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-indigo-700">
+                      {isSelected ? `● 檢視【${activeProductSpec.name}・${disc.name}】` : `檢視【${activeProductSpec.name}】此工項`}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {perm.canCreate && (
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            handleOpenUploadForCategory(disc.id);
+                          }}
+                          className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-extrabold flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <Upload size={12} /> 上傳母版
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          setDiscipline3DModalTarget(disc.id);
+                        }}
+                        className={`px-3 py-1.5 bg-gradient-to-r ${disc.badgeColor} hover:opacity-90 text-white rounded-lg text-xs font-extrabold flex items-center gap-1 shadow-sm transition-all cursor-pointer`}
+                      >
+                        <Box size={13} /> 3D 演示
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -1568,13 +1711,38 @@ const DesignKnowledgeBase: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => handleOpenUploadForCategory(selectedCategoryId, selectedTemplateId)}
-            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
-          >
-            <Upload size={14} /> 上傳圖檔至{activeTemplateObj ? `【${activeTemplateObj.shortName}】` : `【${currentCategoryShortName}】`}
-          </button>
+          {!isCurrentDiscipline && (
+            <button
+              type="button"
+              disabled={exportingZipKey === `${activeProductId}:${selectedTemplateId}`}
+              onClick={() =>
+                handleExportTemplateZip(
+                  activeProductId,
+                  selectedTemplateId,
+                  activeTemplateObj
+                    ? `${activeProductTitle}_${activeTemplateObj.shortName}`
+                    : `${activeProductTitle}_全模板圖說包`
+                )
+              }
+              className="px-3.5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <Download size={14} />{' '}
+              {exportingZipKey === `${activeProductId}:${selectedTemplateId}`
+                ? '打包壓縮中...'
+                : activeTemplateObj
+                ? `打包下載【${activeTemplateObj.shortName}】(.zip)`
+                : `打包下載【${activeProductSpec.name}】全模板 (.zip)`}
+            </button>
+          )}
+          {perm.canCreate && (
+            <button
+              type="button"
+              onClick={() => handleOpenUploadForCategory(selectedCategoryId, selectedTemplateId)}
+              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+            >
+              <Upload size={14} /> 上傳圖檔至{activeTemplateObj ? `【${activeTemplateObj.shortName}】` : `【${currentCategoryShortName}】`}
+            </button>
+          )}
           {isCurrentDiscipline ? (
             <button
               type="button"

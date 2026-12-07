@@ -65,6 +65,7 @@ interface CustomUploadedEntry {
   originalName: string;
   storedFileName: string;
   categoryId: IndependentCategoryId;
+  parentProductId?: IndependentCategoryId;
   templateId?: string;
   templateName?: string;
   folderKey: string;
@@ -563,6 +564,7 @@ export interface KnowledgeFileItem {
   typeCategory: string;
   previewable: boolean;
   categoryId: IndependentCategoryId;
+  parentProductId?: IndependentCategoryId;
   templateId?: string;
   templateName?: string;
   isCustomUpload?: boolean;
@@ -616,7 +618,8 @@ const scanFilesRecursive = (
   categoryId: IndependentCategoryId,
   baseRel = '',
   templateId?: string,
-  templateName?: string
+  templateName?: string,
+  parentProductId?: IndependentCategoryId
 ): KnowledgeFileItem[] => {
   if (!fs.existsSync(dirPath)) return [];
   const entries = fs.readdirSync(dirPath, { withFileTypes: true });
@@ -639,7 +642,8 @@ const scanFilesRecursive = (
           categoryId,
           nextSub,
           templateId,
-          templateName
+          templateName,
+          parentProductId
         )
       );
     } else if (entry.isFile()) {
@@ -658,6 +662,7 @@ const scanFilesRecursive = (
         typeCategory: typeInfo.category,
         previewable: typeInfo.previewable,
         categoryId,
+        parentProductId: isDiscipline ? parentProductId : undefined,
         templateId: isDiscipline ? undefined : templateId,
         templateName: isDiscipline ? undefined : templateName,
         isCustomUpload: false,
@@ -723,7 +728,17 @@ const loadTemplateDirectoryIntoFolders = (
         const discDir = path.join(fullDir, dm.subDir);
         if (fs.existsSync(discDir)) {
           builtInDisciplineFiles.push(
-            ...scanFilesRecursive(templateRootPath, relPrefix, discDir, '知識庫', dm.catId, '')
+            ...scanFilesRecursive(
+              templateRootPath,
+              relPrefix,
+              discDir,
+              '知識庫',
+              dm.catId,
+              '',
+              undefined,
+              undefined,
+              categoryId
+            )
           );
         }
       }
@@ -745,176 +760,181 @@ const loadTemplateDirectoryIntoFolders = (
   }
 };
 
+// 彙整知識庫完整快照（供 GET / 與 GET /export-zip 共用）
+const buildKnowledgeBaseSnapshot = () => {
+  const folders: {
+    key: string;
+    title: string;
+    subtitle: string;
+    badge: string;
+    order: number;
+    checkPoint: string;
+    files: KnowledgeFileItem[];
+  }[] = Object.entries(STAGE_DESCRIPTIONS).map(([key, meta]) => ({
+    key,
+    ...meta,
+    files: [],
+  }));
+
+  const builtInDisciplineFiles: KnowledgeFileItem[] = [];
+  const customTemplates = readCustomTemplates();
+  const allTemplates: KnowledgeTemplatePack[] = [...BUILTIN_TEMPLATES, ...customTemplates];
+
+  // 1. 載入內建三大實體磁碟產品母版套組 (1.風雨球場-嵵裡國小[0] / 2.地面型-后里牛稠坑[1] / 4.屋頂平舖型-新市三廠[3])
+  const sportTpl = BUILTIN_TEMPLATES.find(t => t.id === 'tpl_sport_shili')!;
+  const gmTpl = BUILTIN_TEMPLATES.find(t => t.id === 'tpl_gm_houli')!;
+  const rfTpl = BUILTIN_TEMPLATES.find(t => t.id === 'tpl_rf_xinshi')!;
+
+  loadTemplateDirectoryIntoFolders(
+    SPORT_SHILI_ROOT,
+    '',
+    'sport_court',
+    sportTpl,
+    folders,
+    builtInDisciplineFiles
+  );
+  loadTemplateDirectoryIntoFolders(
+    GROUND_MOUNT_HOULI_ROOT,
+    'ground_mount',
+    'ground_mount',
+    gmTpl,
+    folders,
+    builtInDisciplineFiles
+  );
+  loadTemplateDirectoryIntoFolders(
+    ROOF_FLUSH_XINSHI_ROOT,
+    'roof_flush',
+    'roof_flush',
+    rfTpl,
+    folders,
+    builtInDisciplineFiles
+  );
+
+  // 2. 自動掃描擴充式多模板磁碟目錄：設計模板庫/<categoryId>/<模板名稱>/
+  if (fs.existsSync(MULTI_TEMPLATES_DISK_ROOT)) {
+    const catDirs = fs.readdirSync(MULTI_TEMPLATES_DISK_ROOT, { withFileTypes: true });
+    for (const catEntry of catDirs) {
+      if (!catEntry.isDirectory()) continue;
+      const catId = catEntry.name as IndependentCategoryId;
+      const catFull = path.join(MULTI_TEMPLATES_DISK_ROOT, catEntry.name);
+      const tplDirs = fs.readdirSync(catFull, { withFileTypes: true });
+      for (const tplEntry of tplDirs) {
+        if (!tplEntry.isDirectory()) continue;
+        const tplFolderFull = path.join(catFull, tplEntry.name);
+        const diskTplId = `disk_${Buffer.from(`${catId}/${tplEntry.name}`, 'utf8').toString('base64url')}`;
+        let pack = allTemplates.find(t => t.id === diskTplId);
+        if (!pack) {
+          pack = {
+            id: diskTplId,
+            categoryId: catId,
+            name: tplEntry.name,
+            shortName: tplEntry.name,
+            summary: `磁碟自動載入之【${tplEntry.name}】範例模板套組`,
+            isBuiltIn: true,
+            createdAt: fs.statSync(tplFolderFull).mtime.toISOString(),
+          };
+          allTemplates.push(pack);
+        }
+        loadTemplateDirectoryIntoFolders(
+          tplFolderFull,
+          `multi:${catId}/${tplEntry.name}`,
+          catId,
+          pack,
+          folders,
+          builtInDisciplineFiles
+        );
+      }
+    }
+  }
+
+  // 3. 載入自訂上傳檔案並關聯至對應範例模板套組
+  const customMeta = readCustomMetadata();
+  const customDirectFiles: KnowledgeFileItem[] = [];
+
+  for (const item of customMeta) {
+    const fullCustomPath = path.join(CUSTOM_UPLOAD_DIR, item.storedFileName);
+    if (!fs.existsSync(fullCustomPath)) continue;
+
+    const tInfo = getFileTypeInfo(item.originalName);
+    const isDiscipline = item.categoryId === 'CIVIL' || item.categoryId === 'STEEL' || item.categoryId === 'MEP';
+
+    let resolvedTplId = item.templateId;
+    let resolvedTplName = item.templateName;
+
+    if (!isDiscipline) {
+      const matchedTpl = resolvedTplId ? allTemplates.find(t => t.id === resolvedTplId) : undefined;
+      if (matchedTpl) {
+        resolvedTplName = matchedTpl.shortName || matchedTpl.name;
+      } else if (!resolvedTplId) {
+        const firstForCat = allTemplates.find(t => t.categoryId === item.categoryId);
+        if (firstForCat) {
+          resolvedTplId = firstForCat.id;
+          resolvedTplName = firstForCat.shortName;
+        } else {
+          const autoId = `tpl_auto_${item.categoryId}`;
+          let autoPack = allTemplates.find(t => t.id === autoId);
+          if (!autoPack) {
+            autoPack = {
+              id: autoId,
+              categoryId: item.categoryId,
+              name: '預設標準範例模板（第一套）',
+              shortName: '預設範例模板 ①',
+              summary: '自訂上傳之標準設計參考圖說套組',
+              isBuiltIn: false,
+              createdAt: item.uploadedAt,
+            };
+            allTemplates.push(autoPack);
+          }
+          resolvedTplId = autoPack.id;
+          resolvedTplName = autoPack.shortName;
+        }
+      }
+    }
+
+    const normalizedFolder = isDiscipline
+      ? '知識庫'
+      : normalizeStageFolderKey(item.folderKey || '1.收方與模配', item.originalName);
+
+    const kbItem: KnowledgeFileItem = {
+      id: item.id,
+      name: item.originalName,
+      relativePath: `custom:${item.storedFileName}`,
+      folderKey: normalizedFolder,
+      subFolder: item.subFolder || '',
+      sizeBytes: item.sizeBytes,
+      updatedAt: item.uploadedAt,
+      ext: tInfo.ext,
+      typeCategory: tInfo.category,
+      previewable: tInfo.previewable,
+      categoryId: item.categoryId,
+      parentProductId: isDiscipline ? item.parentProductId || 'sport_court' : undefined,
+      templateId: isDiscipline ? undefined : resolvedTplId,
+      templateName: isDiscipline ? undefined : resolvedTplName,
+      isCustomUpload: true,
+      note: item.note,
+    };
+
+    const targetFolder = folders.find(f => f.key === kbItem.folderKey);
+    if (targetFolder) {
+      targetFolder.files.unshift(kbItem);
+    } else {
+      customDirectFiles.push(kbItem);
+    }
+  }
+
+  folders.sort((a, b) => a.order - b.order);
+  const allFiles = [...customDirectFiles, ...builtInDisciplineFiles, ...folders.flatMap(f => f.files)];
+  return { templates: allTemplates, folders, allFiles };
+};
+
 // GET /api/knowledge-base - 取得設計知識庫結構、所有範例模板套組與獨立分類檔案
 router.get('/', authenticateToken, async (_req, res) => {
   try {
-    const folders: {
-      key: string;
-      title: string;
-      subtitle: string;
-      badge: string;
-      order: number;
-      checkPoint: string;
-      files: KnowledgeFileItem[];
-    }[] = Object.entries(STAGE_DESCRIPTIONS).map(([key, meta]) => ({
-      key,
-      ...meta,
-      files: [],
-    }));
-
-    const builtInDisciplineFiles: KnowledgeFileItem[] = [];
-    const customTemplates = readCustomTemplates();
-    const allTemplates: KnowledgeTemplatePack[] = [...BUILTIN_TEMPLATES, ...customTemplates];
-
-    // 1. 載入內建三大實體磁碟產品母版套組 (1.風雨球場-嵵裡國小[0] / 2.地面型-后里牛稠坑[1] / 4.屋頂平舖型-新市三廠[3])
-    const sportTpl = BUILTIN_TEMPLATES.find(t => t.id === 'tpl_sport_shili')!;
-    const gmTpl = BUILTIN_TEMPLATES.find(t => t.id === 'tpl_gm_houli')!;
-    const rfTpl = BUILTIN_TEMPLATES.find(t => t.id === 'tpl_rf_xinshi')!;
-
-    loadTemplateDirectoryIntoFolders(
-      SPORT_SHILI_ROOT,
-      '',
-      'sport_court',
-      sportTpl,
-      folders,
-      builtInDisciplineFiles
-    );
-    loadTemplateDirectoryIntoFolders(
-      GROUND_MOUNT_HOULI_ROOT,
-      'ground_mount',
-      'ground_mount',
-      gmTpl,
-      folders,
-      builtInDisciplineFiles
-    );
-    loadTemplateDirectoryIntoFolders(
-      ROOF_FLUSH_XINSHI_ROOT,
-      'roof_flush',
-      'roof_flush',
-      rfTpl,
-      folders,
-      builtInDisciplineFiles
-    );
-
-    // 2. 自動掃描擴充式多模板磁碟目錄：設計模板庫/<categoryId>/<模板名稱>/
-    if (fs.existsSync(MULTI_TEMPLATES_DISK_ROOT)) {
-      const catDirs = fs.readdirSync(MULTI_TEMPLATES_DISK_ROOT, { withFileTypes: true });
-      for (const catEntry of catDirs) {
-        if (!catEntry.isDirectory()) continue;
-        const catId = catEntry.name as IndependentCategoryId;
-        const catFull = path.join(MULTI_TEMPLATES_DISK_ROOT, catEntry.name);
-        const tplDirs = fs.readdirSync(catFull, { withFileTypes: true });
-        for (const tplEntry of tplDirs) {
-          if (!tplEntry.isDirectory()) continue;
-          const tplFolderFull = path.join(catFull, tplEntry.name);
-          const diskTplId = `disk_${Buffer.from(`${catId}/${tplEntry.name}`, 'utf8').toString('base64url')}`;
-          let pack = allTemplates.find(t => t.id === diskTplId);
-          if (!pack) {
-            pack = {
-              id: diskTplId,
-              categoryId: catId,
-              name: tplEntry.name,
-              shortName: tplEntry.name,
-              summary: `磁碟自動載入之【${tplEntry.name}】範例模板套組`,
-              isBuiltIn: true,
-              createdAt: fs.statSync(tplFolderFull).mtime.toISOString(),
-            };
-            allTemplates.push(pack);
-          }
-          loadTemplateDirectoryIntoFolders(
-            tplFolderFull,
-            `multi:${catId}/${tplEntry.name}`,
-            catId,
-            pack,
-            folders,
-            builtInDisciplineFiles
-          );
-        }
-      }
-    }
-
-    // 3. 載入自訂上傳檔案並關聯至對應範例模板套組
-    const customMeta = readCustomMetadata();
-    const customDirectFiles: KnowledgeFileItem[] = [];
-
-    for (const item of customMeta) {
-      const fullCustomPath = path.join(CUSTOM_UPLOAD_DIR, item.storedFileName);
-      if (!fs.existsSync(fullCustomPath)) continue;
-
-      const tInfo = getFileTypeInfo(item.originalName);
-      const isDiscipline = item.categoryId === 'CIVIL' || item.categoryId === 'STEEL' || item.categoryId === 'MEP';
-
-      let resolvedTplId = item.templateId;
-      let resolvedTplName = item.templateName;
-
-      if (!isDiscipline) {
-        const matchedTpl = resolvedTplId ? allTemplates.find(t => t.id === resolvedTplId) : undefined;
-        if (matchedTpl) {
-          resolvedTplName = matchedTpl.shortName || matchedTpl.name;
-        } else if (!resolvedTplId) {
-          // 相容早期未指定 templateId 之產品上傳檔：優先歸入該產品第一套模板，若無則自動補建一套預設模板
-          const firstForCat = allTemplates.find(t => t.categoryId === item.categoryId);
-          if (firstForCat) {
-            resolvedTplId = firstForCat.id;
-            resolvedTplName = firstForCat.shortName;
-          } else {
-            const autoId = `tpl_auto_${item.categoryId}`;
-            let autoPack = allTemplates.find(t => t.id === autoId);
-            if (!autoPack) {
-              autoPack = {
-                id: autoId,
-                categoryId: item.categoryId,
-                name: '預設標準範例模板（第一套）',
-                shortName: '預設範例模板 ①',
-                summary: '自訂上傳之標準設計參考圖說套組',
-                isBuiltIn: false,
-                createdAt: item.uploadedAt,
-              };
-              allTemplates.push(autoPack);
-            }
-            resolvedTplId = autoPack.id;
-            resolvedTplName = autoPack.shortName;
-          }
-        }
-      }
-
-      const normalizedFolder = isDiscipline
-        ? '知識庫'
-        : normalizeStageFolderKey(item.folderKey || '1.收方與模配', item.originalName);
-
-      const kbItem: KnowledgeFileItem = {
-        id: item.id,
-        name: item.originalName,
-        relativePath: `custom:${item.storedFileName}`,
-        folderKey: normalizedFolder,
-        subFolder: item.subFolder || '',
-        sizeBytes: item.sizeBytes,
-        updatedAt: item.uploadedAt,
-        ext: tInfo.ext,
-        typeCategory: tInfo.category,
-        previewable: tInfo.previewable,
-        categoryId: item.categoryId,
-        templateId: isDiscipline ? undefined : resolvedTplId,
-        templateName: isDiscipline ? undefined : resolvedTplName,
-        isCustomUpload: true,
-        note: item.note,
-      };
-
-      const targetFolder = folders.find(f => f.key === kbItem.folderKey);
-      if (targetFolder) {
-        targetFolder.files.unshift(kbItem);
-      } else {
-        customDirectFiles.push(kbItem);
-      }
-    }
-
-    folders.sort((a, b) => a.order - b.order);
-    const allFiles = [...customDirectFiles, ...builtInDisciplineFiles, ...folders.flatMap(f => f.files)];
-
+    const { templates, folders, allFiles } = buildKnowledgeBaseSnapshot();
     res.json({
       templateName: '元融集團 設計知識庫與 3D 模擬中心',
       totalFiles: allFiles.length,
-      templates: allTemplates,
+      templates,
       folders,
       allFiles,
     });
@@ -1002,6 +1022,9 @@ router.post('/upload', authenticateToken, upload.any(), async (req, res) => {
 
     const categoryId = (req.body.categoryId as IndependentCategoryId) || 'CIVIL';
     const isDiscipline = categoryId === 'CIVIL' || categoryId === 'STEEL' || categoryId === 'MEP';
+    const parentProductId = isDiscipline
+      ? ((String(req.body.parentProductId || 'sport_court').trim() as IndependentCategoryId) || 'sport_court')
+      : undefined;
     const folderKey = isDiscipline ? '知識庫' : normalizeStageFolderKey(req.body.folderKey || '1.收方與模配');
     const subFolder = isDiscipline ? '' : req.body.subFolder || '';
     const note = req.body.note || '';
@@ -1048,6 +1071,7 @@ router.post('/upload', authenticateToken, upload.any(), async (req, res) => {
         originalName,
         storedFileName: fileObj.filename,
         categoryId,
+        parentProductId,
         templateId,
         templateName,
         folderKey,
@@ -1161,6 +1185,182 @@ router.get('/template-zip', async (req, res) => {
   } catch (error) {
     console.error('Failed to generate template zip:', error);
     res.status(500).json({ error: '產生範例模板 ZIP 失敗' });
+  }
+});
+
+const STANDARD_STAGE_FOLDERS = [
+  '0.設計規範',
+  '1.收方與模配',
+  '2.簽證圖',
+  '3.拆料圖',
+  '4.機電相關圖',
+  '5.其他補充資料',
+] as const;
+
+const sanitizeZipSegment = (name: string) =>
+  String(name || '未命名')
+    .replace(/[\\/:"*?<>|]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const addDeduplicatedFileToZip = (
+  zipFolder: any,
+  usedPaths: Set<string>,
+  prefixKey: string,
+  fileName: string,
+  content: Buffer
+) => {
+  const safeName = sanitizeZipSegment(fileName) || 'file';
+  const ext = path.extname(safeName);
+  const stem = ext ? safeName.slice(0, -ext.length) : safeName;
+  let candidate = safeName;
+  let seq = 2;
+  while (usedPaths.has(`${prefixKey}/${candidate}`.toLowerCase())) {
+    candidate = `${stem}_${seq}${ext}`;
+    seq += 1;
+  }
+  usedPaths.add(`${prefixKey}/${candidate}`.toLowerCase());
+  zipFolder.file(candidate, content);
+};
+
+// GET /api/knowledge-base/export-zip - 打包下載指定模板（或整個產品分類）內的所有實體圖檔，完整保留 0.設計規範 ~ 5.其他補充資料 結構
+router.get('/export-zip', authenticateToken, async (req, res) => {
+  try {
+    const JSZip = require('jszip');
+    const category = String(req.query.category || '').trim() as IndependentCategoryId;
+    const templateId = String(req.query.templateId || 'ALL').trim();
+
+    if (!category || !CATEGORY_DISPLAY_LABELS[category]) {
+      return res.status(400).json({ error: '缺少或無效的產品分類參數 (category)' });
+    }
+
+    const { templates, allFiles } = buildKnowledgeBaseSnapshot();
+    const catLabel = CATEGORY_DISPLAY_LABELS[category];
+    const catTemplates = templates.filter(t => t.categoryId === category);
+    const catProductFiles = allFiles.filter(f => f.categoryId === category);
+
+    const zip = new JSZip();
+    const usedPaths = new Set<string>();
+
+    const packSingleTemplate = (
+      targetZipFolder: any,
+      folderPrefix: string,
+      files: KnowledgeFileItem[]
+    ) => {
+      // 永遠建立完整 0.設計規範 ~ 5.其他補充資料 六個標準資料夾
+      const stageFolderMap: Record<string, any> = {};
+      for (const stage of STANDARD_STAGE_FOLDERS) {
+        stageFolderMap[stage] = targetZipFolder.folder(stage);
+      }
+
+      for (const file of files) {
+        const resolved = resolveKnowledgeBaseFilePath(file.relativePath);
+        if (!resolved || !fs.existsSync(resolved.resolvedPath)) continue;
+        let stat: fs.Stats;
+        try {
+          stat = fs.statSync(resolved.resolvedPath);
+        } catch {
+          continue;
+        }
+        if (!stat.isFile()) continue;
+
+        const stageKey = STANDARD_STAGE_FOLDERS.includes(file.folderKey as any)
+          ? file.folderKey
+          : normalizeStageFolderKey(file.folderKey, file.name);
+
+        let destFolder = stageFolderMap[stageKey] || targetZipFolder.folder(stageKey);
+        let pathPrefix = `${folderPrefix}/${stageKey}`;
+
+        if (file.subFolder) {
+          const subSegments = file.subFolder
+            .split(/[\/\\]+/)
+            .map(s => sanitizeZipSegment(s))
+            .filter(Boolean);
+          for (const seg of subSegments) {
+            destFolder = destFolder.folder(seg);
+            pathPrefix += `/${seg}`;
+          }
+        }
+
+        const buf = fs.readFileSync(resolved.resolvedPath);
+        addDeduplicatedFileToZip(destFolder, usedPaths, pathPrefix, file.name, buf);
+      }
+    };
+
+    let zipTitle = '';
+
+    if (templateId && templateId !== 'ALL') {
+      const targetTpl = catTemplates.find(t => t.id === templateId);
+      if (!targetTpl) {
+        return res.status(404).json({ error: '找不到指定的模板套組' });
+      }
+      const tplFiles = catProductFiles.filter(f => f.templateId === targetTpl.id);
+      const rootName = sanitizeZipSegment(`${catLabel}_${targetTpl.shortName || targetTpl.name}`);
+      const rootFolder = zip.folder(rootName);
+      packSingleTemplate(rootFolder, rootName, tplFiles);
+      zipTitle = rootName;
+    } else {
+      // 打包該產品分類底下全部模板（每套模板各自一層資料夾，內含 0~5 結構）+ 該產品專屬土木/鋼構/機電資料夾
+      const rootName = sanitizeZipSegment(`${catLabel}_全模板完整圖說包`);
+      const rootFolder = zip.folder(rootName);
+
+      if (catTemplates.length === 0) {
+        packSingleTemplate(rootFolder, rootName, catProductFiles);
+      } else {
+        for (const tpl of catTemplates) {
+          const tplName = sanitizeZipSegment(tpl.shortName || tpl.name);
+          const tplFolder = rootFolder.folder(tplName);
+          const tplFiles = catProductFiles.filter(f => f.templateId === tpl.id);
+          packSingleTemplate(tplFolder, `${rootName}/${tplName}`, tplFiles);
+        }
+      }
+
+      // 若該產品底下有專屬土木/鋼構/機電母版，一併附在「工程專業知識庫(土木_鋼構_機電)」
+      const discFiles = allFiles.filter(
+        f =>
+          (f.categoryId === 'CIVIL' || f.categoryId === 'STEEL' || f.categoryId === 'MEP') &&
+          f.parentProductId === category
+      );
+      if (discFiles.length > 0) {
+        const discLabels: Record<string, string> = {
+          CIVIL: '01_土木工程',
+          STEEL: '02_鋼構工程',
+          MEP: '03_機電工程',
+        };
+        const discRoot = rootFolder.folder('工程專業知識庫(土木_鋼構_機電)');
+        for (const df of discFiles) {
+          const resolved = resolveKnowledgeBaseFilePath(df.relativePath);
+          if (!resolved || !fs.existsSync(resolved.resolvedPath)) continue;
+          const subLabel = discLabels[df.categoryId] || df.categoryId;
+          const dest = discRoot.folder(subLabel);
+          const buf = fs.readFileSync(resolved.resolvedPath);
+          addDeduplicatedFileToZip(
+            dest,
+            usedPaths,
+            `${rootName}/工程專業知識庫/${subLabel}`,
+            df.name,
+            buf
+          );
+        }
+      }
+
+      zipTitle = rootName;
+    }
+
+    const zipBuffer: Buffer = await zip.generateAsync({
+      type: 'nodebuffer',
+      compression: 'DEFLATE',
+      compressionOptions: { level: 6 },
+    });
+
+    const downloadName = encodeURIComponent(`${zipTitle}.zip`);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Length', zipBuffer.length);
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${downloadName}`);
+    res.send(zipBuffer);
+  } catch (error) {
+    console.error('Failed to export template zip:', error);
+    res.status(500).json({ error: '打包下載模板檔案失敗' });
   }
 });
 
