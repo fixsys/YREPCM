@@ -33,8 +33,10 @@ import {
   RotateCcw,
   FileArchive,
   ChevronRight,
+  ChevronDown,
   SlidersHorizontal,
   Folder,
+  FileText,
 } from 'lucide-react';
 
 export type IndependentCategoryId = ProductTypeId | EngineeringDisciplineId;
@@ -167,6 +169,8 @@ const DesignKnowledgeBase: React.FC = () => {
   const [viewMode, setViewMode] = useState<'list' | 'grid' | '3d'>('list');
   const [is3DDrawerOpen, setIs3DDrawerOpen] = useState(false);
   const [exportingZipKey, setExportingZipKey] = useState<string | null>(null);
+  const [collapsedProductGroups, setCollapsedProductGroups] = useState<Record<string, boolean>>({});
+  const [collapsedStages, setCollapsedStages] = useState<Record<string, boolean>>({});
 
   // 三大工程項目 3D 詳圖 Modal
   const [discipline3DModalTarget, setDiscipline3DModalTarget] = useState<EngineeringDisciplineId | null>(null);
@@ -289,16 +293,16 @@ const DesignKnowledgeBase: React.FC = () => {
     return counts;
   }, [allFiles, activeProductId]);
 
-  // 當前產品下各模板檔案數
+  // 全系統各母版檔案數（供左側樹狀案場列表與右側膠囊同步顯示）
   const templateFileCounts = useMemo(() => {
     const map: Record<string, number> = {};
     allFiles.forEach(f => {
-      if (f.categoryId === activeProductId && f.templateId) {
+      if (f.templateId) {
         map[f.templateId] = (map[f.templateId] || 0) + 1;
       }
     });
     return map;
-  }, [allFiles, activeProductId]);
+  }, [allFiles]);
 
   // 當前範圍（產品 + 模板/工項）未經階段篩選前的檔案集合（用來計算側欄 0~5 各階段數字）
   const scopeBaseFiles = useMemo(() => {
@@ -579,17 +583,19 @@ const DesignKnowledgeBase: React.FC = () => {
     }
   };
 
-  // 開啟上傳 Modal
-  const openUploadModal = (forDiscipline?: EngineeringDisciplineId) => {
+  // 開啟上傳 Modal（支援直接指定專業工項或預設階段資料夾）
+  const openUploadModal = (forDiscipline?: EngineeringDisciplineId, presetStageKey?: string) => {
     setUploadTargetIsDiscipline(Boolean(forDiscipline || selectedDisciplineId));
     setUploadDisciplineId(forDiscipline || selectedDisciplineId || 'CIVIL');
-    setUploadMethod(forDiscipline || selectedDisciplineId ? 'single_folder' : 'single_folder');
+    setUploadMethod('single_folder');
     setUploadTemplateMode(productTemplates.length > 0 ? 'existing' : 'create_new');
     setUploadTemplateId(
       selectedTemplateId !== 'ALL' ? selectedTemplateId : productTemplates[0]?.id || ''
     );
     setUploadNewTplName('');
-    setUploadFolderKey(selectedFolderKey !== 'ALL' ? selectedFolderKey : '1.收方與模配');
+    setUploadFolderKey(
+      presetStageKey || (selectedFolderKey !== 'ALL' ? selectedFolderKey : '1.收方與模配')
+    );
     setUploadSubFolder('');
     setUploadNote('');
     setUploadFileList([]);
@@ -670,12 +676,12 @@ const DesignKnowledgeBase: React.FC = () => {
         </div>
 
         <div className="p-4 space-y-5 overflow-y-auto flex-1">
-          {/* 1. 六大太陽能產品分類樹 */}
+          {/* 1. 六大太陽能產品分類樹（預設展開列出所有案場母版列表） */}
           <div>
             <div className="px-2 mb-2 text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">
-              六大產品分類
+              六大產品與案場列表
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               {TOP_SOLAR_PRODUCT_GROUPS.map(grp => {
                 const isFish = Boolean(grp.subTypes && grp.subTypes.length > 0);
                 const isActiveGroup = isFish
@@ -684,25 +690,32 @@ const DesignKnowledgeBase: React.FC = () => {
                 const count = isFish
                   ? (productFileCounts.fish_outdoor || 0) + (productFileCounts.fish_indoor || 0)
                   : productFileCounts[grp.defaultId] || 0;
+                const isCollapsed = Boolean(collapsedProductGroups[grp.groupCode]);
+                const grpTemplates = !isFish
+                  ? templates.filter(t => t.categoryId === grp.defaultId)
+                  : [];
 
                 return (
-                  <div key={grp.groupCode}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveProductId(isFish ? 'fish_outdoor' : grp.defaultId);
-                        setSelectedDisciplineId(null);
-                        setSelectedFolderKey('ALL');
-                      }}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                        isActiveGroup && !selectedDisciplineId
+                  <div key={grp.groupCode} className="space-y-0.5">
+                    <div
+                      className={`w-full flex items-center justify-between pr-2 rounded-lg text-xs font-bold transition-colors ${
+                        isActiveGroup && !selectedDisciplineId && selectedTemplateId === 'ALL'
                           ? 'bg-indigo-50 text-indigo-700'
                           : isActiveGroup
-                          ? 'bg-slate-200/70 text-slate-800'
-                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                          ? 'bg-slate-200/60 text-slate-900'
+                          : 'text-slate-700 hover:bg-slate-100'
                       }`}
                     >
-                      <span className="flex items-center gap-2 truncate">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveProductId(isFish ? 'fish_outdoor' : grp.defaultId);
+                          setSelectedTemplateId('ALL');
+                          setSelectedDisciplineId(null);
+                          setSelectedFolderKey('ALL');
+                        }}
+                        className="flex-1 flex items-center gap-1.5 pl-2 py-2 text-left truncate cursor-pointer"
+                      >
                         <Folder
                           size={14}
                           className={isActiveGroup ? 'text-indigo-600 shrink-0' : 'text-slate-400 shrink-0'}
@@ -710,33 +723,143 @@ const DesignKnowledgeBase: React.FC = () => {
                         <span className="truncate">
                           {grp.groupCode}. {grp.name}
                         </span>
-                      </span>
-                      <span className="text-[11px] font-mono text-slate-400 ml-2">{count}</span>
-                    </button>
+                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span className="text-[11px] font-mono text-slate-400">{count}</span>
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            setCollapsedProductGroups(prev => ({
+                              ...prev,
+                              [grp.groupCode]: !prev[grp.groupCode],
+                            }));
+                          }}
+                          className="p-0.5 text-slate-400 hover:text-slate-700 rounded cursor-pointer"
+                          title={isCollapsed ? '展開案場列表' : '收合案場列表'}
+                        >
+                          {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                        </button>
+                      </div>
+                    </div>
 
-                    {/* 魚電共生細分：室外型 / 室內型 */}
-                    {isFish && isActiveGroup && (
-                      <div className="ml-6 mt-1 space-y-0.5 border-l-2 border-slate-200 pl-2">
-                        {grp.subTypes!.map(sub => {
-                          const subActive = activeProductId === sub.id && !selectedDisciplineId;
+                    {/* 展開第 1~5 項產品底下的所有案場母版 */}
+                    {!isCollapsed && !isFish && grpTemplates.length > 0 && (
+                      <div className="ml-4 pl-2.5 border-l border-slate-200 space-y-0.5 py-0.5">
+                        {grpTemplates.map(tpl => {
+                          const isTplActive =
+                            activeProductId === grp.defaultId &&
+                            !selectedDisciplineId &&
+                            selectedTemplateId === tpl.id;
                           return (
                             <button
-                              key={sub.id}
+                              key={tpl.id}
                               type="button"
                               onClick={() => {
-                                setActiveProductId(sub.id as ProductTypeId);
+                                setActiveProductId(grp.defaultId);
+                                setSelectedTemplateId(tpl.id);
                                 setSelectedDisciplineId(null);
                                 setSelectedFolderKey('ALL');
                               }}
-                              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[11px] font-bold cursor-pointer ${
-                                subActive
-                                  ? 'bg-indigo-50 text-indigo-700'
-                                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                              title={tpl.name}
+                              className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] transition-colors cursor-pointer ${
+                                isTplActive
+                                  ? 'bg-indigo-600 text-white font-bold shadow-2xs'
+                                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
                               }`}
                             >
-                              <span>{sub.label}</span>
-                              <span className="font-mono text-slate-400">{productFileCounts[sub.id] || 0}</span>
+                              <span className="flex items-center gap-1.5 truncate">
+                                <FileText
+                                  size={12}
+                                  className={isTplActive ? 'text-indigo-200 shrink-0' : 'text-slate-400 shrink-0'}
+                                />
+                                <span className="truncate">{tpl.shortName || tpl.name}</span>
+                              </span>
+                              <span
+                                className={`font-mono text-[10px] shrink-0 ${
+                                  isTplActive ? 'text-indigo-100' : 'text-slate-400'
+                                }`}
+                              >
+                                {templateFileCounts[tpl.id] || 0}
+                              </span>
                             </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* 展開第 6 項「魚電共生」：室外型 / 室內型 及各自案場母版 */}
+                    {!isCollapsed && isFish && (
+                      <div className="ml-4 pl-2.5 border-l border-slate-200 space-y-1 py-0.5">
+                        {grp.subTypes!.map(sub => {
+                          const subActiveAll =
+                            activeProductId === sub.id &&
+                            !selectedDisciplineId &&
+                            selectedTemplateId === 'ALL';
+                          const subTpls = templates.filter(t => t.categoryId === sub.id);
+                          return (
+                            <div key={sub.id} className="space-y-0.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveProductId(sub.id as ProductTypeId);
+                                  setSelectedTemplateId('ALL');
+                                  setSelectedDisciplineId(null);
+                                  setSelectedFolderKey('ALL');
+                                }}
+                                className={`w-full flex items-center justify-between px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer ${
+                                  subActiveAll
+                                    ? 'bg-indigo-50 text-indigo-700'
+                                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                                }`}
+                              >
+                                <span>{sub.label}</span>
+                                <span className="font-mono text-[10px] text-slate-400">
+                                  {productFileCounts[sub.id] || 0}
+                                </span>
+                              </button>
+                              {subTpls.map(tpl => {
+                                const isTplActive =
+                                  activeProductId === sub.id &&
+                                  !selectedDisciplineId &&
+                                  selectedTemplateId === tpl.id;
+                                return (
+                                  <button
+                                    key={tpl.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setActiveProductId(sub.id as ProductTypeId);
+                                      setSelectedTemplateId(tpl.id);
+                                      setSelectedDisciplineId(null);
+                                      setSelectedFolderKey('ALL');
+                                    }}
+                                    title={tpl.name}
+                                    className={`w-full flex items-center justify-between gap-1.5 pl-4 pr-2.5 py-1 rounded-md text-[11px] transition-colors cursor-pointer ${
+                                      isTplActive
+                                        ? 'bg-indigo-600 text-white font-bold shadow-2xs'
+                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
+                                    }`}
+                                  >
+                                    <span className="flex items-center gap-1.5 truncate">
+                                      <FileText
+                                        size={11}
+                                        className={
+                                          isTplActive ? 'text-indigo-200 shrink-0' : 'text-slate-400 shrink-0'
+                                        }
+                                      />
+                                      <span className="truncate">{tpl.shortName || tpl.name}</span>
+                                    </span>
+                                    <span
+                                      className={`font-mono text-[10px] shrink-0 ${
+                                        isTplActive ? 'text-indigo-100' : 'text-slate-400'
+                                      }`}
+                                    >
+                                      {templateFileCounts[tpl.id] || 0}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
                           );
                         })}
                       </div>
@@ -1159,6 +1282,285 @@ const DesignKnowledgeBase: React.FC = () => {
               />
             ) : loading ? (
               <div className="py-20 text-center text-slate-400 text-sm">載入設計資產庫中...</div>
+            ) : !selectedDisciplineId && selectedFolderKey === 'ALL' ? (
+              /* ===== 全部階段模式：依 0.設計規範 ~ 5.其他補充資料 六大分類獨立分組呈現 ===== */
+              <div className="space-y-4">
+                {STAGE_KEYS.map(stageKey => {
+                  const stageMeta = folders.find(fd => fd.key === stageKey);
+                  const stageFiles = visibleFiles.filter(f => f.folderKey === stageKey);
+                  const isStageCollapsed = Boolean(collapsedStages[stageKey]);
+                  const stageNum = stageKey.split('.')[0];
+
+                  return (
+                    <div
+                      key={stageKey}
+                      className="rounded-2xl border border-slate-200/90 bg-slate-50/40 overflow-hidden"
+                    >
+                      {/* 階段標題列 */}
+                      <div
+                        onClick={() =>
+                          setCollapsedStages(prev => ({ ...prev, [stageKey]: !prev[stageKey] }))
+                        }
+                        className="px-4 py-3 bg-white border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 cursor-pointer hover:bg-slate-50/80 transition-colors"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-6 h-6 rounded-lg bg-slate-900 text-white font-mono text-xs font-black flex items-center justify-center shrink-0">
+                            {stageNum}
+                          </span>
+                          <span className="font-extrabold text-sm text-slate-900">{stageKey}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-extrabold ${
+                              stageFiles.length > 0
+                                ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                                : 'bg-slate-100 text-slate-400'
+                            }`}
+                          >
+                            {stageFiles.length} 檔
+                          </span>
+                          {stageMeta?.subtitle && (
+                            <span className="hidden md:inline text-xs text-slate-400 truncate">
+                              {stageMeta.subtitle}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {perm.canCreate && (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                openUploadModal(undefined, stageKey);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                            >
+                              <Plus size={12} /> 上傳至此階段
+                            </button>
+                          )}
+                          <span className="text-slate-400">
+                            {isStageCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* 該階段內檔案清單或卡片 */}
+                      {!isStageCollapsed && (
+                        <div className="p-3.5">
+                          {stageFiles.length === 0 ? (
+                            <div className="py-4 px-4 text-xs text-slate-400 text-center bg-white/70 rounded-xl border border-dashed border-slate-200">
+                              目前無【{stageKey}】檔案
+                            </div>
+                          ) : viewMode === 'list' ? (
+                            <div className="space-y-2">
+                              {stageFiles.map(file => {
+                                const vis = getExtVisual(file.ext);
+                                const canDel =
+                                  perm.canDelete &&
+                                  (file.isCustomUpload || perm.isManager || perm.isSuperAdmin);
+                                return (
+                                  <div
+                                    key={`${file.id}_${file.relativePath}`}
+                                    className="group bg-white border border-slate-200/90 hover:border-indigo-300 hover:shadow-sm rounded-xl p-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 transition-all"
+                                  >
+                                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                                      <div
+                                        className={`w-11 h-11 rounded-xl bg-gradient-to-br ${vis.bg} text-white flex flex-col items-center justify-center shrink-0 shadow-xs`}
+                                      >
+                                        <span className="font-mono text-xs font-black tracking-tight">
+                                          {vis.label}
+                                        </span>
+                                      </div>
+
+                                      <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span
+                                            className="font-bold text-sm text-slate-900 truncate max-w-full"
+                                            title={file.name}
+                                          >
+                                            {file.name}
+                                          </span>
+                                          {file.subFolder && (
+                                            <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-bold shrink-0">
+                                              {file.subFolder}
+                                            </span>
+                                          )}
+                                        </div>
+
+                                        <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-500">
+                                          <span
+                                            className={`px-1.5 py-0.5 rounded border font-mono text-[10px] font-extrabold ${vis.badge}`}
+                                          >
+                                            {vis.label}
+                                          </span>
+                                          <span>{formatFileSize(file.sizeBytes)}</span>
+                                          <span>·</span>
+                                          <span>更新：{formatDateShort(file.updatedAt)}</span>
+                                          {file.templateName && selectedTemplateId === 'ALL' && (
+                                            <>
+                                              <span>·</span>
+                                              <span className="text-slate-700 font-semibold truncate max-w-[220px]">
+                                                {file.templateName}
+                                              </span>
+                                            </>
+                                          )}
+                                          {file.note && (
+                                            <>
+                                              <span>·</span>
+                                              <span
+                                                className="text-indigo-600 font-medium truncate max-w-[280px]"
+                                                title={file.note}
+                                              >
+                                                {file.note}
+                                              </span>
+                                            </>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      {file.previewable && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setPreviewFile(file)}
+                                          className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                                        >
+                                          <Eye size={13} /> 預覽
+                                        </button>
+                                      )}
+                                      {perm.canUpdate && (
+                                        <button
+                                          type="button"
+                                          onClick={() => openEditFileModal(file)}
+                                          className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
+                                          title="編輯檔案備註或階段目錄"
+                                        >
+                                          <SlidersHorizontal size={14} />
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDownloadFile(file)}
+                                        className="px-3.5 py-1.5 bg-slate-900 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                                      >
+                                        <Download size={13} /> 下載
+                                      </button>
+                                      {canDel && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteFile(file)}
+                                          className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                          title="刪除此檔案"
+                                        >
+                                          <Trash2 size={14} />
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div
+                              className={`grid gap-3 ${
+                                is3DDrawerOpen
+                                  ? 'grid-cols-1 xl:grid-cols-2'
+                                  : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3'
+                              }`}
+                            >
+                              {stageFiles.map(file => {
+                                const vis = getExtVisual(file.ext);
+                                const canDel =
+                                  perm.canDelete &&
+                                  (file.isCustomUpload || perm.isManager || perm.isSuperAdmin);
+                                return (
+                                  <div
+                                    key={`${file.id}_${file.relativePath}`}
+                                    className="bg-white border border-slate-200 hover:border-indigo-300 hover:shadow-md rounded-xl p-3.5 flex flex-col justify-between gap-3 transition-all"
+                                  >
+                                    <div className="space-y-2">
+                                      <div className="flex items-start justify-between gap-2">
+                                        <div
+                                          className={`w-10 h-10 rounded-xl bg-gradient-to-br ${vis.bg} text-white flex items-center justify-center font-mono text-xs font-black shrink-0`}
+                                        >
+                                          {vis.label}
+                                        </div>
+                                        <div className="flex items-center gap-1">
+                                          {perm.canUpdate && (
+                                            <button
+                                              type="button"
+                                              onClick={() => openEditFileModal(file)}
+                                              className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg cursor-pointer"
+                                              title="編輯屬性"
+                                            >
+                                              <SlidersHorizontal size={13} />
+                                            </button>
+                                          )}
+                                          {canDel && (
+                                            <button
+                                              type="button"
+                                              onClick={() => handleDeleteFile(file)}
+                                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                                              title="刪除"
+                                            >
+                                              <Trash2 size={13} />
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+                                      <div>
+                                        <div
+                                          className="font-bold text-sm text-slate-900 line-clamp-2"
+                                          title={file.name}
+                                        >
+                                          {file.name}
+                                        </div>
+                                        <div className="mt-1 flex flex-wrap gap-1.5 text-[10px]">
+                                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono">
+                                            {formatFileSize(file.sizeBytes)}
+                                          </span>
+                                          {file.templateName && selectedTemplateId === 'ALL' && (
+                                            <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold truncate max-w-[160px]">
+                                              {file.templateName}
+                                            </span>
+                                          )}
+                                        </div>
+                                        {file.note && (
+                                          <p className="text-[11px] text-slate-500 mt-1 line-clamp-2">
+                                            {file.note}
+                                          </p>
+                                        )}
+                                      </div>
+                                    </div>
+                                    <div className="pt-2.5 border-t border-slate-100 flex items-center gap-2">
+                                      {file.previewable && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setPreviewFile(file)}
+                                          className="flex-1 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                                        >
+                                          <Eye size={13} /> 預覽
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDownloadFile(file)}
+                                        className="flex-1 py-1.5 bg-slate-900 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                                      >
+                                        <Download size={13} /> 下載
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             ) : visibleFiles.length === 0 ? (
               <div className="py-16 text-center border-2 border-dashed border-slate-200 rounded-2xl space-y-3 bg-slate-50/40">
                 <FolderOpen size={36} className="mx-auto text-slate-300" />
