@@ -114,6 +114,18 @@ const formatDateShort = (iso?: string): string => {
   return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
 };
 
+// 萃取純案場名稱（過濾括號說明、kWp 容量與案號前綴，供左側第二階案場列表乾淨顯示）
+const formatPureSiteName = (raw?: string): string => {
+  if (!raw) return '未命名案場';
+  const cleaned = raw
+    .replace(/^[A-Z]\d+[A-Z0-9]*[-_]/i, '')
+    .replace(/[（(][^）)]*[）)]/g, '')
+    .replace(/\b[\d,.]+\s*kWp?\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || raw.trim();
+};
+
 const getExtVisual = (ext: string): { bg: string; badge: string; label: string } => {
   switch (ext.toUpperCase()) {
     case 'PDF':
@@ -269,15 +281,15 @@ const DesignKnowledgeBase: React.FC = () => {
     }
   }, [activeProductId, templates, productTemplates, selectedTemplateId]);
 
-  // 各產品檔案計數（側欄顯示）
-  const productFileCounts = useMemo(() => {
+  // 各產品母版總數（左側第一階顯示模板總數）
+  const productTemplateCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     SOLAR_PRODUCTS.forEach(p => (counts[p.id] = 0));
-    allFiles.forEach(f => {
-      if (counts[f.categoryId] !== undefined) counts[f.categoryId]++;
+    templates.forEach(t => {
+      if (counts[t.categoryId] !== undefined) counts[t.categoryId]++;
     });
     return counts;
-  }, [allFiles]);
+  }, [templates]);
 
   // 當前產品下土木/鋼構/機電檔案數
   const disciplineCounts = useMemo(() => {
@@ -687,9 +699,9 @@ const DesignKnowledgeBase: React.FC = () => {
                 const isActiveGroup = isFish
                   ? activeProductId === 'fish_outdoor' || activeProductId === 'fish_indoor'
                   : activeProductId === grp.defaultId;
-                const count = isFish
-                  ? (productFileCounts.fish_outdoor || 0) + (productFileCounts.fish_indoor || 0)
-                  : productFileCounts[grp.defaultId] || 0;
+                const tplTotal = isFish
+                  ? (productTemplateCounts.fish_outdoor || 0) + (productTemplateCounts.fish_indoor || 0)
+                  : productTemplateCounts[grp.defaultId] || 0;
                 const isCollapsed = Boolean(collapsedProductGroups[grp.groupCode]);
                 const grpTemplates = !isFish
                   ? templates.filter(t => t.categoryId === grp.defaultId)
@@ -725,7 +737,9 @@ const DesignKnowledgeBase: React.FC = () => {
                         </span>
                       </button>
                       <div className="flex items-center gap-1 shrink-0">
-                        <span className="text-[11px] font-mono text-slate-400">{count}</span>
+                        <span className="text-[11px] font-mono text-slate-400" title="模板總數">
+                          {tplTotal}
+                        </span>
                         <button
                           type="button"
                           onClick={e => {
@@ -743,7 +757,7 @@ const DesignKnowledgeBase: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* 展開第 1~5 項產品底下的所有案場母版 */}
+                    {/* 展開第 1~5 項產品底下的所有案場母版（僅顯示純案場名稱） */}
                     {!isCollapsed && !isFish && grpTemplates.length > 0 && (
                       <div className="ml-4 pl-2.5 border-l border-slate-200 space-y-0.5 py-0.5">
                         {grpTemplates.map(tpl => {
@@ -751,6 +765,7 @@ const DesignKnowledgeBase: React.FC = () => {
                             activeProductId === grp.defaultId &&
                             !selectedDisciplineId &&
                             selectedTemplateId === tpl.id;
+                          const pureSiteName = formatPureSiteName(tpl.shortName || tpl.name);
                           return (
                             <button
                               key={tpl.id}
@@ -761,34 +776,25 @@ const DesignKnowledgeBase: React.FC = () => {
                                 setSelectedDisciplineId(null);
                                 setSelectedFolderKey('ALL');
                               }}
-                              title={tpl.name}
-                              className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] transition-colors cursor-pointer ${
+                              title={pureSiteName}
+                              className={`w-full flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs text-left transition-colors cursor-pointer ${
                                 isTplActive
                                   ? 'bg-indigo-600 text-white font-bold shadow-2xs'
                                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
                               }`}
                             >
-                              <span className="flex items-center gap-1.5 truncate">
-                                <FileText
-                                  size={12}
-                                  className={isTplActive ? 'text-indigo-200 shrink-0' : 'text-slate-400 shrink-0'}
-                                />
-                                <span className="truncate">{tpl.shortName || tpl.name}</span>
-                              </span>
-                              <span
-                                className={`font-mono text-[10px] shrink-0 ${
-                                  isTplActive ? 'text-indigo-100' : 'text-slate-400'
-                                }`}
-                              >
-                                {templateFileCounts[tpl.id] || 0}
-                              </span>
+                              <FileText
+                                size={12}
+                                className={isTplActive ? 'text-indigo-200 shrink-0' : 'text-slate-400 shrink-0'}
+                              />
+                              <span className="truncate">{pureSiteName}</span>
                             </button>
                           );
                         })}
                       </div>
                     )}
 
-                    {/* 展開第 6 項「魚電共生」：室外型 / 室內型 及各自案場母版 */}
+                    {/* 展開第 6 項「魚電共生」：室外型 / 室內型 及各自純案場名稱 */}
                     {!isCollapsed && isFish && (
                       <div className="ml-4 pl-2.5 border-l border-slate-200 space-y-1 py-0.5">
                         {grp.subTypes!.map(sub => {
@@ -815,7 +821,7 @@ const DesignKnowledgeBase: React.FC = () => {
                               >
                                 <span>{sub.label}</span>
                                 <span className="font-mono text-[10px] text-slate-400">
-                                  {productFileCounts[sub.id] || 0}
+                                  {productTemplateCounts[sub.id] || 0}
                                 </span>
                               </button>
                               {subTpls.map(tpl => {
@@ -823,6 +829,7 @@ const DesignKnowledgeBase: React.FC = () => {
                                   activeProductId === sub.id &&
                                   !selectedDisciplineId &&
                                   selectedTemplateId === tpl.id;
+                                const pureSiteName = formatPureSiteName(tpl.shortName || tpl.name);
                                 return (
                                   <button
                                     key={tpl.id}
@@ -833,29 +840,20 @@ const DesignKnowledgeBase: React.FC = () => {
                                       setSelectedDisciplineId(null);
                                       setSelectedFolderKey('ALL');
                                     }}
-                                    title={tpl.name}
-                                    className={`w-full flex items-center justify-between gap-1.5 pl-4 pr-2.5 py-1 rounded-md text-[11px] transition-colors cursor-pointer ${
+                                    title={pureSiteName}
+                                    className={`w-full flex items-center gap-1.5 pl-4 pr-2.5 py-1 rounded-md text-xs text-left transition-colors cursor-pointer ${
                                       isTplActive
                                         ? 'bg-indigo-600 text-white font-bold shadow-2xs'
                                         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
                                     }`}
                                   >
-                                    <span className="flex items-center gap-1.5 truncate">
-                                      <FileText
-                                        size={11}
-                                        className={
-                                          isTplActive ? 'text-indigo-200 shrink-0' : 'text-slate-400 shrink-0'
-                                        }
-                                      />
-                                      <span className="truncate">{tpl.shortName || tpl.name}</span>
-                                    </span>
-                                    <span
-                                      className={`font-mono text-[10px] shrink-0 ${
-                                        isTplActive ? 'text-indigo-100' : 'text-slate-400'
-                                      }`}
-                                    >
-                                      {templateFileCounts[tpl.id] || 0}
-                                    </span>
+                                    <FileText
+                                      size={11}
+                                      className={
+                                        isTplActive ? 'text-indigo-200 shrink-0' : 'text-slate-400 shrink-0'
+                                      }
+                                    />
+                                    <span className="truncate">{pureSiteName}</span>
                                   </button>
                                 );
                               })}
