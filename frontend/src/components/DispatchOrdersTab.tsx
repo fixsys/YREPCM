@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Edit2, Trash2, FileText, Printer, X, Factory, Hash, Layers, UploadCloud, Download, CheckCircle2, Stamp, Maximize2, Minimize2, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
+import { canAny, canModifyRecord } from '../utils/permissions';
 
 export interface DispatchOrderItem {
   category: string; // 項目 (例: RH鋼/柱、RH鋼/樑、C鋼、槽鋼、零件板)
@@ -501,12 +502,14 @@ const DispatchOrdersTab: React.FC<DispatchOrdersTabProps> = ({ project }) => {
           >
             <Factory size={16} /> 前往製造報工
           </button>
-          <button
-            onClick={handleOpenCreate}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
-          >
-            <Plus size={16} /> 新增派工單
-          </button>
+          {canAny(user, ['projects', 'onsite', 'manufacturing'], 'create') && (
+            <button
+              onClick={handleOpenCreate}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+            >
+              <Plus size={16} /> 新增派工單
+            </button>
+          )}
         </div>
       </div>
 
@@ -655,19 +658,23 @@ const DispatchOrdersTab: React.FC<DispatchOrdersTabProps> = ({ project }) => {
                     >
                       <FileText size={14} /> 檢視派工單
                     </button>
-                    <button
-                      onClick={() => handleOpenEdit(order)}
-                      className="px-3 py-1.5 bg-white border border-slate-300 hover:border-teal-500 hover:text-teal-700 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
-                    >
-                      <Edit2 size={14} /> 編輯
-                    </button>
-                    <button
-                      onClick={() => handleDelete(order)}
-                      className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg border border-transparent hover:border-red-200 transition-colors cursor-pointer"
-                      title="刪除派工單"
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    {canModifyRecord(user, ['projects', 'onsite', 'manufacturing'], 'update', [order.creator_id]) && (
+                      <button
+                        onClick={() => handleOpenEdit(order)}
+                        className="px-3 py-1.5 bg-white border border-slate-300 hover:border-teal-500 hover:text-teal-700 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                      >
+                        <Edit2 size={14} /> 編輯
+                      </button>
+                    )}
+                    {canModifyRecord(user, ['projects', 'onsite', 'manufacturing'], 'delete', [order.creator_id]) && (
+                      <button
+                        onClick={() => handleDelete(order)}
+                        className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg border border-transparent hover:border-red-200 transition-colors cursor-pointer"
+                        title="刪除派工單"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
                   </div>
                 </div>
 

@@ -4,6 +4,7 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { authenticateToken, AuthRequest } from '../middleware/authMiddleware';
+import { checkRecordScope } from '../middleware/permissionMiddleware';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -99,9 +100,7 @@ router.put('/:id', authenticateToken, upload.array('attachments', 6), async (req
     const existingLog = await prisma.dailyLog.findUnique({ where: { id: logId } });
     if (!existingLog) return res.status(404).json({ error: '找不到日誌' });
 
-    if (existingLog.department !== req.user.department && req.user.role !== 'SystemAdmin') {
-      return res.status(403).json({ error: '只能編輯自己部門的日誌' });
-    }
+    if (!checkRecordScope(req, res, [existingLog.executor_id], '編輯')) return;
 
     const { task_item, sub_task, start_time, est_end_time, act_end_time, est_days } = req.body;
     
@@ -139,9 +138,7 @@ router.delete('/:id', authenticateToken, async (req: AuthRequest, res) => {
     const existingLog = await prisma.dailyLog.findUnique({ where: { id: logId } });
     if (!existingLog) return res.status(404).json({ error: '找不到日誌' });
 
-    if (existingLog.department !== req.user.department && req.user.role !== 'SystemAdmin') {
-      return res.status(403).json({ error: '只能刪除自己部門的日誌' });
-    }
+    if (!checkRecordScope(req, res, [existingLog.executor_id], '刪除')) return;
 
     await prisma.dailyLog.delete({ where: { id: logId } });
     res.json({ message: '日誌已刪除' });

@@ -230,11 +230,7 @@ export const systemAuditMiddleware = (req: Request, res: Response, next: NextFun
 // 取得全系統後臺紀錄 (整合 SystemAuditLog + 既有業務資料表歷史紀錄)
 router.get('/', authenticateToken, async (req: AuthRequest, res) => {
   try {
-    const isAdmin = Boolean(req.user?.level && req.user.level >= 100);
-    if (!isAdmin) {
-      return res.status(403).json({ error: '權限不足，僅管理員與開發者可查看後臺紀錄' });
-    }
-
+    // 讀取權限由 moduleGuard('system_logs', 'read') 控管
     const limit = Math.min(parseInt(String(req.query.limit || '500'), 10) || 500, 1000);
 
     const [

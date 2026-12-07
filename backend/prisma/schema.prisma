@@ -39,6 +39,7 @@ model User {
   role_id               String?
   is_active             Boolean     @default(true)
   force_password_change Boolean     @default(true)
+  custom_permissions    Json?
   created_at            DateTime    @default(now())
   updated_at    DateTime    @updatedAt
 

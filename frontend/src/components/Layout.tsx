@@ -7,6 +7,7 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import NotificationCenter from './NotificationCenter';
 import ChangelogModal from './ChangelogModal';
+import { can } from '../utils/permissions';
 
 const Layout = ({ children }: { children: ReactNode }) => {
   const { token, user, updateUser, logout, isMobileView, setMobileView, loginSystem } = useAuthStore();
@@ -73,18 +74,12 @@ const Layout = ({ children }: { children: ReactNode }) => {
     { id: 'tasks', name: '個人任務', path: '/tasks', icon: CheckSquare },
     { id: 'projects', name: '專案管理', path: '/projects', icon: FolderKanban },
     { id: 'analytics', name: '報表與分析', path: '/analytics', icon: BarChart2 },
+    { id: 'users', name: '帳號管理', path: '/users', icon: Shield },
+    { id: 'settings', name: '系統設定', path: '/settings', icon: Settings },
+    { id: 'system_logs', name: '後臺紀錄', path: '/system-logs', icon: Terminal },
   ];
 
-  if (!user?.level || user.level < 100) {
-    const allowed = Array.isArray(user?.permissions) ? user.permissions : [];
-    navItems = navItems.filter(item => item.id === 'approvals' || item.id === 'dashboard' || item.id === 'simulators' || allowed.includes(item.id));
-  }
-
-  if (user?.level && user.level >= 100) {
-    navItems.push({ name: '帳號管理', path: '/users', icon: Shield });
-    navItems.push({ name: '系統設定', path: '/settings', icon: Settings });
-    navItems.push({ name: '後臺紀錄', path: '/system-logs', icon: Terminal });
-  }
+  navItems = navItems.filter((item) => can(user, item.id, 'read'));
 
   if (loginSystem === '2') {
     navItems = navItems.filter(item => item.path === '/onsite');

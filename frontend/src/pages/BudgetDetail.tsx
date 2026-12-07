@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
+import { usePermission } from '../utils/permissions';
 import { ArrowLeft, Save, Send, Plus, Trash2, FileSpreadsheet, Building2, User, ClipboardList, TrendingUp } from 'lucide-react';
 import clsx from 'clsx';
 import { DEFAULT_BUDGET_TEMPLATE, DEFAULT_QUOTATION_TEMPLATE } from '../data/budgetTemplates';
@@ -251,6 +252,7 @@ const BudgetDetail = () => {
   if (!ticket) return <div className="p-8 text-center text-slate-500">載入中...</div>;
 
   const currentData = activeTab === 'budget' ? budgetData : quotationData;
+  const perm = usePermission('budget');
   const setCurrentData = activeTab === 'budget' ? setBudgetData : setQuotationData;
   const currentTotal = currentData.reduce((acc, cat) => acc + cat.items.reduce((sum: number, it: any) => sum + (it.quantity * it.unit_price || 0), 0), 0);
 
@@ -456,16 +458,18 @@ const BudgetDetail = () => {
             預算分析作業: {ticket.lead?.company || ticket.lead?.name}
           </h1>
         </div>
-        <div className="flex gap-3">
-          <button onClick={saveAll} className="flex items-center gap-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-lg font-medium shadow-sm">
-            <Save size={18} /> 儲存目前草稿
-          </button>
-          {ticket.budget_status !== '已完成' && (
-            <button onClick={completeTicket} className="flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-5 py-2 rounded-lg font-medium shadow-md">
-              <Send size={18} /> 完成報價並回拋
+        {perm.canUpdate && (
+          <div className="flex gap-3">
+            <button onClick={saveAll} className="flex items-center gap-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-lg font-medium shadow-sm">
+              <Save size={18} /> 儲存目前草稿
             </button>
-          )}
-        </div>
+            {ticket.budget_status !== '已完成' && (
+              <button onClick={completeTicket} className="flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-5 py-2 rounded-lg font-medium shadow-md">
+                <Send size={18} /> 完成報價並回拋
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
@@ -576,16 +580,18 @@ const BudgetDetail = () => {
                         </div>
                       )}
                     </div>
-                    <div className="flex gap-2">
-                      {activeTab === 'quotation' && (
-                        <button onClick={copyFromBudget} className="px-4 py-2 text-sm font-medium text-purple-600 bg-purple-50 hover:bg-purple-100 rounded-lg">
-                          從預算書帶入
+                    {perm.canCreate && (
+                      <div className="flex gap-2">
+                        {activeTab === 'quotation' && (
+                          <button onClick={copyFromBudget} className="px-4 py-2 text-sm font-medium text-purple-600 bg-purple-50 hover:bg-purple-100 rounded-lg">
+                            從預算書帶入
+                          </button>
+                        )}
+                        <button onClick={() => addCategory(currentData, setCurrentData)} className="flex items-center gap-1 px-4 py-2 text-sm font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg">
+                          <Plus size={16} /> 新增分類
                         </button>
-                      )}
-                      <button onClick={() => addCategory(currentData, setCurrentData)} className="flex items-center gap-1 px-4 py-2 text-sm font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg">
-                        <Plus size={16} /> 新增分類
-                      </button>
-                    </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-8 animate-in fade-in">
@@ -593,9 +599,11 @@ const BudgetDetail = () => {
                       <div key={cat.id} className="border border-slate-200 rounded-xl overflow-hidden">
                         <div className="bg-slate-100 px-4 py-3 flex justify-between items-center border-b border-slate-200">
                           <h3 className="font-bold text-slate-800">{cat.category}</h3>
-                          <button onClick={() => addItem(cat.id, currentData, setCurrentData)} className="text-sm font-medium text-blue-600 flex items-center gap-1">
-                            <Plus size={14} /> 新增項目
-                          </button>
+                          {perm.canCreate && (
+                            <button onClick={() => addItem(cat.id, currentData, setCurrentData)} className="text-sm font-medium text-blue-600 flex items-center gap-1">
+                              <Plus size={14} /> 新增項目
+                            </button>
+                          )}
                         </div>
                         
                         <div className="overflow-x-auto">

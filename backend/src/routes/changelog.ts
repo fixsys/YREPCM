@@ -64,20 +64,16 @@ router.get('/', async (req, res) => {
 // POST /api/changelog/system-update - 最高權限管理員一鍵從 GitHub 安全拉取最新更新、重新編譯前後端並重啟 PM2
 router.post('/system-update', authenticateToken, async (req: AuthRequest, res) => {
   try {
-    const isSuperAdmin = Number(req.user?.level || 0) >= 100 || req.user?.role === 'SystemAdmin';
-    if (!isSuperAdmin) {
-      return res.status(403).json({ error: '僅最高權限管理員可執行系統遠端拉取更新' });
-    }
-
+    // 權限已由 moduleGuard('settings', 'update') 檢核
     const { runSafePull } = require(safePullScriptPath);
     const latestHash = runSafePull();
 
-    // 同步 Changelog、重新編譯 Backend 與 Frontend
+    // 同步 Changelog、先重新產生 Prisma Client 與同步結構，再編譯 Backend 與 Frontend
     const { runSync } = getChangelogModule();
     await runSync();
 
-    execSync('npm run build', { cwd: BACKEND_DIR, stdio: 'inherit', timeout: 120000 });
     execSync('npx prisma generate', { cwd: BACKEND_DIR, stdio: 'inherit', timeout: 60000 });
+    execSync('npm run build', { cwd: BACKEND_DIR, stdio: 'inherit', timeout: 120000 });
     execSync('npm run build', { cwd: FRONTEND_DIR, stdio: 'inherit', timeout: 180000 });
 
     res.json({

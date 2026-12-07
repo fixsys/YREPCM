@@ -1,6 +1,7 @@
 import express from 'express';
 import { PrismaClient } from '@prisma/client';
 import { authenticateToken, AuthRequest } from '../middleware/authMiddleware';
+import { checkRecordScope } from '../middleware/permissionMiddleware';
 
 const router = express.Router();
 const prisma = new PrismaClient();
@@ -13,7 +14,7 @@ router.get('/', authenticateToken, async (req: AuthRequest, res) => {
     const userId = req.user?.id;
 
     let whereClause: any = {};
-    if (userLevel < 100 && !['SystemAdmin', 'Chairman', 'TopManagement', '系統管理員'].includes(userRole)) {
+    if (userLevel < 50 && !['SystemAdmin', 'Chairman', 'TopManagement', '系統管理員'].includes(userRole)) {
       whereClause = {
         OR: [
           { assignee_id: userId },
@@ -67,9 +68,9 @@ router.get('/:id', authenticateToken, async (req: AuthRequest, res) => {
 
     if (!lead) return res.status(404).json({ error: 'Lead not found' });
 
-    // Check visibility
+    // Check visibility（level >= 50 主管以上可檢視全部，level < 50 僅檢視本人建立或負責）
     const userLevel = Number(req.user?.level || 0);
-    if (userLevel < 100 && !['SystemAdmin', 'Chairman', 'TopManagement', '系統管理員'].includes(userRole)) {
+    if (userLevel < 50 && !['SystemAdmin', 'Chairman', 'TopManagement', '系統管理員'].includes(userRole)) {
       if (lead.assignee_id !== userId && lead.created_by !== userId) {
         return res.status(403).json({ error: '您沒有權限檢視此名單' });
       }
@@ -137,12 +138,7 @@ router.put('/:id', authenticateToken, async (req: AuthRequest, res) => {
     const existingLead = await prisma.lead.findUnique({ where: { id } });
     if (!existingLead) return res.status(404).json({ error: 'Lead not found' });
 
-    const userLevel = Number(req.user?.level || 0);
-    if (userLevel < 100 && !['SystemAdmin', 'Chairman', 'TopManagement', '系統管理員'].includes(userRole)) {
-      if (existingLead.assignee_id !== userId && existingLead.created_by !== userId) {
-        return res.status(403).json({ error: '您沒有權限修改此名單' });
-      }
-    }
+    if (!checkRecordScope(req, res, [existingLead.assignee_id, existingLead.created_by], '修改')) return;
 
     const lead = await prisma.lead.update({
       where: { id },
@@ -165,10 +161,7 @@ router.delete('/:id', authenticateToken, async (req: AuthRequest, res) => {
     const existingLead = await prisma.lead.findUnique({ where: { id } });
     if (!existingLead) return res.status(404).json({ error: 'Lead not found' });
 
-    const userLevel = Number(req.user?.level || 0);
-    if (userLevel < 100 && userRole !== 'SystemAdmin' && userRole !== '系統管理員') {
-      return res.status(403).json({ error: '權限不足，僅系統管理員可刪除' });
-    }
+    if (!checkRecordScope(req, res, [existingLead.assignee_id, existingLead.created_by], '刪除')) return;
 
     // Prisma might throw constraint errors if there are interactions/requirements
     // Use transaction or cascading delete if needed, but since schema.prisma doesn't have onDelete: Cascade

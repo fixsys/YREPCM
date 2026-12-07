@@ -7,6 +7,7 @@ import puppeteer from 'puppeteer';
 import { PDFDocument } from 'pdf-lib';
 import * as XLSX from 'xlsx';
 import { authenticateToken, AuthRequest } from '../middleware/authMiddleware';
+import { checkRecordScope } from '../middleware/permissionMiddleware';
 
 const router = Router({ mergeParams: true });
 const prisma = new PrismaClient();
@@ -1323,16 +1324,9 @@ router.get('/export-pdf', authenticateToken, async (req: AuthRequest, res) => {
   }
 });
 
-// Move file to another execution book category (Managers / Admins only)
+// Move file to another execution book category（projects.update + level < 50 僅限本人上傳之檔案）
 router.patch('/:fileId/move', authenticateToken, async (req: AuthRequest, res) => {
   if (!req.user) return res.status(401).json({ error: '未授權' });
-  const isManagerOrAdmin =
-    (typeof req.user.level === 'number' && req.user.level >= 50) ||
-    req.user.role === 'SystemAdmin';
-
-  if (!isManagerOrAdmin) {
-    return res.status(403).json({ error: '權限不足，僅管理者可調整檔案所屬目錄' });
-  }
 
   try {
     const projectId = req.params.projectId as string;
@@ -1348,6 +1342,7 @@ router.patch('/:fileId/move', authenticateToken, async (req: AuthRequest, res) =
     if (!existing || existing.project_id !== projectId) {
       return res.status(404).json({ error: '找不到指定的檔案' });
     }
+    if (!checkRecordScope(req, res, [existing.uploaded_by], '調整')) return;
 
     const updated = await prisma.projectFile.update({
       where: { id: fileId },
@@ -1378,9 +1373,7 @@ router.delete('/:fileId', authenticateToken, async (req: AuthRequest, res) => {
     const projectFile = await prisma.projectFile.findUnique({ where: { id: fileId } });
     if (!projectFile) return res.status(404).json({ error: '找不到檔案' });
     
-    if (projectFile.uploaded_by !== req.user.id && req.user.role !== 'SystemAdmin') {
-       return res.status(403).json({ error: '權限不足' });
-    }
+    if (!checkRecordScope(req, res, [projectFile.uploaded_by], '刪除')) return;
 
     const filePath = path.join(__dirname, '../../', projectFile.file_path);
     if (fs.existsSync(filePath)) {

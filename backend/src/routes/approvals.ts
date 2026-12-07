@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { authenticateToken, AuthRequest } from '../middleware/authMiddleware';
+import { checkRecordScope } from '../middleware/permissionMiddleware';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -922,10 +923,7 @@ router.delete('/requests/:id', authenticateToken, async (req: AuthRequest, res) 
       where: { id: String(req.params.id) },
     });
     if (!existing) return res.status(404).json({ error: '找不到單據' });
-    const isAdmin = Number(req.user.level || 0) >= 100;
-    if (!isAdmin && existing.applicant_id !== req.user.id) {
-      return res.status(403).json({ error: '僅申請人本人或管理員可刪除此單據' });
-    }
+    if (!checkRecordScope(req, res, [existing.applicant_id], '刪除')) return;
     await prisma.approvalRequest.delete({ where: { id: existing.id } });
     res.json({ success: true });
   } catch (err) {

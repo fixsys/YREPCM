@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
+import { usePermission } from '../utils/permissions';
 import { CheckSquare, Plus, Clock, Search, FolderKanban, Trash2 } from 'lucide-react';
 
 const Tasks = () => {
   const { token, user } = useAuthStore();
+  const perm = usePermission('tasks');
   const [tasks, setTasks] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'PROJECT' | 'GENERAL' | 'HISTORY'>('PROJECT');
@@ -183,7 +185,7 @@ const Tasks = () => {
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold text-slate-800">任務管理中心</h1>
         
-        {activeTab === 'GENERAL' && (
+        {activeTab === 'GENERAL' && perm.canCreate && (
           <button 
             onClick={() => setIsCreating(true)}
             className="bg-indigo-600 text-white p-2 md:px-4 md:py-2 rounded-full md:rounded-lg shadow-lg md:shadow-md hover:bg-indigo-700 transition flex items-center justify-center"
@@ -306,7 +308,7 @@ const Tasks = () => {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    {(user?.level && user.level >= 100) && (
+                    {perm.canDeleteRecord([task.creator_id]) && (
                       <button 
                         onClick={(e) => handleDeleteTask(e, task.id)}
                         className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
+import { usePermission } from '../utils/permissions';
 import {
   Stamp,
   FileText,
@@ -184,6 +185,7 @@ export const ElectronicStampPreview: React.FC<StampRenderProps> = ({
 // ==========================================
 const ElectronicApprovals: React.FC = () => {
   const { token, user } = useAuthStore();
+  const perm = usePermission('approvals');
 
   const [activeTab, setActiveTab] = useState<'REQUESTS' | 'TEMPLATES' | 'STAMPS'>('REQUESTS');
   const [requestFilter, setRequestFilter] = useState<'PENDING_ME' | 'MY_SUBMITTED' | 'ALL'>('ALL');
@@ -703,13 +705,15 @@ const ElectronicApprovals: React.FC = () => {
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => handleOpenApplyModal()}
-            className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
-          >
-            <Plus size={16} /> 發起簽呈 / 報表 / 表單
-          </button>
+          {perm.canCreate && (
+            <button
+              type="button"
+              onClick={() => handleOpenApplyModal()}
+              className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+            >
+              <Plus size={16} /> 發起簽呈 / 報表 / 表單
+            </button>
+          )}
         </div>
       </div>
 
@@ -853,13 +857,15 @@ const ElectronicApprovals: React.FC = () => {
             <div className="bg-white rounded-xl border border-slate-200 p-12 text-center space-y-3">
               <FileSignature size={44} className="mx-auto text-slate-300" />
               <p className="text-slate-600 font-bold">目前沒有符合條件的電子簽核單據</p>
-              <button
-                type="button"
-                onClick={() => handleOpenApplyModal()}
-                className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-bold cursor-pointer"
-              >
-                + 立即發起第一筆簽呈 / 報表 / 表單
-              </button>
+              {perm.canCreate && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenApplyModal()}
+                  className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-bold cursor-pointer"
+                >
+                  + 立即發起第一筆簽呈 / 報表 / 表單
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-3">
@@ -1008,8 +1014,7 @@ const ElectronicApprovals: React.FC = () => {
                             <FileText size={14} /> 檢視公文與印章
                           </button>
                         )}
-                        {(reqItem.applicant_id === user?.id ||
-                          (user?.level && user.level >= 100)) && (
+                        {perm.canDeleteRecord([reqItem.applicant_id]) && (
                           <button
                             type="button"
                             onClick={() => handleDeleteRequest(reqItem)}
@@ -1043,13 +1048,15 @@ const ElectronicApprovals: React.FC = () => {
                 自由設計各類簽呈、工程報表與申請表單的欄位結構（支援動態明細表格），並為每份表單配置多關卡簽核流程與指定簽核印章。
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleOpenCreateTemplate}
-              className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
-            >
-              <Plus size={16} /> 新增表單 / 簽呈 / 報表範本
-            </button>
+            {perm.canCreate && (
+              <button
+                type="button"
+                onClick={handleOpenCreateTemplate}
+                className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <Plus size={16} /> 新增表單 / 簽呈 / 報表範本
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1088,20 +1095,24 @@ const ElectronicApprovals: React.FC = () => {
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditTemplate(tpl)}
-                          className="px-3 py-1.5 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer"
-                        >
-                          <Edit2 size={13} /> 設計表單與流程
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteTemplate(tpl)}
-                          className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg cursor-pointer"
-                        >
-                          <Trash2 size={15} />
-                        </button>
+                        {perm.canUpdate && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditTemplate(tpl)}
+                            className="px-3 py-1.5 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <Edit2 size={13} /> 設計表單與流程
+                          </button>
+                        )}
+                        {perm.canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTemplate(tpl)}
+                            className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg cursor-pointer"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -1189,13 +1200,15 @@ const ElectronicApprovals: React.FC = () => {
                 客製化設計圓形雙圈收圖章（同派工單收圖章格式）、方形官章、長方職章與橢圓專用章。支援自動帶入簽核部門、簽核日期橫帶與簽核人姓名。
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleOpenCreateStamp}
-              className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
-            >
-              <Plus size={16} /> 設計新簽核印章
-            </button>
+            {perm.canCreate && (
+              <button
+                type="button"
+                onClick={handleOpenCreateStamp}
+                className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <Plus size={16} /> 設計新簽核印章
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1244,21 +1257,25 @@ const ElectronicApprovals: React.FC = () => {
                 </div>
 
                 <div className="w-full flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEditStamp(st)}
-                    className="flex-1 py-1.5 bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 rounded-lg text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    <Edit2 size={13} /> 編輯印章
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteStamp(st)}
-                    className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg cursor-pointer"
-                    title="刪除印章"
-                  >
-                    <Trash2 size={15} />
-                  </button>
+                  {perm.canUpdate && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditStamp(st)}
+                      className="flex-1 py-1.5 bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 rounded-lg text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <Edit2 size={13} /> 編輯印章
+                    </button>
+                  )}
+                  {perm.canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteStamp(st)}
+                      className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg cursor-pointer"
+                      title="刪除印章"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

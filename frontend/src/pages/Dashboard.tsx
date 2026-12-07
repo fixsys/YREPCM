@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import { can } from '../utils/permissions';
 import { 
   Activity, 
   CheckCircle, 
@@ -162,14 +163,8 @@ const Dashboard = () => {
 
   const { global, employee, manager } = data;
   const isManager = Boolean(user?.level && user.level >= 50);
-  const canAccessProjects = Boolean(
-    (user?.level && user.level >= 100) ||
-      (Array.isArray(user?.permissions) && user.permissions.includes('projects'))
-  );
-  const canAccessTasks = Boolean(
-    (user?.level && user.level >= 100) ||
-      (Array.isArray(user?.permissions) && user.permissions.includes('tasks'))
-  );
+  const canAccessProjects = can(user, 'projects', 'read');
+  const canAccessTasks = can(user, 'tasks', 'read');
 
   // Render Global View (For Top Management and Managers)
   const renderGlobalView = () => (

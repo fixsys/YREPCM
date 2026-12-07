@@ -4,6 +4,7 @@ import axios from 'axios';
 import { ArrowLeft, User, Phone, Building2, Calendar, FileText, Send, Clock, PlusCircle, CheckCircle2, Edit2, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
 import RequirementForm from './RequirementForm';
+import { usePermission } from '../../utils/permissions';
 
 export default function LeadDetail() {
   const { id } = useParams();
@@ -134,14 +135,10 @@ export default function LeadDetail() {
 
   if (!lead) return <div className="p-8 text-center text-slate-500">載入中...</div>;
 
-  const userStr = localStorage.getItem('auth-storage');
-  const currentUser = userStr ? JSON.parse(userStr).state?.user : null;
-  const canEdit = currentUser && (
-    (currentUser.level && currentUser.level >= 100) ||
-    ['SystemAdmin', 'Chairman', 'TopManagement', '系統管理員'].includes(currentUser.role) || 
-    currentUser.id === lead.assignee_id || 
-    currentUser.id === lead.created_by
-  );
+  const perm = usePermission('crm');
+  const leadOwners = [lead.assignee_id, lead.created_by];
+  const canEdit = perm.canUpdateRecord(leadOwners);
+  const canRemove = perm.canDeleteRecord(leadOwners);
 
   const actionLabels: any = {
     'B': '拜訪 (B)',
@@ -172,14 +169,18 @@ export default function LeadDetail() {
               </span>
             </div>
           </div>
-          {canEdit && (
+          {(canEdit || canRemove) && (
             <div className="flex gap-2">
-              <button onClick={() => setShowEdit(true)} className="p-2 text-slate-500 hover:bg-slate-100 rounded-lg transition" title="修改">
-                <Edit2 size={20} />
-              </button>
-              <button onClick={handleDelete} className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition" title="刪除">
-                <Trash2 size={20} />
-              </button>
+              {canEdit && (
+                <button onClick={() => setShowEdit(true)} className="p-2 text-slate-500 hover:bg-slate-100 rounded-lg transition" title="修改">
+                  <Edit2 size={20} />
+                </button>
+              )}
+              {canRemove && (
+                <button onClick={handleDelete} className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition" title="刪除">
+                  <Trash2 size={20} />
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -201,7 +202,7 @@ export default function LeadDetail() {
           <div className="flex items-center gap-3"><Calendar size={18} className="text-slate-400" /> <span>建檔日: {new Date(lead.created_at).toLocaleDateString()}</span></div>
         </div>
 
-        {lead.status !== 'REQUIREMENT' && lead.status !== 'CONVERTED' && (
+        {canEdit && lead.status !== 'REQUIREMENT' && lead.status !== 'CONVERTED' && (
           <button 
             onClick={() => setShowRequirementAdd(true)}
             className="w-full mt-5 bg-gradient-to-r from-purple-600 to-blue-600 text-white font-medium py-3 rounded-xl shadow-md hover:shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2"
@@ -215,12 +216,14 @@ export default function LeadDetail() {
           <div className="mt-5 bg-purple-50 p-4 rounded-xl border border-purple-100">
             <div className="flex justify-between items-start mb-2">
               <h3 className="font-bold text-purple-800 flex items-center gap-2"><CheckCircle2 size={18} /> 客戶需求單資訊 (已建檔)</h3>
-              <button 
-                onClick={() => setShowRequirementEdit(true)}
-                className="text-purple-600 bg-white border border-purple-200 px-3 py-1 rounded-lg text-xs font-bold hover:bg-purple-100 transition-colors flex items-center gap-1"
-              >
-                <Edit2 size={12} /> 編輯需求單
-              </button>
+              {canEdit && (
+                <button 
+                  onClick={() => setShowRequirementEdit(true)}
+                  className="text-purple-600 bg-white border border-purple-200 px-3 py-1 rounded-lg text-xs font-bold hover:bg-purple-100 transition-colors flex items-center gap-1"
+                >
+                  <Edit2 size={12} /> 編輯需求單
+                </button>
+              )}
             </div>
             <div className="grid grid-cols-2 @md:grid-cols-4 gap-4 mt-3">
               <div>

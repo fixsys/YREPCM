@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
+import { usePermission } from '../utils/permissions';
 import { Calculator, Calendar, FileText, Briefcase } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -9,6 +10,7 @@ const Budget = () => {
   const [tickets, setTickets] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const { token } = useAuthStore();
+  const perm = usePermission('budget');
   const navigate = useNavigate();
 
   const fetchData = async () => {
@@ -96,7 +98,7 @@ const Budget = () => {
           </div>
         </div>
 
-        {isUnaccepted ? (
+        {isUnaccepted && perm.canUpdate ? (
           <div className="flex items-center gap-2 pt-4 mt-4 border-t border-slate-100">
             <button 
               onClick={(e) => handleTakeover(ticket.id, e)}

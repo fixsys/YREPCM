@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
+import { canModifyRecord, usePermission } from '../utils/permissions';
 import RequirementForm from './crm/RequirementForm';
 import ProjectTimeline from '../components/ProjectTimeline';
 import DispatchOrdersTab from '../components/DispatchOrdersTab';
@@ -383,9 +384,8 @@ const ProjectDetails = () => {
   const [isUploadingTocSigned, setIsUploadingTocSigned] = useState(false);
   const [tocUploadError, setTocUploadError] = useState('');
 
-  const canManageExecutionBookFiles = Boolean(
-    (user?.level && user.level >= 50) || user?.role === 'SystemAdmin'
-  );
+  const perm = usePermission('projects');
+  const canManageExecutionBookFiles = perm.canUpdate;
 
   // Task Modal State
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -1144,7 +1144,12 @@ const ProjectDetails = () => {
                       >
                         <FileText size={16} /> 檢視報表
                       </button>
-                      {(user?.level && user.level >= 100) && (
+                      {canModifyRecord(
+                        user,
+                        ['projects', log.module_type === 'MANUFACTURING' ? 'manufacturing' : 'onsite'],
+                        'delete',
+                        [log.recorder_id],
+                      ) && (
                         <button 
                           onClick={() => handleDeleteLog(log)}
                           className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors border border-transparent hover:border-red-200"
@@ -1888,7 +1893,7 @@ const ProjectDetails = () => {
                                             ))}
                                           </select>
                                         )}
-                                        {((user?.level && user.level >= 100) || user?.role === 'SystemAdmin' || user?.id === file.uploaded_by) && (
+                                        {perm.canDeleteRecord([file.uploaded_by]) && (
                                           <button
                                             onClick={() => handleDeleteFile(file.id)}
                                             title="刪除此檔案"

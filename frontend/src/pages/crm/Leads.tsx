@@ -5,9 +5,11 @@ import { Plus, Search, Phone, Building2, User, ChevronRight, FileText, Briefcase
 import clsx from 'clsx';
 import DailyLogs from './DailyLogs';
 import { useAuthStore } from '../../store/authStore';
+import { usePermission } from '../../utils/permissions';
 
 export default function Leads() {
-  const { user, token } = useAuthStore();
+  const { token } = useAuthStore();
+  const perm = usePermission('crm');
   const [leads, setLeads] = useState<any[]>([]);
   const [showAdd, setShowAdd] = useState(false);
   const [activeTab, setActiveTab] = useState<'leads' | 'dailyLog'>('leads');
@@ -101,7 +103,7 @@ export default function Leads() {
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold text-slate-800">業務開發</h1>
         
-        {activeTab === 'leads' && (
+        {activeTab === 'leads' && perm.canCreate && (
           <button 
             onClick={() => setShowAdd(true)}
             className="bg-blue-600 text-white p-2 md:px-4 md:py-2 rounded-full md:rounded-lg shadow-lg md:shadow-md hover:bg-blue-700 transition flex items-center justify-center"
@@ -225,7 +227,7 @@ export default function Leads() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    {(user?.level && user.level >= 100) && (
+                    {perm.canDeleteRecord([lead.assignee_id, lead.created_by]) && (
                       <button 
                         onClick={(e) => handleDeleteLead(e, lead.id)}
                         className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
@@ -292,7 +294,7 @@ export default function Leads() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      {(user?.level && user.level >= 100) && (
+                      {perm.canDeleteRecord([lead.assignee_id, lead.created_by]) && (
                         <button 
                           onClick={(e) => handleDeleteLead(e, lead.id)}
                           className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"

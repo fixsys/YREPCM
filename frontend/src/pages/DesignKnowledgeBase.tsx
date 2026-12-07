@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import { usePermission } from '../utils/permissions';
 import {
   SOLAR_PRODUCTS,
   TOP_SOLAR_PRODUCT_GROUPS,
@@ -405,8 +406,9 @@ const CATEGORY_KNOWLEDGE_CONFIG: Record<
 };
 
 const DesignKnowledgeBase: React.FC = () => {
-  const { token, user } = useAuthStore();
-  const isSuperAdmin = Number(user?.level || 0) >= 100 || user?.role === 'SystemAdmin';
+  const { token } = useAuthStore();
+  const perm = usePermission('simulators');
+  const isSuperAdmin = perm.isSuperAdmin;
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
@@ -559,6 +561,10 @@ const DesignKnowledgeBase: React.FC = () => {
   };
 
   const handleOpenNewTemplateModal = (catId: IndependentCategoryId) => {
+    if (!perm.canCreate) {
+      alert('權限不足：您的帳號缺少「設計知識庫與模擬器」的【新增】權限');
+      return;
+    }
     setNewTplCategoryId(catId);
     setNewTplName('');
     setNewTplCapacity('');
@@ -639,6 +645,10 @@ const DesignKnowledgeBase: React.FC = () => {
     preselectedFolderKey?: string,
     preferredMethod?: 'template_pack' | 'single_folder'
   ) => {
+    if (!perm.canCreate) {
+      alert('權限不足：您的帳號缺少「設計知識庫與模擬器」的【新增】權限');
+      return;
+    }
     const isDisc = isDisciplineCategory(catId);
     setUploadCategoryId(catId);
     setUploadMethod(
@@ -1341,7 +1351,7 @@ const DesignKnowledgeBase: React.FC = () => {
                           <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-extrabold">
                             {tplCount} 份圖檔
                           </span>
-                          {!tpl.isBuiltIn && (
+                          {!tpl.isBuiltIn && perm.canDelete && (
                             <button
                               type="button"
                               onClick={e => {
@@ -1809,12 +1819,12 @@ const DesignKnowledgeBase: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      {(file.isCustomUpload || isSuperAdmin) && (
+                      {perm.canDelete && (file.isCustomUpload || perm.isManager || isSuperAdmin) && (
                         <button
                           type="button"
                           onClick={() => handleDeleteCustomFile(file)}
                           className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg border border-transparent hover:border-rose-200 transition-colors cursor-pointer"
-                          title={file.isCustomUpload ? '刪除此檔案' : '最高權限刪除內建設計庫檔案'}
+                          title={file.isCustomUpload ? '刪除此檔案' : '刪除設計庫母版檔案'}
                         >
                           <Trash2 size={15} />
                         </button>
@@ -1947,12 +1957,12 @@ const DesignKnowledgeBase: React.FC = () => {
                             </div>
 
                             <div className="flex items-center gap-2 shrink-0">
-                              {(file.isCustomUpload || isSuperAdmin) && (
+                              {perm.canDelete && (file.isCustomUpload || perm.isManager || isSuperAdmin) && (
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteCustomFile(file)}
                                   className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg border border-transparent hover:border-rose-200 transition-colors cursor-pointer"
-                                  title={file.isCustomUpload ? '刪除此自訂上傳檔案' : '最高權限刪除內建設計庫檔案'}
+                                  title={file.isCustomUpload ? '刪除此自訂上傳檔案' : '刪除設計庫母版檔案'}
                                 >
                                   <Trash2 size={15} />
                                 </button>

@@ -19,6 +19,7 @@ import Onsite from './pages/Onsite';
 import SystemLogs from './pages/SystemLogs';
 import ElectronicApprovals from './pages/ElectronicApprovals';
 import DesignKnowledgeBase from './pages/DesignKnowledgeBase';
+import { can, PERMISSION_MODULES } from './utils/permissions';
 
 const ProtectedRoute = ({ children }: { children: JSX.Element }) => {
   const { token, requirePasswordChange } = useAuthStore();
@@ -30,25 +31,37 @@ const ProtectedRoute = ({ children }: { children: JSX.Element }) => {
 };
 
 export const canUserAccessModule = (user: any, moduleId: string): boolean => {
-  if (!user) return false;
-  if (user.level && user.level >= 100) return true;
-  if (moduleId === 'dashboard' || moduleId === 'approvals' || moduleId === 'knowledge_base' || moduleId === 'simulators') return true;
-  const allowed: string[] = Array.isArray(user.permissions) ? user.permissions : [];
-  return allowed.includes(moduleId);
+  if (moduleId === 'knowledge_base') moduleId = 'simulators';
+  return can(user, moduleId, 'read');
 };
+
+const NoPermissionFallback = () => (
+  <div className="p-10 text-center text-slate-500 font-bold">
+    您的帳號目前尚未被授予任何功能模組的【讀取】權限，請聯絡系統管理員調整部門或個人權限。
+  </div>
+);
 
 const ModuleRoute = ({ moduleId, children }: { moduleId: string; children: JSX.Element }) => {
   const { user, loginSystem } = useAuthStore();
   if (loginSystem === '2' && moduleId !== 'onsite') return <Navigate to="/onsite" replace />;
   if (loginSystem === '3' && moduleId !== 'manufacturing') return <Navigate to="/manufacturing" replace />;
   if (!canUserAccessModule(user, moduleId)) {
-    return <Navigate to="/" replace />;
+    const firstAllowed = PERMISSION_MODULES.find(
+      (m) => m.path && m.id !== moduleId && can(user, m.id, 'read'),
+    );
+    if (moduleId === 'dashboard') {
+      return firstAllowed?.path && firstAllowed.path !== '/' ? (
+        <Navigate to={firstAllowed.path} replace />
+      ) : (
+        <NoPermissionFallback />
+      );
+    }
+    return firstAllowed?.path ? <Navigate to={firstAllowed.path} replace /> : <NoPermissionFallback />;
   }
   return children;
 };
 
 function App() {
-  const { user } = useAuthStore();
   return (
     <Router>
       <Routes>
@@ -64,8 +77,8 @@ function App() {
                 <Route path="/tasks" element={<ModuleRoute moduleId="tasks"><Tasks /></ModuleRoute>} />
                 <Route path="/projects" element={<ModuleRoute moduleId="projects"><Projects /></ModuleRoute>} />
                 <Route path="/projects/:id" element={<ModuleRoute moduleId="projects"><ProjectDetails /></ModuleRoute>} />
-                <Route path="/users" element={(user?.level && user.level >= 100) ? <Users /> : <Navigate to="/" replace />} />
-                <Route path="/settings" element={(user?.level && user.level >= 100) ? <SystemSettings /> : <Navigate to="/" replace />} />
+                <Route path="/users" element={<ModuleRoute moduleId="users"><Users /></ModuleRoute>} />
+                <Route path="/settings" element={<ModuleRoute moduleId="settings"><SystemSettings /></ModuleRoute>} />
                 <Route path="/analytics" element={<ModuleRoute moduleId="analytics"><AnalyticsReports /></ModuleRoute>} />
                 <Route path="/crm/leads" element={<ModuleRoute moduleId="crm"><Leads /></ModuleRoute>} />
                 <Route path="/crm/leads/:id" element={<ModuleRoute moduleId="crm"><LeadDetail /></ModuleRoute>} />
@@ -77,7 +90,7 @@ function App() {
                 <Route path="/knowledge-base" element={<Navigate to="/simulators" replace />} />
                 <Route path="/simulators" element={<ModuleRoute moduleId="simulators"><DesignKnowledgeBase /></ModuleRoute>} />
                 <Route path="/simulators/solar" element={<ModuleRoute moduleId="simulators"><SolarModuleSim /></ModuleRoute>} />
-                <Route path="/system-logs" element={(user?.level && user.level >= 100) ? <SystemLogs /> : <Navigate to="/" replace />} />
+                <Route path="/system-logs" element={<ModuleRoute moduleId="system_logs"><SystemLogs /></ModuleRoute>} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </Layout>

@@ -22,10 +22,8 @@ router.get('/templates', authenticateToken, async (req: AuthRequest, res) => {
   }
 });
 
-// Save or Update a template (Visual Builder uses this)
+// Save or Update a template（moduleGuard: settings.create / update）
 router.post('/templates', authenticateToken, async (req: AuthRequest, res) => {
-  if ((!req.user?.level || req.user.level < 100)) return res.status(403).json({ error: '權限不足' });
-
   const { id, name, description, nodes, edges } = req.body;
   try {
     let template;
@@ -83,9 +81,8 @@ router.post('/templates', authenticateToken, async (req: AuthRequest, res) => {
   }
 });
 
-// Delete a template
+// Delete a template（moduleGuard: settings.delete）
 router.delete('/templates/:id', authenticateToken, async (req: AuthRequest, res) => {
-  if ((!req.user?.level || req.user.level < 100)) return res.status(403).json({ error: '權限不足' });
   try {
     const id = req.params.id as string;
     // ensure no project is using it

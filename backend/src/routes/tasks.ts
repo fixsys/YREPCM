@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { authenticateToken, AuthRequest } from '../middleware/authMiddleware';
+import { checkRecordScope } from '../middleware/permissionMiddleware';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -61,10 +62,22 @@ router.post('/', authenticateToken, async (req: AuthRequest, res) => {
   }
 });
 
-// Update task
+// Update task（moduleGuard: tasks/projects.update + level < 50 僅限本人建立或受指派）
 router.put('/:id', authenticateToken, async (req: AuthRequest, res) => {
   try {
     const taskId = req.params.id as string;
+    const existing = await prisma.task.findUnique({
+      where: { id: taskId },
+      include: { assignees: { select: { id: true } }, accepted_by: { select: { id: true } } },
+    });
+    if (!existing) return res.status(404).json({ error: '找不到任務' });
+    const ownerIds = [
+      existing.creator_id,
+      ...existing.assignees.map((u) => u.id),
+      ...existing.accepted_by.map((u) => u.id),
+    ];
+    if (!checkRecordScope(req, res, ownerIds, '修改')) return;
+
     const { name, description, estimated_hours, weight, status, workflow_node_id, assignee_ids } = req.body;
     const task = await prisma.task.update({
       where: { id: taskId },
@@ -87,13 +100,13 @@ router.put('/:id', authenticateToken, async (req: AuthRequest, res) => {
   }
 });
 
-// Delete task
+// Delete task（moduleGuard: tasks/projects.delete + level < 50 僅限本人建立）
 router.delete('/:id', authenticateToken, async (req: AuthRequest, res) => {
-  if ((!req.user?.level || req.user.level < 100)) {
-    return res.status(403).json({ error: '權限不足，僅系統管理員可刪除' });
-  }
   try {
     const taskId = req.params.id as string;
+    const existing = await prisma.task.findUnique({ where: { id: taskId } });
+    if (!existing) return res.status(404).json({ error: '找不到任務' });
+    if (!checkRecordScope(req, res, [existing.creator_id], '刪除')) return;
     await prisma.workLog.deleteMany({ where: { task_id: taskId } });
     await prisma.task.delete({ where: { id: taskId } });
     res.json({ message: '任務已刪除' });

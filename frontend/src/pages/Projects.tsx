@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
+import { usePermission } from '../utils/permissions';
 import { Plus, Search, Calendar, ChevronRight, Briefcase, FileText, Trash2, Upload, Download } from 'lucide-react';
 
 const Projects = () => {
@@ -15,7 +16,8 @@ const Projects = () => {
   const [newProject, setNewProject] = useState({ project_code: '', name: '', status: '評估中', owner: '', capacity: '', address: '', start_date: '', target_date: '', content: '', notes: '', template_id: '' });
   const [submitError, setSubmitError] = useState('');
   
-  const { token, user } = useAuthStore();
+  const { token } = useAuthStore();
+  const perm = usePermission('projects');
   const navigate = useNavigate();
 
   const handleDownloadTemplate = async () => {
@@ -210,7 +212,13 @@ const Projects = () => {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {(user?.level && user.level >= 100) && (
+          {perm.canDeleteRecord([
+            project.sales_rep_id,
+            project.eng_rep_id,
+            project.design_rep_id,
+            project.procurement_rep_id,
+            project.steel_rep_id,
+          ]) && (
             <button 
               onClick={(e) => handleDeleteProject(e, project.id)}
               className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
@@ -250,7 +258,7 @@ const Projects = () => {
           </div>
         </div>
 
-        {isUnaccepted ? (
+        {isUnaccepted && perm.canUpdate ? (
           <div className="flex items-center gap-2 pt-2 mt-2 border-t border-slate-50">
             <button 
               onClick={(e) => { e.stopPropagation(); handleTakeover(project.id); }}
@@ -290,36 +298,38 @@ const Projects = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap justify-between items-center gap-3">
         <h1 className="text-2xl font-bold text-slate-800">專案管理</h1>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={handleDownloadTemplate}
-            className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-3.5 py-2 rounded-lg flex items-center gap-2 text-sm font-medium transition-colors shadow-sm cursor-pointer"
-          >
-            <Download size={16} /> 下載匯入範本
-          </button>
-          <input
-            ref={excelInputRef}
-            type="file"
-            accept=".xlsx,.xls,.csv"
-            onChange={handleExcelImport}
-            className="hidden"
-          />
-          <button
-            type="button"
-            disabled={isImporting}
-            onClick={() => excelInputRef.current?.click()}
-            className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium transition-colors shadow-sm cursor-pointer"
-          >
-            <Upload size={16} /> {isImporting ? '匯入中...' : '從 Excel 匯入專案'}
-          </button>
-          <button 
-            onClick={() => setIsModalOpen(true)}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium transition-colors shadow-sm cursor-pointer"
-          >
-            <Plus size={18} /> 新增專案
-          </button>
-        </div>
+        {perm.canCreate && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleDownloadTemplate}
+              className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-3.5 py-2 rounded-lg flex items-center gap-2 text-sm font-medium transition-colors shadow-sm cursor-pointer"
+            >
+              <Download size={16} /> 下載匯入範本
+            </button>
+            <input
+              ref={excelInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={handleExcelImport}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={isImporting}
+              onClick={() => excelInputRef.current?.click()}
+              className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium transition-colors shadow-sm cursor-pointer"
+            >
+              <Upload size={16} /> {isImporting ? '匯入中...' : '從 Excel 匯入專案'}
+            </button>
+            <button 
+              onClick={() => setIsModalOpen(true)}
+              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium transition-colors shadow-sm cursor-pointer"
+            >
+              <Plus size={18} /> 新增專案
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="relative max-w-md mb-6">

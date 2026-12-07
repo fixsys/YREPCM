@@ -6,6 +6,10 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { authenticateToken, AuthRequest } from '../middleware/authMiddleware';
+import { checkPermission, checkRecordScope } from '../middleware/permissionMiddleware';
+
+const reportModuleOf = (moduleType?: unknown) =>
+  String(moduleType || '') === 'MANUFACTURING' ? 'manufacturing' : 'onsite';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -33,11 +37,23 @@ router.get('/', authenticateToken, async (req: AuthRequest, res) => {
     const { project_id, module_type } = req.query;
     const whereClause: any = {};
     if (project_id) whereClause.project_id = String(project_id);
-    if (module_type) whereClause.module_type = String(module_type);
+    if (module_type) {
+      whereClause.module_type = String(module_type);
+      if (
+        !(await checkPermission(
+          req,
+          res,
+          project_id ? [reportModuleOf(module_type), 'projects'] : reportModuleOf(module_type),
+          'read',
+        ))
+      ) {
+        return;
+      }
+    }
 
-    // 記錄人權限控管：非最高管理員 (level < 100) 於現場報工 / 製造報工列表 (!project_id) 僅能看到自己建立的紀錄
-    const isAdmin = Boolean(req.user?.level && req.user.level >= 100);
-    if (!isAdmin && !project_id && req.user?.id) {
+    // 記錄人範圍控管：非部門主管以上 (level < 50) 於報工列表 (!project_id) 僅能看到本人建立紀錄
+    const isManagerOrAbove = Number(req.user?.level || 0) >= 50;
+    if (!isManagerOrAbove && !project_id && req.user?.id) {
       whereClause.recorder_id = req.user.id;
     }
 
@@ -96,6 +112,8 @@ router.post('/', authenticateToken, upload.array('photos', 20), async (req: Auth
     signatures,
     equipments
   } = req.body;
+
+  if (!(await checkPermission(req, res, reportModuleOf(module_type), 'create'))) return;
 
   const isMfg = module_type === 'MANUFACTURING';
   const parsedWorkItems = safeJsonParse(work_items, []);
@@ -233,14 +251,11 @@ router.put('/:id', authenticateToken, upload.array('photos', 20), async (req: Au
     signatures,
     equipments
   } = req.body;
-  const isAdmin = Boolean(req.user.level && req.user.level >= 100);
-
   try {
     const existing = await prisma.toolboxMeeting.findUnique({ where: { id: id as string } });
     if (!existing) return res.status(404).json({ error: '找不到該筆工具箱會議紀錄，可能已被刪除' });
-    if (!isAdmin && existing.recorder_id !== req.user.id) {
-      return res.status(403).json({ error: '權限不足，僅能編輯本人建立之紀錄' });
-    }
+    if (!(await checkPermission(req, res, reportModuleOf(existing.module_type), 'update'))) return;
+    if (!checkRecordScope(req, res, [existing.recorder_id], '編輯')) return;
 
     const isMfg = (module_type || existing.module_type) === 'MANUFACTURING';
     const parsedWorkItems = safeJsonParse(work_items, []);
@@ -309,7 +324,7 @@ router.put('/:id', authenticateToken, upload.array('photos', 20), async (req: Au
       project_id: cleanedProjectId,
       dispatch_order_id: cleanedDispatchId,
       record_date: new Date(record_date),
-      recorder_id: isAdmin && cleanedRecorderId ? cleanedRecorderId : existing.recorder_id,
+      recorder_id: Number(req.user?.level || 0) >= 50 && cleanedRecorderId ? cleanedRecorderId : existing.recorder_id,
       worker_count: parseInt(worker_count) || 0,
       work_category: String(work_category).trim(),
       work_content: String(work_content).trim(),
@@ -443,10 +458,19 @@ router.get('/:id/export-pdf', authenticateToken, async (req: AuthRequest, res) =
 });
 
 
-// Delete toolbox meeting
+// Delete toolbox meeting（依 onsite / manufacturing 或 projects 檢核 delete + level < 50 僅限本人建立）
 router.delete('/:id', authenticateToken, async (req: AuthRequest, res) => {
-  if ((!req.user?.level || req.user.level < 100)) return res.status(403).json({ error: '權限不足，僅系統管理員可刪除' });
   try {
+    const existing = await prisma.toolboxMeeting.findUnique({
+      where: { id: req.params.id as string },
+      select: { project_id: true, module_type: true, recorder_id: true },
+    });
+    if (!existing) return res.status(404).json({ error: '找不到該筆工具箱會議紀錄' });
+    const targetModules = existing.project_id
+      ? [reportModuleOf(existing.module_type), 'projects']
+      : reportModuleOf(existing.module_type);
+    if (!(await checkPermission(req, res, targetModules, 'delete'))) return;
+    if (!checkRecordScope(req, res, [existing.recorder_id], '刪除')) return;
     await prisma.toolboxMeeting.delete({ where: { id: req.params.id as string } });
     res.json({ success: true });
   } catch (error) {

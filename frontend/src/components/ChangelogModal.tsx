@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuthStore } from '../store/authStore';
+import { can } from '../utils/permissions';
 
 export interface ChangelogCommit {
   fullHash: string;
@@ -99,7 +100,7 @@ const TYPE_BADGE_STYLES: Record<string, { bg: string; text: string; border: stri
 
 const ChangelogModal: React.FC<ChangelogModalProps> = ({ isOpen, onClose, onSeenLatest }) => {
   const { token, user } = useAuthStore();
-  const isSuperAdmin = Number(user?.level || 0) >= 100 || user?.role === 'SystemAdmin';
+  const isSuperAdmin = can(user, 'settings', 'update');
 
   const [data, setData] = useState<ChangelogData | null>(null);
   const [loading, setLoading] = useState(false);

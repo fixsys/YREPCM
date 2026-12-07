@@ -1482,14 +1482,16 @@ router.delete('/file', authenticateToken, async (req: AuthRequest, res) => {
       return res.status(400).json({ error: '缺少檔案路徑參數' });
     }
 
-    const isSuperAdmin = Number(req.user?.level || 0) >= 100 || req.user?.role === 'SystemAdmin';
+    const userLevel = Number(req.user?.level || 0);
+    const isManagerOrAbove = userLevel >= 50 || req.user?.role === 'SystemAdmin';
     const resolved = resolveKnowledgeBaseFilePath(relPath);
     if (!resolved) {
       return res.status(400).json({ error: '無效的檔案路徑' });
     }
 
-    if (!resolved.isCustom && !isSuperAdmin) {
-      return res.status(403).json({ error: '僅最高權限管理員可刪除設計庫內建檔案' });
+    // 內建設計庫母版檔案限部門主管以上（且具 simulators.delete）刪除；自訂上傳檔案依 simulators.delete 放行
+    if (!resolved.isCustom && !isManagerOrAbove) {
+      return res.status(403).json({ error: '權限不足：一般人員（Level < 50）不可刪除設計庫內建母版檔案' });
     }
 
     if (!fs.existsSync(resolved.resolvedPath)) {

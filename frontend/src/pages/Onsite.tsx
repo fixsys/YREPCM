@@ -19,6 +19,7 @@ const TimeInput24 = ({ value, onChange, className }: { value: string, onChange: 
 };
 
 import { useAuthStore } from '../store/authStore';
+import { usePermission } from '../utils/permissions';
 import { CheckSquare, Plus, Clock, Search, FolderKanban, Camera, X, Trash2, FileText, Edit2, Printer, ZoomIn, ZoomOut, RotateCw, ChevronLeft, ChevronRight, Download } from 'lucide-react';
 
 const safeParseJSON = (data: any, fallback: any = []) => {
@@ -1305,10 +1306,11 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
     }
   };
 
-  const isAdmin = Boolean(user?.level && user.level >= 100);
+  const perm = usePermission(mode === 'MANUFACTURING' ? 'manufacturing' : 'onsite');
+  const isManager = perm.isManager;
 
   const filteredToolbox = toolboxMeetings.filter(t => {
-    if (!isAdmin && t.recorder_id !== user?.id) return false;
+    if (!isManager && t.recorder_id !== user?.id) return false;
     return (
       (t.work_content || '').includes(searchQuery) ||
       (t.recorder?.name || '').includes(searchQuery) ||
@@ -1317,7 +1319,7 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
   });
 
   const filteredLabor = laborReports.filter(l => {
-    if (!isAdmin && l.recorder_id !== user?.id) return false;
+    if (!isManager && l.recorder_id !== user?.id) return false;
     return (
       (l.recorder?.name || '').includes(searchQuery) ||
       (l.work_category || '').includes(searchQuery) ||
@@ -1343,22 +1345,24 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
               className="pl-9 pr-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none w-full md:max-w-md"
             />
           </div>
-          <div className="flex flex-row gap-3 w-full md:w-auto md:self-start">
-            <button 
-              onClick={() => handleAddToolbox()}
-              className="bg-indigo-600 text-white p-2 md:px-4 md:py-2 rounded-lg shadow-md hover:bg-indigo-700 transition flex items-center justify-center shrink-0 flex-1 md:flex-none"
-            >
-              <Plus size={20} />
-              <span className="ml-2">新增工具箱會議</span>
-            </button>
-            <button 
-              onClick={() => handleAddLabor()}
-              className="bg-teal-600 text-white p-2 md:px-4 md:py-2 rounded-lg shadow-md hover:bg-teal-700 transition flex items-center justify-center shrink-0 flex-1 md:flex-none"
-            >
-              <Plus size={20} />
-              <span className="ml-2">新增{dailyLabel}</span>
-            </button>
-          </div>
+          {perm.canCreate && (
+            <div className="flex flex-row gap-3 w-full md:w-auto md:self-start">
+              <button 
+                onClick={() => handleAddToolbox()}
+                className="bg-indigo-600 text-white p-2 md:px-4 md:py-2 rounded-lg shadow-md hover:bg-indigo-700 transition flex items-center justify-center shrink-0 flex-1 md:flex-none"
+              >
+                <Plus size={20} />
+                <span className="ml-2">新增工具箱會議</span>
+              </button>
+              <button 
+                onClick={() => handleAddLabor()}
+                className="bg-teal-600 text-white p-2 md:px-4 md:py-2 rounded-lg shadow-md hover:bg-teal-700 transition flex items-center justify-center shrink-0 flex-1 md:flex-none"
+              >
+                <Plus size={20} />
+                <span className="ml-2">新增{dailyLabel}</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1448,8 +1452,10 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
 
 <div className="flex border-t border-slate-100 divide-x divide-slate-100 bg-slate-50 rounded-b-xl overflow-hidden shrink-0">
                   <button onClick={() => setViewingRecord({type: 'toolbox', data: t})} className="flex-1 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-100 hover:text-indigo-700 flex items-center justify-center gap-2 transition-colors"><FileText size={16}/> 檢視報表</button>
-                  <button onClick={() => handleEditToolbox(t)} className="flex-1 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-100 hover:text-teal-700 flex items-center justify-center gap-2 transition-colors"><Edit2 size={16}/> 編輯</button>
-                  {(user?.level && user.level >= 100) && (
+                  {perm.canUpdateRecord([t.recorder_id]) && (
+                    <button onClick={() => handleEditToolbox(t)} className="flex-1 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-100 hover:text-teal-700 flex items-center justify-center gap-2 transition-colors"><Edit2 size={16}/> 編輯</button>
+                  )}
+                  {perm.canDeleteRecord([t.recorder_id]) && (
                     <button onClick={() => handleDeleteLog(t, 'toolbox')} className="flex-1 py-2.5 text-sm font-bold text-slate-600 hover:bg-red-50 hover:text-red-700 flex items-center justify-center gap-2 transition-colors"><Trash2 size={16}/> 刪除</button>
                   )}
                 </div>
@@ -1564,8 +1570,10 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
                 </div>
                 <div className="flex border-t border-slate-100 divide-x divide-slate-100 bg-slate-50 rounded-b-xl overflow-hidden shrink-0">
                   <button onClick={() => setViewingRecord({type: 'labor', data: l})} className="flex-1 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-100 hover:text-indigo-700 flex items-center justify-center gap-2 transition-colors"><FileText size={16}/> 檢視報表</button>
-                  <button onClick={() => handleEditLabor(l)} className="flex-1 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-100 hover:text-teal-700 flex items-center justify-center gap-2 transition-colors"><Edit2 size={16}/> 編輯</button>
-                  {(user?.level && user.level >= 100) && (
+                  {perm.canUpdateRecord([l.recorder_id]) && (
+                    <button onClick={() => handleEditLabor(l)} className="flex-1 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-100 hover:text-teal-700 flex items-center justify-center gap-2 transition-colors"><Edit2 size={16}/> 編輯</button>
+                  )}
+                  {perm.canDeleteRecord([l.recorder_id]) && (
                     <button onClick={() => handleDeleteLog(l, 'labor')} className="flex-1 py-2.5 text-sm font-bold text-slate-600 hover:bg-red-50 hover:text-red-700 flex items-center justify-center gap-2 transition-colors"><Trash2 size={16}/> 刪除</button>
                   )}
                 </div>
@@ -1581,14 +1589,16 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
       </div>
 
       {/* 浮動新增按鈕 (手機版) */}
-      <div className="md:hidden fixed bottom-20 right-6 z-40">
-         <button 
-          onClick={() => activeTab === 'TOOLBOX' ? handleAddToolbox() : handleAddLabor()}
-          className="bg-indigo-600 text-white w-14 h-14 rounded-full shadow-xl hover:bg-indigo-700 active:scale-95 transition-all flex items-center justify-center"
-        >
-          <Plus size={28} />
-        </button>
-      </div>
+      {perm.canCreate && (
+        <div className="md:hidden fixed bottom-20 right-6 z-40">
+          <button 
+            onClick={() => activeTab === 'TOOLBOX' ? handleAddToolbox() : handleAddLabor()}
+            className="bg-indigo-600 text-white w-14 h-14 rounded-full shadow-xl hover:bg-indigo-700 active:scale-95 transition-all flex items-center justify-center"
+          >
+            <Plus size={28} />
+          </button>
+        </div>
+      )}
 
       {/* Modal: 新增工具箱會議 */}
       

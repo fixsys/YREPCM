@@ -7,7 +7,8 @@ interface User {
   department: string;
   role: string;
   level?: number;
-  permissions?: string[];
+  permissions?: Record<string, string[]> | string[];
+  custom_permissions?: Record<string, string[]> | null;
 }
 
 interface AuthState {

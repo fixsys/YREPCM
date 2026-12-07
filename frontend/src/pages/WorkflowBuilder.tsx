@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
+import { can } from '../utils/permissions';
 import { 
   ReactFlow, 
   Background, 
@@ -394,8 +395,8 @@ const WorkflowBuilderInner = () => {
     setNodes((nds) => nds.concat(newNode));
   };
 
-  if (user?.role !== 'SystemAdmin') {
-    return <div className="p-8 text-center text-red-500 font-medium">權限不足，僅限系統管理員存取。</div>;
+  if (!can(user, 'settings', 'read')) {
+    return <div className="p-8 text-center text-red-500 font-medium">權限不足，缺少系統設定讀取權限。</div>;
   }
 
   return (

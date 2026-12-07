@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { authenticateToken, AuthRequest } from '../middleware/authMiddleware';
+import { checkRecordScope } from '../middleware/permissionMiddleware';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -54,10 +55,13 @@ router.post('/', authenticateToken, async (req: AuthRequest, res) => {
   }
 });
 
-// Delete work log
+// Delete work log（moduleGuard: tasks/projects.delete + level < 50 僅限本人建立）
 router.delete('/:id', authenticateToken, async (req: AuthRequest, res) => {
   try {
     const logId = req.params.id as string;
+    const existing = await prisma.workLog.findUnique({ where: { id: logId } });
+    if (!existing) return res.status(404).json({ error: '找不到工時紀錄' });
+    if (!checkRecordScope(req, res, [existing.user_id], '刪除')) return;
     await prisma.workLog.delete({ where: { id: logId } });
     res.json({ message: '工時紀錄已刪除' });
   } catch (error) {

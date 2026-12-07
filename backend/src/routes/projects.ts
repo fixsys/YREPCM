@@ -4,6 +4,7 @@ import multer from 'multer';
 import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
 import { authenticateToken, AuthRequest } from '../middleware/authMiddleware';
+import { checkRecordScope } from '../middleware/permissionMiddleware';
 import { computeProjectOnsiteProgress, syncProjectProgressToDb } from '../utils/projectProgress';
 
 const router = Router();
@@ -967,11 +968,28 @@ router.post('/:id/timeline-excel', authenticateToken, async (req: AuthRequest, r
   }
 });
 
-// Delete project
+// Delete project（moduleGuard: projects.delete + level < 50 僅限本案負責人）
 router.delete('/:id', authenticateToken, async (req: AuthRequest, res) => {
-  if ((!req.user?.level || req.user.level < 100)) return res.status(403).json({ error: '權限不足' });
   try {
     const projectId = req.params.id as string;
+    const existing = await prisma.project.findUnique({ where: { id: projectId } });
+    if (!existing) return res.status(404).json({ error: '找不到專案' });
+    if (
+      !checkRecordScope(
+        req,
+        res,
+        [
+          existing.sales_rep_id,
+          existing.eng_rep_id,
+          existing.design_rep_id,
+          existing.procurement_rep_id,
+          existing.steel_rep_id,
+        ],
+        '刪除',
+      )
+    ) {
+      return;
+    }
     await prisma.dailyLog.deleteMany({ where: { project_id: projectId } });
     await prisma.project.delete({
       where: { id: projectId }

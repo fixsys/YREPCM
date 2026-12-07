@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import multer from 'multer';
 import * as XLSX from 'xlsx';
 import { authenticateToken, AuthRequest } from '../middleware/authMiddleware';
+import { checkRecordScope } from '../middleware/permissionMiddleware';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -399,6 +400,7 @@ router.put('/:id', authenticateToken, async (req: AuthRequest, res) => {
     if (!existing) {
       return res.status(404).json({ error: '找不到該筆派工單' });
     }
+    if (!checkRecordScope(req, res, [existing.creator_id], '編輯')) return;
 
     if (dispatch_no) {
       const conflict = await prisma.dispatchOrder.findFirst({
@@ -481,6 +483,7 @@ router.post('/:id/approve', authenticateToken, async (req: AuthRequest, res) => 
     if (!existing) {
       return res.status(404).json({ error: '找不到該筆派工單' });
     }
+    if (!checkRecordScope(req, res, [existing.creator_id], '編輯')) return;
 
     const userLevel = Number(req.user.level || 0);
     if (userLevel < 50) {
@@ -540,6 +543,11 @@ router.post('/:id/approve', authenticateToken, async (req: AuthRequest, res) => 
 router.delete('/:id', authenticateToken, async (req: AuthRequest, res) => {
   if (!req.user) return res.status(401).json({ error: '未授權' });
   try {
+    const existing = await prisma.dispatchOrder.findUnique({
+      where: { id: String(req.params.id) },
+    });
+    if (!existing) return res.status(404).json({ error: '找不到該筆派工單' });
+    if (!checkRecordScope(req, res, [existing.creator_id], '刪除')) return;
     await prisma.dispatchOrder.delete({
       where: { id: String(req.params.id) }
     });

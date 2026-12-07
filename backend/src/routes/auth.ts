@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { PrismaClient } from '@prisma/client';
 import { authenticateToken, AuthRequest } from '../middleware/authMiddleware';
+import { ensurePermissionSchema, mergeEffectivePermissions, sanitizeCustomOverrides } from '../permissions';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -13,6 +14,7 @@ router.post('/login', async (req, res) => {
   const { account, password } = req.body;
 
   try {
+    await ensurePermissionSchema(prisma);
     const user = await prisma.user.findUnique({ 
       where: { account },
       include: { role: true, department: true }
@@ -52,7 +54,8 @@ router.post('/login', async (req, res) => {
         department: user.department?.name || '', 
         role: user.role?.name || '',
         level: user.role?.level || 0,
-        permissions: (user.department?.permissions as string[]) || []
+        permissions: mergeEffectivePermissions(user.department?.permissions, (user as any).custom_permissions),
+        custom_permissions: sanitizeCustomOverrides((user as any).custom_permissions),
       }, 
       requirePasswordChange 
     });
@@ -102,6 +105,7 @@ router.post('/change-password', authenticateToken, async (req: AuthRequest, res)
 // Get current user's latest profile & department permissions
 router.get('/me', authenticateToken, async (req: AuthRequest, res) => {
   try {
+    await ensurePermissionSchema(prisma);
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ error: '未授權' });
 
@@ -120,7 +124,8 @@ router.get('/me', authenticateToken, async (req: AuthRequest, res) => {
         department: user.department?.name || '',
         role: user.role?.name || '',
         level: user.role?.level || 0,
-        permissions: (user.department?.permissions as string[]) || []
+        permissions: mergeEffectivePermissions(user.department?.permissions, (user as any).custom_permissions),
+        custom_permissions: sanitizeCustomOverrides((user as any).custom_permissions),
       }
     });
   } catch (error) {
