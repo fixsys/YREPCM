@@ -1379,7 +1379,7 @@ const DesignKnowledgeBase: React.FC = () => {
 
           {/* ===== 方案 C：右開式 3D 對照抽屜（不遮蔽左側清單，邊審圖邊旋轉 3D） ===== */}
           {is3DDrawerOpen && viewMode !== '3d' && (
-            <div className="w-full lg:w-[46%] xl:w-[48%] shrink-0 border-l border-slate-200 bg-white flex flex-col">
+            <div className="w-full lg:w-[48%] xl:w-[50%] shrink-0 border-l border-slate-200 bg-white flex flex-col lg:sticky lg:top-14 lg:h-[calc(100vh-140px)]">
               <KnowledgeBase3DPanel
                 productSpec={activeProductSpec}
                 templateId={effective3DTemplate?.id}
@@ -1867,14 +1867,21 @@ const DesignKnowledgeBase: React.FC = () => {
       )}
 
       {/* ==================== Modal 5：土木 / 鋼構 / 機電 3D 工程詳圖演示 ==================== */}
-      <EngineeringDiscipline3DModal
-        discipline={discipline3DModalTarget}
-        onClose={() => setDiscipline3DModalTarget(null)}
-        onOpenUploadModal={disc => {
-          setDiscipline3DModalTarget(null);
-          openUploadModal(disc);
-        }}
-      />
+      {discipline3DModalTarget && (
+        <EngineeringDiscipline3DModal
+          initialDiscipline={discipline3DModalTarget}
+          onClose={() => setDiscipline3DModalTarget(null)}
+          onOpenUploadModal={disc => {
+            setDiscipline3DModalTarget(null);
+            openUploadModal(disc);
+          }}
+          onFilterFilesByDiscipline={disc => {
+            setDiscipline3DModalTarget(null);
+            setSelectedDisciplineId(disc);
+            setSelectedFolderKey('ALL');
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -1308,6 +1308,7 @@ const Onsite = ({ mode = 'ONSITE' }: { mode?: 'ONSITE' | 'MANUFACTURING' }) => {
 
   const perm = usePermission(mode === 'MANUFACTURING' ? 'manufacturing' : 'onsite');
   const isManager = perm.isManager;
+  const isAdmin = isManager;
 
   const filteredToolbox = toolboxMeetings.filter(t => {
     if (!isManager && t.recorder_id !== user?.id) return false;

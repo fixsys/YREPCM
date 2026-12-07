@@ -70,8 +70,8 @@ const KnowledgeBase3DPanel: React.FC<KnowledgeBase3DPanelProps> = ({
 }) => {
   const navigate = useNavigate();
 
-  const siteW = productSpec.defaultWidth || 22;
-  const siteL = productSpec.defaultLength || 32;
+  const siteW = productSpec.id === 'sport_court' ? 22 : productSpec.id === 'ground_mount' ? 40 : 28;
+  const siteL = productSpec.id === 'sport_court' ? 32 : productSpec.id === 'ground_mount' ? 50 : 36;
   const panelsData = useMemo(() => buildDefaultPanels(siteW, siteL), [siteW, siteL]);
   const totalCapacityKW = Math.round(panelsData.length * 0.55 * 100) / 100;
 
@@ -148,8 +148,8 @@ const KnowledgeBase3DPanel: React.FC<KnowledgeBase3DPanelProps> = ({
 
       {/* 內嵌真實 3D WebGL 畫布 */}
       <div
-        className={`relative bg-slate-950 w-full ${
-          variant === 'full' ? 'h-[620px]' : 'flex-1 min-h-[420px]'
+        className={`relative w-full flex flex-col ${
+          variant === 'full' ? 'min-h-[660px]' : 'flex-1 min-h-[560px] overflow-y-auto'
         }`}
       >
         <SolarSite3DView
@@ -163,9 +163,9 @@ const KnowledgeBase3DPanel: React.FC<KnowledgeBase3DPanelProps> = ({
           cutoutLength={0}
           dripHeight={productSpec.defaultDripHeight || 4.5}
           tiltAngle={productSpec.defaultTiltAngle || 6}
-          slopeType={(productSpec.defaultSlopeType as 'single' | 'gable') || 'gable'}
-          buildingHeight={productSpec.id === 'roof_canopy' || productSpec.id === 'roof_flush' ? 10 : 0}
-          groundMountStyle="rows"
+          slopeType={productSpec.defaultSlopeType || 'gable'}
+          buildingHeight={productSpec.defaultBuildingHeight || 0}
+          groundMountStyle={productSpec.defaultGroundStyle || 'rows'}
           panelsData={panelsData}
           totalPanels={panelsData.length}
           totalCapacityKW={totalCapacityKW}
