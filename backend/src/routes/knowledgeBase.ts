@@ -18,6 +18,8 @@ const MULTI_TEMPLATES_DISK_ROOT = path.resolve(__dirname, '../../../設計模板
 const CUSTOM_UPLOAD_DIR = path.resolve(__dirname, '../../uploads/knowledge-base');
 const CUSTOM_META_FILE = path.join(CUSTOM_UPLOAD_DIR, 'metadata.json');
 const CUSTOM_TEMPLATES_FILE = path.join(CUSTOM_UPLOAD_DIR, 'templates.json');
+const TEMPLATE_OVERRIDES_FILE = path.join(CUSTOM_UPLOAD_DIR, 'template-overrides.json');
+const FILE_OVERRIDES_FILE = path.join(CUSTOM_UPLOAD_DIR, 'file-overrides.json');
 
 if (!fs.existsSync(CUSTOM_UPLOAD_DIR)) {
   fs.mkdirSync(CUSTOM_UPLOAD_DIR, { recursive: true });
@@ -52,12 +54,15 @@ export interface KnowledgeTemplatePack {
   categoryId: IndependentCategoryId;
   name: string;
   shortName: string;
+  version?: string;
   capacityKw?: string;
   structureType?: string;
   summary: string;
   scene3DPreset?: string;
   isBuiltIn: boolean;
+  hasOverride?: boolean;
   createdAt: string;
+  updatedAt?: string;
 }
 
 interface CustomUploadedEntry {
@@ -430,6 +435,36 @@ const writeCustomTemplates = (templates: KnowledgeTemplatePack[]) => {
   fs.writeFileSync(CUSTOM_TEMPLATES_FILE, JSON.stringify(templates, null, 2), 'utf-8');
 };
 
+type TemplateOverrideMap = Record<
+  string,
+  Partial<Pick<KnowledgeTemplatePack, 'name' | 'shortName' | 'version' | 'capacityKw' | 'structureType' | 'summary' | 'scene3DPreset' | 'updatedAt'>>
+>;
+
+type FileOverrideMap = Record<
+  string,
+  { note?: string; folderKey?: string; subFolder?: string; templateId?: string; templateName?: string; updatedAt?: string }
+>;
+
+const readJsonRecord = <T extends Record<string, any>>(filePath: string): T => {
+  try {
+    if (!fs.existsSync(filePath)) return {} as T;
+    const raw = fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, '');
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as T) : ({} as T);
+  } catch {
+    return {} as T;
+  }
+};
+
+const writeJsonRecord = (filePath: string, data: Record<string, any>) => {
+  fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
+};
+
+const readTemplateOverrides = (): TemplateOverrideMap => readJsonRecord<TemplateOverrideMap>(TEMPLATE_OVERRIDES_FILE);
+const writeTemplateOverrides = (data: TemplateOverrideMap) => writeJsonRecord(TEMPLATE_OVERRIDES_FILE, data);
+const readFileOverrides = (): FileOverrideMap => readJsonRecord<FileOverrideMap>(FILE_OVERRIDES_FILE);
+const writeFileOverrides = (data: FileOverrideMap) => writeJsonRecord(FILE_OVERRIDES_FILE, data);
+
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
     if (!fs.existsSync(CUSTOM_UPLOAD_DIR)) {
@@ -778,12 +813,23 @@ const buildKnowledgeBaseSnapshot = () => {
 
   const builtInDisciplineFiles: KnowledgeFileItem[] = [];
   const customTemplates = readCustomTemplates();
-  const allTemplates: KnowledgeTemplatePack[] = [...BUILTIN_TEMPLATES, ...customTemplates];
+  const tplOverrides = readTemplateOverrides();
+  const fileOverrides = readFileOverrides();
+  const allTemplates: KnowledgeTemplatePack[] = [...BUILTIN_TEMPLATES, ...customTemplates].map(t => {
+    const ov = tplOverrides[t.id];
+    if (!ov) return { ...t, version: t.version || 'v1.0' };
+    return {
+      ...t,
+      ...ov,
+      version: ov.version || t.version || 'v1.0',
+      hasOverride: t.isBuiltIn ? true : undefined,
+    };
+  });
 
   // 1. 載入內建三大實體磁碟產品母版套組 (1.風雨球場-嵵裡國小[0] / 2.地面型-后里牛稠坑[1] / 4.屋頂平舖型-新市三廠[3])
-  const sportTpl = BUILTIN_TEMPLATES.find(t => t.id === 'tpl_sport_shili')!;
-  const gmTpl = BUILTIN_TEMPLATES.find(t => t.id === 'tpl_gm_houli')!;
-  const rfTpl = BUILTIN_TEMPLATES.find(t => t.id === 'tpl_rf_xinshi')!;
+  const sportTpl = allTemplates.find(t => t.id === 'tpl_sport_shili')!;
+  const gmTpl = allTemplates.find(t => t.id === 'tpl_gm_houli')!;
+  const rfTpl = allTemplates.find(t => t.id === 'tpl_rf_xinshi')!;
 
   loadTemplateDirectoryIntoFolders(
     SPORT_SHILI_ROOT,
@@ -922,6 +968,31 @@ const buildKnowledgeBaseSnapshot = () => {
     }
   }
 
+  // 4. 套用內建磁碟檔之屬性覆寫（備註、階段資料夾、子資料夾、所屬模板）
+  if (Object.keys(fileOverrides).length > 0) {
+    const allStageFiles = folders.flatMap(f => f.files);
+    folders.forEach(f => (f.files = []));
+    for (const fItem of allStageFiles) {
+      const ov = fileOverrides[fItem.relativePath];
+      if (ov) {
+        if (ov.note !== undefined) fItem.note = ov.note;
+        if (ov.subFolder !== undefined) fItem.subFolder = ov.subFolder;
+        if (ov.folderKey) fItem.folderKey = normalizeStageFolderKey(ov.folderKey, fItem.name);
+        if (ov.templateId) {
+          fItem.templateId = ov.templateId;
+          const mTpl = allTemplates.find(t => t.id === ov.templateId);
+          fItem.templateName = mTpl ? mTpl.shortName || mTpl.name : ov.templateName || fItem.templateName;
+        }
+      }
+      const dest = folders.find(fd => fd.key === fItem.folderKey) || folders[folders.length - 1];
+      dest?.files.push(fItem);
+    }
+    for (const dItem of builtInDisciplineFiles) {
+      const ov = fileOverrides[dItem.relativePath];
+      if (ov && ov.note !== undefined) dItem.note = ov.note;
+    }
+  }
+
   folders.sort((a, b) => a.order - b.order);
   const allFiles = [...customDirectFiles, ...builtInDisciplineFiles, ...folders.flatMap(f => f.files)];
   return { templates: allTemplates, folders, allFiles };
@@ -977,6 +1048,138 @@ router.post('/templates', authenticateToken, async (req, res) => {
   } catch (error) {
     console.error('Failed to create template pack:', error);
     res.status(500).json({ error: '新增範例模板套組失敗' });
+  }
+});
+
+// PUT /api/knowledge-base/templates/:id - 編輯母版（同時支援「內建標準母版」與「自訂擴充母版」）
+router.put('/templates/:id', authenticateToken, async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!id) return res.status(400).json({ error: '缺少模板 ID' });
+
+    const { name, shortName, version, capacityKw, structureType, summary, scene3DPreset, resetToDefault } =
+      req.body || {};
+
+    const customList = readCustomTemplates();
+    const customIdx = customList.findIndex(t => t.id === id);
+
+    if (customIdx >= 0) {
+      const cur = customList[customIdx];
+      const nextName = String(name ?? cur.name).trim();
+      if (!nextName) return res.status(400).json({ error: '模板名稱不可為空' });
+      const updated: KnowledgeTemplatePack = {
+        ...cur,
+        name: nextName,
+        shortName: String(shortName ?? nextName).trim() || nextName,
+        version: String(version ?? cur.version ?? 'v1.0').trim() || 'v1.0',
+        capacityKw: capacityKw !== undefined ? String(capacityKw).trim() || undefined : cur.capacityKw,
+        structureType:
+          structureType !== undefined ? String(structureType).trim() || undefined : cur.structureType,
+        summary: summary !== undefined ? String(summary).trim() : cur.summary,
+        scene3DPreset:
+          scene3DPreset !== undefined ? String(scene3DPreset).trim() || undefined : cur.scene3DPreset,
+        updatedAt: new Date().toISOString(),
+      };
+      customList[customIdx] = updated;
+      writeCustomTemplates(customList);
+      return res.json({ message: `已更新母版「${updated.shortName}」`, template: updated });
+    }
+
+    // 內建標準母版或磁碟自動載入母版：寫入 template-overrides.json 持久化覆寫
+    const { templates } = buildKnowledgeBaseSnapshot();
+    const existing = templates.find(t => t.id === id);
+    if (!existing) {
+      return res.status(404).json({ error: '找不到指定的母版套組' });
+    }
+
+    const overrides = readTemplateOverrides();
+    if (resetToDefault) {
+      delete overrides[id];
+      writeTemplateOverrides(overrides);
+      const refreshed = buildKnowledgeBaseSnapshot().templates.find(t => t.id === id);
+      return res.json({ message: '已還原為系統預設母版設定', template: refreshed });
+    }
+
+    const nextName = String(name ?? existing.name).trim();
+    if (!nextName) return res.status(400).json({ error: '模板名稱不可為空' });
+
+    overrides[id] = {
+      name: nextName,
+      shortName: String(shortName ?? nextName).trim() || nextName,
+      version: String(version ?? existing.version ?? 'v1.0').trim() || 'v1.0',
+      capacityKw: capacityKw !== undefined ? String(capacityKw).trim() || undefined : existing.capacityKw,
+      structureType:
+        structureType !== undefined ? String(structureType).trim() || undefined : existing.structureType,
+      summary: summary !== undefined ? String(summary).trim() : existing.summary,
+      scene3DPreset:
+        scene3DPreset !== undefined ? String(scene3DPreset).trim() || undefined : existing.scene3DPreset,
+      updatedAt: new Date().toISOString(),
+    };
+    writeTemplateOverrides(overrides);
+
+    const refreshed = buildKnowledgeBaseSnapshot().templates.find(t => t.id === id);
+    res.json({ message: `已儲存母版「${overrides[id].shortName}」設定`, template: refreshed });
+  } catch (error) {
+    console.error('Failed to update template pack:', error);
+    res.status(500).json({ error: '更新母版設定失敗' });
+  }
+});
+
+// PUT /api/knowledge-base/file-meta - 編輯單一圖檔的備註、所屬階段資料夾、子資料夾或所屬母版（免刪檔重傳）
+router.put('/file-meta', authenticateToken, async (req, res) => {
+  try {
+    const { id, relativePath, note, folderKey, subFolder, templateId } = req.body || {};
+    if (!id && !relativePath) {
+      return res.status(400).json({ error: '缺少檔案識別參數' });
+    }
+
+    const { templates } = buildKnowledgeBaseSnapshot();
+    const matchedTpl = templateId ? templates.find(t => t.id === templateId) : undefined;
+
+    // 1. 自訂上傳檔：直接更新 metadata.json
+    const metaList = readCustomMetadata();
+    const metaIdx = metaList.findIndex(
+      m => (id && m.id === id) || (relativePath && `custom:${m.storedFileName}` === relativePath)
+    );
+    if (metaIdx >= 0) {
+      const cur = metaList[metaIdx];
+      const isDisc = cur.categoryId === 'CIVIL' || cur.categoryId === 'STEEL' || cur.categoryId === 'MEP';
+      metaList[metaIdx] = {
+        ...cur,
+        note: note !== undefined ? String(note).trim() : cur.note,
+        folderKey: !isDisc && folderKey ? normalizeStageFolderKey(String(folderKey), cur.originalName) : cur.folderKey,
+        subFolder: !isDisc && subFolder !== undefined ? String(subFolder).trim() : cur.subFolder,
+        templateId: !isDisc && templateId ? String(templateId) : cur.templateId,
+        templateName: !isDisc && matchedTpl ? matchedTpl.shortName || matchedTpl.name : cur.templateName,
+      };
+      writeCustomMetadata(metaList);
+      return res.json({ message: '已更新檔案屬性', entry: metaList[metaIdx] });
+    }
+
+    // 2. 內建磁碟檔：寫入 file-overrides.json
+    const relKey = String(relativePath || '').trim();
+    if (!relKey) return res.status(404).json({ error: '找不到指定檔案' });
+
+    const overrides = readFileOverrides();
+    const prev = overrides[relKey] || {};
+    overrides[relKey] = {
+      ...prev,
+      ...(note !== undefined ? { note: String(note).trim() } : {}),
+      ...(folderKey ? { folderKey: normalizeStageFolderKey(String(folderKey)) } : {}),
+      ...(subFolder !== undefined ? { subFolder: String(subFolder).trim() } : {}),
+      ...(templateId
+        ? {
+            templateId: String(templateId),
+            templateName: matchedTpl ? matchedTpl.shortName || matchedTpl.name : prev.templateName,
+          }
+        : {}),
+      updatedAt: new Date().toISOString(),
+    };
+    writeFileOverrides(overrides);
+    res.json({ message: '已更新母版檔案屬性', override: overrides[relKey] });
+  } catch (error) {
+    console.error('Failed to update file metadata:', error);
+    res.status(500).json({ error: '更新檔案屬性失敗' });
   }
 });
 
