@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import axios from 'axios';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
@@ -38,6 +38,7 @@ import {
   Folder,
   FileText,
   FileSpreadsheet,
+  Check,
 } from 'lucide-react';
 
 export type IndependentCategoryId = ProductTypeId | EngineeringDisciplineId;
@@ -185,6 +186,27 @@ const DesignKnowledgeBase: React.FC = () => {
   const [exportingInventoryExcel, setExportingInventoryExcel] = useState(false);
   const [collapsedProductGroups, setCollapsedProductGroups] = useState<Record<string, boolean>>({});
   const [collapsedStages, setCollapsedStages] = useState<Record<string, boolean>>({});
+  const [isTplMenuOpen, setIsTplMenuOpen] = useState(false);
+  const [tplMenuSearch, setTplMenuSearch] = useState('');
+  const tplMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isTplMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (tplMenuRef.current && !tplMenuRef.current.contains(e.target as Node)) {
+        setIsTplMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsTplMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [isTplMenuOpen]);
 
   // 三大工程項目 3D 詳圖 Modal
   const [discipline3DModalTarget, setDiscipline3DModalTarget] = useState<EngineeringDisciplineId | null>(null);
@@ -853,28 +875,50 @@ const DesignKnowledgeBase: React.FC = () => {
                             selectedTemplateId === tpl.id;
                           const pureSiteName = formatPureSiteName(tpl.shortName || tpl.name);
                           return (
-                            <button
+                            <div
                               key={tpl.id}
-                              type="button"
-                              onClick={() => {
-                                setActiveProductId(grp.defaultId);
-                                setSelectedTemplateId(tpl.id);
-                                setSelectedDisciplineId(null);
-                                setSelectedFolderKey('ALL');
-                              }}
-                              title={pureSiteName}
-                              className={`w-full flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs text-left transition-colors cursor-pointer ${
+                              className={`group w-full flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-md text-xs transition-colors ${
                                 isTplActive
                                   ? 'bg-indigo-600 text-white font-bold shadow-2xs'
                                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
                               }`}
                             >
-                              <FileText
-                                size={12}
-                                className={isTplActive ? 'text-indigo-200 shrink-0' : 'text-slate-400 shrink-0'}
-                              />
-                              <span className="truncate">{pureSiteName}</span>
-                            </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveProductId(grp.defaultId);
+                                  setSelectedTemplateId(tpl.id);
+                                  setSelectedDisciplineId(null);
+                                  setSelectedFolderKey('ALL');
+                                }}
+                                title={pureSiteName}
+                                className="flex-1 min-w-0 flex items-center gap-1.5 text-left cursor-pointer"
+                              >
+                                <FileText
+                                  size={12}
+                                  className={isTplActive ? 'text-indigo-200 shrink-0' : 'text-slate-400 shrink-0'}
+                                />
+                                <span className="truncate">{pureSiteName}</span>
+                              </button>
+                              {perm.canUpdate && (
+                                <button
+                                  type="button"
+                                  onClick={e => {
+                                    e.stopPropagation();
+                                    setActiveProductId(grp.defaultId);
+                                    openEditTemplateModal(tpl);
+                                  }}
+                                  title={`編輯母版「${pureSiteName}」`}
+                                  className={`opacity-0 group-hover:opacity-100 p-0.5 rounded transition-opacity cursor-pointer shrink-0 ${
+                                    isTplActive
+                                      ? 'text-indigo-100 hover:bg-indigo-500 hover:text-white'
+                                      : 'text-slate-400 hover:text-indigo-600 hover:bg-indigo-50'
+                                  }`}
+                                >
+                                  <Edit3 size={11} />
+                                </button>
+                              )}
+                            </div>
                           );
                         })}
                       </div>
@@ -917,30 +961,52 @@ const DesignKnowledgeBase: React.FC = () => {
                                   selectedTemplateId === tpl.id;
                                 const pureSiteName = formatPureSiteName(tpl.shortName || tpl.name);
                                 return (
-                                  <button
+                                  <div
                                     key={tpl.id}
-                                    type="button"
-                                    onClick={() => {
-                                      setActiveProductId(sub.id as ProductTypeId);
-                                      setSelectedTemplateId(tpl.id);
-                                      setSelectedDisciplineId(null);
-                                      setSelectedFolderKey('ALL');
-                                    }}
-                                    title={pureSiteName}
-                                    className={`w-full flex items-center gap-1.5 pl-4 pr-2.5 py-1 rounded-md text-xs text-left transition-colors cursor-pointer ${
+                                    className={`group w-full flex items-center justify-between gap-1 pl-4 pr-2 py-1 rounded-md text-xs transition-colors ${
                                       isTplActive
                                         ? 'bg-indigo-600 text-white font-bold shadow-2xs'
                                         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
                                     }`}
                                   >
-                                    <FileText
-                                      size={11}
-                                      className={
-                                        isTplActive ? 'text-indigo-200 shrink-0' : 'text-slate-400 shrink-0'
-                                      }
-                                    />
-                                    <span className="truncate">{pureSiteName}</span>
-                                  </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setActiveProductId(sub.id as ProductTypeId);
+                                        setSelectedTemplateId(tpl.id);
+                                        setSelectedDisciplineId(null);
+                                        setSelectedFolderKey('ALL');
+                                      }}
+                                      title={pureSiteName}
+                                      className="flex-1 min-w-0 flex items-center gap-1.5 text-left cursor-pointer"
+                                    >
+                                      <FileText
+                                        size={11}
+                                        className={
+                                          isTplActive ? 'text-indigo-200 shrink-0' : 'text-slate-400 shrink-0'
+                                        }
+                                      />
+                                      <span className="truncate">{pureSiteName}</span>
+                                    </button>
+                                    {perm.canUpdate && (
+                                      <button
+                                        type="button"
+                                        onClick={e => {
+                                          e.stopPropagation();
+                                          setActiveProductId(sub.id as ProductTypeId);
+                                          openEditTemplateModal(tpl);
+                                        }}
+                                        title={`編輯母版「${pureSiteName}」`}
+                                        className={`opacity-0 group-hover:opacity-100 p-0.5 rounded transition-opacity cursor-pointer shrink-0 ${
+                                          isTplActive
+                                            ? 'text-indigo-100 hover:bg-indigo-500 hover:text-white'
+                                            : 'text-slate-400 hover:text-indigo-600 hover:bg-indigo-50'
+                                        }`}
+                                      >
+                                        <Edit3 size={11} />
+                                      </button>
+                                    )}
+                                  </div>
                                 );
                               })}
                             </div>
@@ -1176,34 +1242,224 @@ const DesignKnowledgeBase: React.FC = () => {
           </div>
         </div>
 
-        {/* 麵包屑 ＋ 快捷操作列（打包下載 / 編輯母版 / 上傳） */}
-        <div className="px-5 py-3 bg-slate-50/50 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        {/* 方案 A：單行麵包屑（含案場母版下拉快速切換器）＋ 右側統一等高 (h-8) 工具列 */}
+        <div className="px-5 py-2.5 bg-slate-50/70 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs min-w-0">
             <span className="text-slate-400 font-medium">設計資源庫</span>
-            <ChevronRight size={13} className="text-slate-300" />
-            <span className="font-extrabold text-slate-800">
+            <ChevronRight size={13} className="text-slate-300 shrink-0" />
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedDisciplineId(null);
+                setSelectedTemplateId('ALL');
+                setSelectedFolderKey('ALL');
+              }}
+              className="font-extrabold text-slate-800 hover:text-indigo-700 transition-colors cursor-pointer"
+              title="點擊檢視此產品全數母版"
+            >
               {activeProductSpec.code}. {activeProductSpec.name}
-            </span>
+            </button>
+            <ChevronRight size={13} className="text-slate-300 shrink-0" />
+
             {activeDisciplineMeta ? (
-              <>
-                <ChevronRight size={13} className="text-slate-300" />
-                <span className="font-extrabold text-indigo-700">{activeDisciplineMeta.name}</span>
-              </>
-            ) : activeTemplateObj ? (
-              <>
-                <ChevronRight size={13} className="text-slate-300" />
-                <span className="font-extrabold text-indigo-700">{activeTemplateObj.shortName}</span>
-                <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 font-mono text-[10px] font-bold">
-                  {activeTemplateObj.version || 'v1.0'}
+              <span className="h-8 px-2.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 font-extrabold inline-flex items-center gap-1.5">
+                <span>{activeDisciplineMeta.name}</span>
+                <span className="px-1.5 py-0.5 rounded-md bg-white text-indigo-700 font-mono text-[10px]">
+                  {visibleFiles.length} 檔
                 </span>
-              </>
-            ) : null}
-            <span className="ml-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100 font-mono text-[11px] font-extrabold">
-              {visibleFiles.length}
-            </span>
+              </span>
+            ) : (
+              <div ref={tplMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTplMenuSearch('');
+                    setIsTplMenuOpen(prev => !prev);
+                  }}
+                  className={`h-8 px-2.5 rounded-lg border text-xs font-extrabold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                    activeTemplateObj
+                      ? 'bg-white text-indigo-700 border-indigo-200 hover:border-indigo-400 shadow-2xs'
+                      : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 shadow-2xs'
+                  }`}
+                  title="點擊快速切換案場母版"
+                >
+                  <span className="truncate max-w-[220px]">
+                    {activeTemplateObj
+                      ? formatPureSiteName(activeTemplateObj.shortName || activeTemplateObj.name)
+                      : `全部母版 (${productTemplates.length} 套)`}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                      activeTemplateObj
+                        ? 'bg-indigo-50 text-indigo-700'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {visibleFiles.length} 檔
+                  </span>
+                  <ChevronDown
+                    size={13}
+                    className={`text-slate-400 transition-transform ${isTplMenuOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+
+                {isTplMenuOpen && (
+                  <div className="absolute left-0 mt-1.5 w-72 bg-white rounded-xl border border-slate-200 shadow-xl z-30 overflow-hidden">
+                    {productTemplates.length >= 4 && (
+                      <div className="p-2 border-b border-slate-100 bg-slate-50/70">
+                        <div className="relative">
+                          <Search
+                            size={12}
+                            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                          />
+                          <input
+                            type="text"
+                            value={tplMenuSearch}
+                            onChange={e => setTplMenuSearch(e.target.value)}
+                            placeholder="快速篩選案場母版..."
+                            autoFocus
+                            className="w-full pl-7 pr-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg outline-none focus:border-indigo-400"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="max-h-72 overflow-y-auto p-1.5 space-y-0.5">
+                      {!tplMenuSearch.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTemplateId('ALL');
+                            setIsTplMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                            selectedTemplateId === 'ALL'
+                              ? 'bg-indigo-50 text-indigo-700'
+                              : 'text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2">
+                            <Check
+                              size={13}
+                              className={selectedTemplateId === 'ALL' ? 'text-indigo-600' : 'opacity-0'}
+                            />
+                            <span>全部母版總覽</span>
+                          </span>
+                          <span className="text-[11px] font-mono text-slate-400">
+                            {productTemplates.length} 套
+                          </span>
+                        </button>
+                      )}
+
+                      {productTemplates
+                        .filter(t => {
+                          const q = tplMenuSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            t.name.toLowerCase().includes(q) ||
+                            t.shortName.toLowerCase().includes(q) ||
+                            formatPureSiteName(t.shortName || t.name).toLowerCase().includes(q)
+                          );
+                        })
+                        .map(tpl => {
+                          const isSelected = selectedTemplateId === tpl.id;
+                          const pureName = formatPureSiteName(tpl.shortName || tpl.name);
+                          const cnt = templateFileCounts[tpl.id] || 0;
+                          return (
+                            <div
+                              key={tpl.id}
+                              className={`group flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                                isSelected
+                                  ? 'bg-indigo-50 text-indigo-700 font-bold'
+                                  : 'text-slate-700 hover:bg-slate-100 font-medium'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedTemplateId(tpl.id);
+                                  setIsTplMenuOpen(false);
+                                }}
+                                className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer py-0.5"
+                              >
+                                <Check
+                                  size={13}
+                                  className={`shrink-0 ${isSelected ? 'text-indigo-600' : 'opacity-0'}`}
+                                />
+                                <span className="truncate">{pureName}</span>
+                              </button>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                                    isSelected
+                                      ? 'bg-indigo-100 text-indigo-700'
+                                      : 'bg-slate-100 text-slate-500'
+                                  }`}
+                                >
+                                  {cnt}
+                                </span>
+                                {perm.canUpdate && (
+                                  <button
+                                    type="button"
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      setIsTplMenuOpen(false);
+                                      openEditTemplateModal(tpl);
+                                    }}
+                                    title={`編輯母版「${pureName}」`}
+                                    className="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-white transition-colors cursor-pointer"
+                                  >
+                                    <Edit3 size={11} />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+
+                    {perm.canCreate && (
+                      <div className="p-1.5 border-t border-slate-100 bg-slate-50/70">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsTplMenuOpen(false);
+                            openCreateTemplateModal();
+                          }}
+                          className="w-full py-1.5 px-2.5 rounded-lg text-xs font-bold text-indigo-600 hover:bg-indigo-50 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <Plus size={13} /> 新增案場母版
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
+          {/* 右側工具列：全數統一 h-8 rounded-lg 等高對齊 */}
           <div className="flex flex-wrap items-center gap-2">
+            {!selectedDisciplineId && perm.canCreate && (
+              <button
+                type="button"
+                onClick={openCreateTemplateModal}
+                className="h-8 px-3 bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 hover:border-indigo-200 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Plus size={13} className="text-indigo-600 shrink-0" />
+                <span>新增母版</span>
+              </button>
+            )}
+            {!selectedDisciplineId && perm.canUpdate && activeTemplateObj && (
+              <button
+                type="button"
+                onClick={() => openEditTemplateModal(activeTemplateObj)}
+                className="h-8 px-3 bg-white hover:bg-amber-50 text-slate-700 hover:text-amber-700 border border-slate-200 hover:border-amber-300 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Edit3 size={13} className="text-amber-600 shrink-0" />
+                <span>編輯母版</span>
+              </button>
+            )}
             {!selectedDisciplineId && (
               <button
                 type="button"
@@ -1216,106 +1472,30 @@ const DesignKnowledgeBase: React.FC = () => {
                       : `${activeProductSpec.code}.${activeProductSpec.name}_全模板圖說包`
                   )
                 }
-                className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                className="h-8 px-3 bg-white hover:bg-sky-50 text-slate-700 hover:text-sky-700 border border-slate-200 hover:border-sky-200 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
               >
-                <FileArchive size={13} className="text-sky-600" />
-                {exportingZipKey === `${activeProductId}:${selectedTemplateId}`
-                  ? '打包中...'
-                  : activeTemplateObj
-                  ? '打包下載此母版 (.zip)'
-                  : '整類打包下載 (.zip)'}
-              </button>
-            )}
-            {perm.canUpdate && activeTemplateObj && (
-              <button
-                type="button"
-                onClick={() => openEditTemplateModal(activeTemplateObj)}
-                className="px-3 py-1.5 bg-white hover:bg-amber-50 text-amber-700 border border-amber-300 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Edit3 size={13} /> 編輯母版
+                <FileArchive size={13} className="text-sky-600 shrink-0" />
+                <span>
+                  {exportingZipKey === `${activeProductId}:${selectedTemplateId}`
+                    ? '打包中...'
+                    : activeTemplateObj
+                    ? '打包此母版 (.zip)'
+                    : '整類打包 (.zip)'}
+                </span>
               </button>
             )}
             {perm.canCreate && (
               <button
                 type="button"
                 onClick={() => openUploadModal()}
-                className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                className="h-8 px-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
               >
-                <Plus size={14} /> 新增 / 上傳檔案
+                <Plus size={14} className="shrink-0" />
+                <span>新增 / 上傳檔案</span>
               </button>
             )}
           </div>
         </div>
-
-        {/* 母版套組膠囊切換列（僅在非工項模式顯示） */}
-        {!selectedDisciplineId && (
-          <div className="px-5 py-2.5 border-b border-slate-100 flex flex-wrap items-center gap-2 bg-white">
-            <span className="text-[11px] font-bold text-slate-400 mr-1">母版套組：</span>
-            <button
-              type="button"
-              onClick={() => setSelectedTemplateId('ALL')}
-              className={`px-3 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer ${
-                selectedTemplateId === 'ALL'
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'
-              }`}
-            >
-              全部母版 ({productTemplates.length})
-            </button>
-
-            {productTemplates.map(tpl => {
-              const isSelected = selectedTemplateId === tpl.id;
-              return (
-                <div key={tpl.id} className="inline-flex items-center">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedTemplateId(tpl.id)}
-                    className={`px-3 py-1 text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
-                      perm.canUpdate ? 'rounded-l-full border-r-0' : 'rounded-full'
-                    } ${
-                      isSelected
-                        ? 'bg-indigo-600 text-white border-indigo-600'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-white'
-                    }`}
-                  >
-                    <span>{tpl.shortName}</span>
-                    <span
-                      className={`font-mono text-[10px] ${
-                        isSelected ? 'text-indigo-200' : 'text-slate-400'
-                      }`}
-                    >
-                      {tpl.version || 'v1.0'} · {templateFileCounts[tpl.id] || 0}
-                    </span>
-                  </button>
-                  {perm.canUpdate && (
-                    <button
-                      type="button"
-                      onClick={() => openEditTemplateModal(tpl)}
-                      title={`編輯母版「${tpl.shortName}」`}
-                      className={`px-2 py-1 rounded-r-full border text-xs transition-colors cursor-pointer ${
-                        isSelected
-                          ? 'bg-indigo-700 text-indigo-100 border-indigo-600 hover:bg-indigo-800'
-                          : 'bg-slate-100 text-slate-500 border-slate-200 hover:text-indigo-600 hover:bg-indigo-50'
-                      }`}
-                    >
-                      <Edit3 size={11} />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-
-            {perm.canCreate && (
-              <button
-                type="button"
-                onClick={openCreateTemplateModal}
-                className="px-2.5 py-1 rounded-full text-xs font-bold border border-dashed border-slate-300 text-slate-500 hover:border-indigo-400 hover:text-indigo-600 hover:bg-indigo-50/40 flex items-center gap-1 cursor-pointer"
-              >
-                <Plus size={12} /> 新增母版
-              </button>
-            )}
-          </div>
-        )}
 
         {/* 選中單一母版時的精簡規格摘要條 */}
         {activeTemplateObj && viewMode !== '3d' && (
