@@ -1,0 +1,11 @@
+{
+  "watch": ["src"],
+  "ext": "ts",
+  "ignore": [
+    "changelog.json",
+    "uploads/**",
+    "dist/**",
+    "scripts/**",
+    "node_modules/**"
+  ]
+}

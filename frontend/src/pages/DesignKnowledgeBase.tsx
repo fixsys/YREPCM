@@ -385,14 +385,57 @@ const DesignKnowledgeBase: React.FC = () => {
     link.remove();
   };
 
+  // 共用 Blob 下載請求（遇 502/503/網路瞬斷自動重試，並正確解析 Blob 錯誤 JSON）
+  const requestBlobWithRetry = async (url: string, params?: Record<string, any>) => {
+    let lastErr: any;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await axios.get(url, {
+          ...(params ? { params } : {}),
+          responseType: 'blob',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } catch (err: any) {
+        lastErr = err;
+        const status = err?.response?.status;
+        if ((!status || status === 502 || status === 503 || status === 504) && attempt < 2) {
+          await new Promise(r => setTimeout(r, 900 * (attempt + 1)));
+          continue;
+        }
+        break;
+      }
+    }
+    throw lastErr;
+  };
+
+  const extractBlobErrorMessage = async (err: any, fallback: string): Promise<string> => {
+    try {
+      const data = err?.response?.data;
+      if (data instanceof Blob) {
+        const text = await data.text();
+        try {
+          const parsed = JSON.parse(text);
+          if (parsed?.error) return String(parsed.error);
+        } catch {
+          if (text && text.length < 200 && !text.startsWith('<')) return text;
+        }
+      } else if (data?.error) {
+        return String(data.error);
+      }
+    } catch {
+      // ignore
+    }
+    if (err?.response?.status === 502 || err?.response?.status === 503) {
+      return `${fallback}（後端服務重啟中，請稍候 1 秒再試）`;
+    }
+    return fallback;
+  };
+
   // 匯出全設計知識庫「各模板檔案狀態與缺件盤點總表 (.xlsx)」
   const handleExportInventoryExcel = async () => {
     setExportingInventoryExcel(true);
     try {
-      const res = await axios.get('/api/knowledge-base/export-inventory-excel', {
-        responseType: 'blob',
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await requestBlobWithRetry('/api/knowledge-base/export-inventory-excel');
       const blob = new Blob([res.data], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       });
@@ -409,7 +452,7 @@ const DesignKnowledgeBase: React.FC = () => {
       link.remove();
       setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
     } catch (err: any) {
-      alert(err?.response?.data?.error || '匯出盤點總表 Excel 失敗');
+      alert(await extractBlobErrorMessage(err, '匯出盤點總表 Excel 失敗'));
     } finally {
       setExportingInventoryExcel(false);
     }
@@ -420,10 +463,9 @@ const DesignKnowledgeBase: React.FC = () => {
     const key = `${activeProductId}:${tplId}`;
     setExportingZipKey(key);
     try {
-      const res = await axios.get('/api/knowledge-base/export-zip', {
-        params: { category: activeProductId, templateId: tplId },
-        responseType: 'blob',
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await requestBlobWithRetry('/api/knowledge-base/export-zip', {
+        category: activeProductId,
+        templateId: tplId,
       });
       const blob = new Blob([res.data], { type: 'application/zip' });
       const blobUrl = URL.createObjectURL(blob);
@@ -435,7 +477,7 @@ const DesignKnowledgeBase: React.FC = () => {
       link.remove();
       setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
     } catch (err: any) {
-      alert(err?.response?.data?.error || '打包下載失敗');
+      alert(await extractBlobErrorMessage(err, '打包下載失敗'));
     } finally {
       setExportingZipKey(null);
     }

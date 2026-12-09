@@ -22,9 +22,22 @@ router.get('/', async (req, res) => {
     const { parseGitCommits, JSON_OUTPUT_PATH } = getChangelogModule();
     let data: any;
     try {
-      // 優先即時從 Git 抓取最新紀錄並同步更新 changelog.json 快照
+      // 優先即時從 Git 抓取最新紀錄，僅在最新 Commit 變動或檔案不存在時才更新 changelog.json（避免無謂磁碟寫入與觸發 watcher）
       data = parseGitCommits();
-      fs.writeFileSync(JSON_OUTPUT_PATH, JSON.stringify(data, null, 2), 'utf8');
+      let shouldWrite = true;
+      if (fs.existsSync(JSON_OUTPUT_PATH)) {
+        try {
+          const prev = JSON.parse(fs.readFileSync(JSON_OUTPUT_PATH, 'utf8'));
+          if (prev?.latestHash && prev.latestHash === data?.latestHash && prev?.totalCommits === data?.totalCommits) {
+            shouldWrite = false;
+          }
+        } catch {
+          shouldWrite = true;
+        }
+      }
+      if (shouldWrite) {
+        fs.writeFileSync(JSON_OUTPUT_PATH, JSON.stringify(data, null, 2), 'utf8');
+      }
     } catch {
       // 若環境無 git 指令則退回讀取 update.bat 產生的 changelog.json
       if (fs.existsSync(JSON_OUTPUT_PATH)) {
