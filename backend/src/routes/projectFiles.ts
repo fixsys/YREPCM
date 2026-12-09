@@ -1324,6 +1324,146 @@ router.get('/export-pdf', authenticateToken, async (req: AuthRequest, res) => {
   }
 });
 
+// GET /api/projects/:projectId/files/export-zip - 打包下載單一章節或整份開案執行書原始檔案 (.zip)
+router.get('/export-zip', authenticateToken, async (req: AuthRequest, res) => {
+  try {
+    const JSZip = require('jszip');
+    const projectId = req.params.projectId as string;
+    const categoryQuery = String(req.query.category || 'ALL').trim();
+
+    const [project, files, approvedTocFile] = await Promise.all([
+      prisma.project.findUnique({
+        where: { id: projectId },
+        select: { project_code: true, name: true },
+      }),
+      prisma.projectFile.findMany({
+        where: {
+          project_id: projectId,
+          category: { not: TOC_APPROVED_CATEGORY },
+        },
+        orderBy: { uploaded_at: 'asc' },
+      }),
+      prisma.projectFile.findFirst({
+        where: { project_id: projectId, category: TOC_APPROVED_CATEGORY },
+        orderBy: { uploaded_at: 'desc' },
+      }),
+    ]);
+
+    if (!project) {
+      return res.status(404).json({ error: '找不到指定的專案' });
+    }
+
+    const safeSegment = (s: string) =>
+      String(s || '')
+        .replace(/[<>:"/\\|?*\x00-\x1F]/g, '_')
+        .replace(/\s+/g, ' ')
+        .trim() || '未命名';
+
+    const addFileDedup = (folder: any, usedSet: Set<string>, prefix: string, rawName: string, buf: Buffer) => {
+      const cleanName = safeSegment(rawName);
+      const ext = path.extname(cleanName);
+      const stem = ext ? cleanName.slice(0, -ext.length) : cleanName;
+      let candidate = cleanName;
+      let seq = 2;
+      while (usedSet.has(`${prefix}/${candidate}`.toLowerCase())) {
+        candidate = `${stem}_${seq}${ext}`;
+        seq += 1;
+      }
+      usedSet.add(`${prefix}/${candidate}`.toLowerCase());
+      folder.file(candidate, buf);
+    };
+
+    const zip = new JSZip();
+    const usedPaths = new Set<string>();
+    const projectPrefix = safeSegment(`${project.project_code}_${project.name}`);
+    let zipFileName = '';
+    let packedCount = 0;
+
+    if (categoryQuery && categoryQuery !== 'ALL') {
+      const targetMeta = EXECUTION_BOOK_ITEMS.find(
+        it => it.category === categoryQuery || it.legacyAliases.includes(categoryQuery)
+      );
+      if (!targetMeta) {
+        return res.status(400).json({ error: '無效的執行書章節分類' });
+      }
+      const matchedFiles = files.filter(f => targetMeta.legacyAliases.includes(f.category));
+      if (matchedFiles.length === 0) {
+        return res.status(404).json({ error: `「${targetMeta.indexLabel}、${targetMeta.category}」目前尚無已上傳檔案可打包` });
+      }
+
+      const folderLabel = safeSegment(`${targetMeta.indexLabel}、${targetMeta.category}`);
+      const secFolder = zip.folder(folderLabel);
+      for (const f of matchedFiles) {
+        const diskPath = path.join(__dirname, '../../', f.file_path);
+        if (!fs.existsSync(diskPath)) continue;
+        const stat = fs.statSync(diskPath);
+        if (!stat.isFile()) continue;
+        addFileDedup(secFolder, usedPaths, folderLabel, f.file_name, fs.readFileSync(diskPath));
+        packedCount += 1;
+      }
+      zipFileName = `${projectPrefix}_${folderLabel}.zip`;
+    } else {
+      const rootName = `${projectPrefix}_開案執行書原始檔`;
+      const rootFolder = zip.folder(rootName);
+
+      if (approvedTocFile) {
+        const tocDisk = path.join(__dirname, '../../', approvedTocFile.file_path);
+        if (fs.existsSync(tocDisk) && fs.statSync(tocDisk).isFile()) {
+          const tocFolder = rootFolder.folder('00、已核定目錄核定表');
+          addFileDedup(
+            tocFolder,
+            usedPaths,
+            `${rootName}/00`,
+            approvedTocFile.file_name,
+            fs.readFileSync(tocDisk)
+          );
+          packedCount += 1;
+        }
+      }
+
+      for (const item of EXECUTION_BOOK_ITEMS) {
+        const folderLabel = safeSegment(`${item.indexLabel}、${item.category}`);
+        const secFolder = rootFolder.folder(folderLabel);
+        const itemFiles = files.filter(f => item.legacyAliases.includes(f.category));
+        for (const f of itemFiles) {
+          const diskPath = path.join(__dirname, '../../', f.file_path);
+          if (!fs.existsSync(diskPath)) continue;
+          const stat = fs.statSync(diskPath);
+          if (!stat.isFile()) continue;
+          addFileDedup(
+            secFolder,
+            usedPaths,
+            `${rootName}/${folderLabel}`,
+            f.file_name,
+            fs.readFileSync(diskPath)
+          );
+          packedCount += 1;
+        }
+      }
+      zipFileName = `${rootName}.zip`;
+    }
+
+    if (packedCount === 0) {
+      return res.status(404).json({ error: '此專案目前尚無可打包下載的實體檔案' });
+    }
+
+    const zipBuffer: Buffer = await zip.generateAsync({
+      type: 'nodebuffer',
+      compression: 'DEFLATE',
+      compressionOptions: { level: 6 },
+    });
+
+    const encodedName = encodeURIComponent(zipFileName);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Length', zipBuffer.length);
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodedName}`);
+    res.send(zipBuffer);
+  } catch (error) {
+    console.error('Export execution book zip error:', error);
+    res.status(500).json({ error: '打包下載 ZIP 失敗' });
+  }
+});
+
 // Move file to another execution book category（projects.update + level < 50 僅限本人上傳之檔案）
 router.patch('/:fileId/move', authenticateToken, async (req: AuthRequest, res) => {
   if (!req.user) return res.status(401).json({ error: '未授權' });

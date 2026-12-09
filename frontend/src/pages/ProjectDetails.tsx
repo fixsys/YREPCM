@@ -6,7 +6,7 @@ import { canModifyRecord, usePermission } from '../utils/permissions';
 import RequirementForm from './crm/RequirementForm';
 import ProjectTimeline from '../components/ProjectTimeline';
 import DispatchOrdersTab from '../components/DispatchOrdersTab';
-import { ArrowLeft, Clock, Calendar, User, FileText, Plus, Edit2, Trash2, Paperclip, Building2, AlignLeft, CheckCircle2, UploadCloud, File as FileIcon, Download, GripVertical } from 'lucide-react';
+import { ArrowLeft, Clock, Calendar, User, FileText, Plus, Edit2, Trash2, Paperclip, Building2, AlignLeft, CheckCircle2, UploadCloud, File as FileIcon, Download, GripVertical, Search, Eye, ChevronDown, ChevronRight, ChevronLeft, FileArchive, X, AlertCircle, ExternalLink, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import ProjectWorkflowTab from '../components/ProjectWorkflowTab';
 
@@ -370,6 +370,17 @@ const ProjectDetails = () => {
   const [draggingFileId, setDraggingFileId] = useState<string | null>(null);
   const [dragOverCategory, setDragOverCategory] = useState<string | null>(null);
   const [moveBannerMsg, setMoveBannerMsg] = useState<string>('');
+
+  // 開案執行書：方案 B 章節手風琴、搜尋/缺件過濾、ZIP 打包與頁內預覽燈箱狀態
+  const [execBookSearch, setExecBookSearch] = useState('');
+  const [execBookOnlyMissing, setExecBookOnlyMissing] = useState(false);
+  const [collapsedBookCategories, setCollapsedBookCategories] = useState<Record<string, boolean>>({});
+  const [exportingBookZipKey, setExportingBookZipKey] = useState<string | null>(null);
+  const [previewBookState, setPreviewBookState] = useState<{
+    files: any[];
+    index: number;
+    sectionTitle: string;
+  } | null>(null);
 
   // 開案執行書「目錄核定表」三階段狀態 (NONE: 核定 -> PENDING_UPLOAD: 待核定上傳 -> APPROVED: 已核定)
   const [tocApproval, setTocApproval] = useState<{
@@ -839,6 +850,124 @@ const ProjectDetails = () => {
       setProjectFiles(prevFiles);
       alert(error.response?.data?.error || '變更檔案目錄失敗');
     }
+  };
+
+  // 開案執行書：副檔名類型與可預覽判斷
+  const getExecFileMeta = (fileName: string) => {
+    const ext = (fileName?.split('.').pop() || '').toLowerCase();
+    if (ext === 'pdf') {
+      return { label: 'PDF', badgeCls: 'bg-rose-100 text-rose-700 border-rose-200', kind: 'pdf' as const, previewable: true };
+    }
+    if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp'].includes(ext)) {
+      return { label: ext.toUpperCase(), badgeCls: 'bg-amber-100 text-amber-800 border-amber-200', kind: 'image' as const, previewable: true };
+    }
+    if (['xlsx', 'xls', 'csv'].includes(ext)) {
+      return { label: ext.toUpperCase(), badgeCls: 'bg-emerald-100 text-emerald-800 border-emerald-200', kind: 'other' as const, previewable: false };
+    }
+    if (['dwg', 'dxf'].includes(ext)) {
+      return { label: ext.toUpperCase(), badgeCls: 'bg-purple-100 text-purple-800 border-purple-200', kind: 'other' as const, previewable: false };
+    }
+    if (['doc', 'docx'].includes(ext)) {
+      return { label: ext.toUpperCase(), badgeCls: 'bg-blue-100 text-blue-800 border-blue-200', kind: 'other' as const, previewable: false };
+    }
+    return { label: (ext || 'FILE').toUpperCase().slice(0, 5), badgeCls: 'bg-slate-100 text-slate-700 border-slate-200', kind: 'other' as const, previewable: false };
+  };
+
+  // 開案執行書：頁內預覽燈箱鍵盤快捷鍵 (← / → 切換檔案，Esc 關閉)
+  useEffect(() => {
+    if (!previewBookState) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPreviewBookState(null);
+      } else if (e.key === 'ArrowLeft') {
+        setPreviewBookState(prev =>
+          prev && prev.files.length > 1
+            ? { ...prev, index: (prev.index - 1 + prev.files.length) % prev.files.length }
+            : prev
+        );
+      } else if (e.key === 'ArrowRight') {
+        setPreviewBookState(prev =>
+          prev && prev.files.length > 1
+            ? { ...prev, index: (prev.index + 1) % prev.files.length }
+            : prev
+        );
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewBookState]);
+
+  // 開案執行書：單章節或整案原始檔 .zip 打包下載（含 502/503 自動重試與 Blob 錯誤解析）
+  const handleExportExecutionBookZip = async (category: string = 'ALL', labelHint?: string) => {
+    setExportingBookZipKey(category);
+    try {
+      let res: any = null;
+      let lastErr: any = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          res = await axios.get(`/api/projects/${id}/files/export-zip`, {
+            params: { category },
+            responseType: 'blob',
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          break;
+        } catch (err: any) {
+          lastErr = err;
+          const st = err?.response?.status;
+          if ((!st || st === 502 || st === 503 || st === 504) && attempt < 2) {
+            await new Promise(r => setTimeout(r, 900 * (attempt + 1)));
+            continue;
+          }
+          throw err;
+        }
+      }
+      if (!res) throw lastErr;
+
+      const blob = new Blob([res.data], { type: 'application/zip' });
+      const blobUrl = window.URL.createObjectURL(blob);
+      const safePrefix = `${project?.project_code || 'Project'}_${project?.name || ''}`.replace(/[<>:"/\\|?*]/g, '_');
+      const downloadTitle =
+        category === 'ALL'
+          ? `${safePrefix}_開案執行書原始檔.zip`
+          : `${safePrefix}_${(labelHint || category).replace(/[<>:"/\\|?*]/g, '_')}.zip`;
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.setAttribute('download', downloadTitle);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => window.URL.revokeObjectURL(blobUrl), 5000);
+    } catch (err: any) {
+      let msg = '打包下載 ZIP 失敗';
+      try {
+        const data = err?.response?.data;
+        if (data instanceof Blob) {
+          const parsed = JSON.parse(await data.text());
+          if (parsed?.error) msg = parsed.error;
+        } else if (data?.error) {
+          msg = data.error;
+        }
+      } catch {
+        // ignore
+      }
+      alert(msg);
+    } finally {
+      setExportingBookZipKey(null);
+    }
+  };
+
+  // 開案執行書：點擊頂部九大項次膠囊平滑跳轉並自動展開該章節
+  const scrollToExecBookSection = (category: string) => {
+    if (execBookOnlyMissing) {
+      const meta = EXECUTION_BOOK_ITEMS.find(it => it.category === category);
+      const count = meta ? projectFiles.filter((f: any) => meta.legacyAliases.includes(f.category)).length : 0;
+      if (count > 0) setExecBookOnlyMissing(false);
+    }
+    setCollapsedBookCategories(prev => ({ ...prev, [category]: false }));
+    setTimeout(() => {
+      const el = document.getElementById(`exec-book-sec-${category}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
   };
 
   if (!project) return <div className="p-8 text-center text-slate-500">載入中...</div>;
@@ -1592,19 +1721,31 @@ const ProjectDetails = () => {
                     </button>
                   )}
                   <button
+                    type="button"
+                    onClick={() => handleExportExecutionBookZip('ALL')}
+                    disabled={exportingBookZipKey !== null || projectFiles.length === 0}
+                    className="bg-slate-700 hover:bg-slate-800 disabled:bg-slate-300 text-white px-3.5 py-2 rounded-lg flex items-center gap-2 text-sm font-bold shadow-sm transition-colors cursor-pointer"
+                    title="依九大目錄資料夾結構一鍵打包下載整案所有原始檔案 (.zip)"
+                  >
+                    <FileArchive size={16} />
+                    {exportingBookZipKey === 'ALL' ? '打包原檔中...' : '打包原檔 (.zip)'}
+                  </button>
+                  <button
                     onClick={handleExportExecutionBookPdf}
                     disabled={isExportingBookPdf}
-                    className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-bold shadow-sm transition-colors cursor-pointer"
+                    className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white px-3.5 py-2 rounded-lg flex items-center gap-2 text-sm font-bold shadow-sm transition-colors cursor-pointer"
                   >
                     <Download size={16} />
                     {isExportingBookPdf ? '整合匯出 PDF 中...' : '匯出 PDF (整份執行書)'}
                   </button>
-                  <button
-                    onClick={() => openFileUploadForCategory(EXECUTION_BOOK_ITEMS[0].category)}
-                    className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-bold shadow-sm transition-colors cursor-pointer"
-                  >
-                    <UploadCloud size={16} /> 上傳項次檔案
-                  </button>
+                  {perm.canCreate && (
+                    <button
+                      onClick={() => openFileUploadForCategory(EXECUTION_BOOK_ITEMS[0].category)}
+                      className="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg flex items-center gap-2 text-sm font-bold shadow-sm transition-colors cursor-pointer"
+                    >
+                      <UploadCloud size={16} /> 上傳項次檔案
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1690,239 +1831,557 @@ const ProjectDetails = () => {
                 </div>
               )}
 
-              {/* 開案執行書目錄與分項協作總表 */}
-              <div className="text-xs text-slate-400 sm:hidden flex items-center gap-1">
-                <span>💡 手機版提示：表格可左右滑動檢視完整欄位與上傳紀錄</span>
-              </div>
-              <div className="overflow-x-auto w-full max-w-full border border-slate-200 rounded-xl [-webkit-overflow-scrolling:touch]">
-                <table className="w-max min-w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 border-b border-slate-200 text-slate-700 text-sm font-bold">
-                      <th className="py-3 px-3 w-16 min-w-[60px] text-center whitespace-nowrap border-r border-slate-200">項次</th>
-                      <th className="py-3 px-4 w-32 min-w-[110px] whitespace-nowrap border-r border-slate-200">項目</th>
-                      <th className="py-3 px-3 w-28 min-w-[96px] text-center whitespace-nowrap border-r border-slate-200">負責部門</th>
-                      <th className="py-3 px-3 w-28 min-w-[100px] text-center whitespace-nowrap border-r border-slate-200">負責人員</th>
-                      <th className="py-3 px-4 min-w-[300px] border-r border-slate-200">
-                        已上傳檔案與協作更新紀錄{canManageExecutionBookFiles ? ' (管理者可按住拖曳更換目錄)' : ' (上傳人 / 時間)'}
-                      </th>
-                      <th className="py-3 px-3 w-32 min-w-[124px] text-center whitespace-nowrap">分項上傳</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 text-sm">
-                    {EXECUTION_BOOK_ITEMS.map(item => {
-                      const itemFiles = projectFiles.filter((f: any) => item.legacyAliases.includes(f.category));
-                      const uniqueUploaders = Array.from(
-                        new Set(itemFiles.map((f: any) => f.uploader?.name).filter(Boolean))
-                      ) as string[];
+              {/* 開案執行書：方案 B — 100% 滿版零橫向捲軸「九大項次齊備度導覽列 ＋ 章節手風琴卡片」 */}
+              {(() => {
+                const kw = execBookSearch.trim().toLowerCase();
+                const chapterEntries = EXECUTION_BOOK_ITEMS.map(item => {
+                  const itemFiles = projectFiles.filter((f: any) => item.legacyAliases.includes(f.category));
+                  const uniqueUploaders = Array.from(
+                    new Set(itemFiles.map((f: any) => f.uploader?.name).filter(Boolean))
+                  ) as string[];
 
-                      let defaultRep = '';
-                      if (item.category === '合約') defaultRep = project.salesRep?.name || '';
-                      else if (item.category === '施工計畫' || item.category === '結構計算書') defaultRep = project.engRep?.name || '';
-                      else if (item.category === '採購計畫') defaultRep = project.procurementRep?.name || '';
-                      else if (item.category === '加工圖面' || item.category === '機電' || item.category === 'Bom表') defaultRep = project.designRep?.name || '';
+                  let defaultRep = '';
+                  if (item.category === '合約') defaultRep = project.salesRep?.name || '';
+                  else if (item.category === '施工計畫' || item.category === '結構計算書') defaultRep = project.engRep?.name || '';
+                  else if (item.category === '採購計畫') defaultRep = project.procurementRep?.name || '';
+                  else if (item.category === '加工圖面' || item.category === '機電' || item.category === 'Bom表') defaultRep = project.designRep?.name || '';
 
-                      const responsibleDisplay = uniqueUploaders.length > 0
-                        ? uniqueUploaders.join('、')
-                        : (defaultRep || '待上傳');
+                  const responsibleDisplay =
+                    uniqueUploaders.length > 0 ? uniqueUploaders.join('、') : defaultRep || '待上傳';
 
-                      const isDropTarget = dragOverCategory === item.category;
+                  const chapterMetaMatched =
+                    !kw ||
+                    item.category.toLowerCase().includes(kw) ||
+                    item.indexLabel.toLowerCase().includes(kw) ||
+                    responsibleDisplay.toLowerCase().includes(kw);
 
-                      return (
-                        <tr
-                          key={item.category}
-                          onDragOver={e => {
-                            e.preventDefault();
-                            e.dataTransfer.dropEffect = draggingFileId ? 'move' : 'copy';
-                            if (dragOverCategory !== item.category) {
-                              setDragOverCategory(item.category);
-                            }
-                          }}
-                          onDragLeave={e => {
-                            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                              setDragOverCategory(prev => (prev === item.category ? null : prev));
-                            }
-                          }}
-                          onDrop={e => {
-                            e.preventDefault();
-                            setDragOverCategory(null);
-                            const movedFileId = e.dataTransfer.getData('application/x-yrpm-file-id');
-                            if (movedFileId && canManageExecutionBookFiles) {
-                              setDraggingFileId(null);
-                              handleMoveFileToCategory(movedFileId, item.category);
-                              return;
-                            }
-                            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                              const externalFiles = Array.from(e.dataTransfer.files);
-                              setFileCategory(item.category);
-                              setUploadFiles(externalFiles);
-                              setFileSubmitError('');
-                              setIsFileModalOpen(true);
-                            }
-                          }}
-                          className={`transition-all ${
-                            isDropTarget
-                              ? 'bg-indigo-50/90 ring-2 ring-inset ring-indigo-500'
-                              : 'hover:bg-slate-50/70'
-                          }`}
-                        >
-                          <td className="py-4 px-3 text-center font-bold text-slate-700 whitespace-nowrap border-r border-slate-200 bg-slate-50/50">
-                            {item.indexLabel}
-                          </td>
-                          <td className="py-4 px-4 font-bold text-slate-800 whitespace-nowrap border-r border-slate-200">
-                            <div className="flex flex-col gap-1">
-                              <span>{item.category}</span>
-                              {isDropTarget && (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded bg-indigo-600 text-white text-[11px] font-bold animate-pulse w-fit">
-                                  📥 放開移入此目錄
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="py-4 px-3 text-center text-slate-600 whitespace-nowrap border-r border-slate-200">
-                            {item.departments.filter(Boolean).length > 0 ? (
-                              <div className="flex flex-col gap-1 items-center">
-                                {item.departments.filter(Boolean).map((dept, i) => (
-                                  <span key={i} className="px-2.5 py-0.5 bg-slate-100 text-slate-700 rounded text-xs font-medium whitespace-nowrap">
-                                    {dept}
-                                  </span>
-                                ))}
-                              </div>
+                  const filteredFiles = !kw
+                    ? itemFiles
+                    : itemFiles.filter(
+                        (f: any) =>
+                          String(f.file_name || '').toLowerCase().includes(kw) ||
+                          String(f.uploader?.name || '').toLowerCase().includes(kw)
+                      );
+
+                  return {
+                    item,
+                    itemFiles,
+                    filteredFiles: kw && !chapterMetaMatched ? filteredFiles : kw && filteredFiles.length > 0 ? filteredFiles : chapterMetaMatched ? itemFiles : [],
+                    hasFileHit: filteredFiles.length > 0 || chapterMetaMatched,
+                    responsibleDisplay,
+                  };
+                });
+
+                const totalChapters = EXECUTION_BOOK_ITEMS.length;
+                const readyChaptersCount = chapterEntries.filter(c => c.itemFiles.length > 0).length;
+                const missingChaptersCount = totalChapters - readyChaptersCount;
+                const readyPct = Math.round((readyChaptersCount / totalChapters) * 100);
+                const allCollapsed = EXECUTION_BOOK_ITEMS.every(it => Boolean(collapsedBookCategories[it.category]));
+
+                const visibleChapters = chapterEntries.filter(c => {
+                  if (execBookOnlyMissing && c.itemFiles.length > 0) return false;
+                  if (kw && !c.hasFileHit) return false;
+                  return true;
+                });
+
+                return (
+                  <div className="space-y-4 w-full min-w-0">
+                    {/* 頂部：九大項次齊備度進度條 ＋ 搜尋 / 缺件過濾 / 全部收合 ＋ 快速跳轉膠囊 */}
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 sm:p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-3 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs sm:text-sm font-extrabold text-slate-800">
+                              九大項次齊備度：
+                              <span className="text-emerald-700 font-mono ml-1">
+                                {readyChaptersCount} / {totalChapters}
+                              </span>
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white border border-slate-200 text-slate-600">
+                              共 {projectFiles.length} 份檔案
+                            </span>
+                            {missingChaptersCount > 0 ? (
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                尚缺 {missingChaptersCount} 項待補
+                              </span>
                             ) : (
-                              <span className="text-slate-400">-</span>
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                全數齊備
+                              </span>
                             )}
-                          </td>
-                          <td className="py-4 px-3 text-center font-medium text-slate-700 whitespace-nowrap border-r border-slate-200">
-                            {responsibleDisplay}
-                          </td>
-                          <td className="py-3 px-4 border-r border-slate-200">
-                            {itemFiles.length === 0 ? (
-                              <div
-                                className={`text-xs rounded-lg px-3 py-2 transition-colors ${
-                                  isDropTarget
-                                    ? 'border-2 border-dashed border-indigo-400 bg-white text-indigo-700 font-bold text-center'
-                                    : 'text-slate-400 italic'
+                          </div>
+                          <div className="w-28 sm:w-36 h-2 rounded-full bg-slate-200 overflow-hidden shrink-0">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-teal-500 to-emerald-500 transition-all duration-300"
+                              style={{ width: `${readyPct}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        {/* 右側：檔名即時搜尋 + 只看缺件 + 全部展開/收合 */}
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                          <div className="relative flex-1 sm:flex-initial sm:w-56 min-w-[180px]">
+                            <Search
+                              size={14}
+                              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                            />
+                            <input
+                              type="text"
+                              value={execBookSearch}
+                              onChange={e => setExecBookSearch(e.target.value)}
+                              placeholder="搜尋檔名、圖號、上傳人..."
+                              className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-200 rounded-lg outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 text-slate-700"
+                            />
+                            {execBookSearch && (
+                              <button
+                                type="button"
+                                onClick={() => setExecBookSearch('')}
+                                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                                title="清除搜尋"
+                              >
+                                <X size={13} />
+                              </button>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setExecBookOnlyMissing(v => !v)}
+                            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                              execBookOnlyMissing
+                                ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                                : 'bg-white hover:bg-amber-50 text-slate-700 border-slate-200'
+                            }`}
+                            title="僅顯示尚未上傳任何檔案的待補齊項次"
+                          >
+                            <AlertCircle size={13} />
+                            只看缺件 ({missingChaptersCount})
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextState: Record<string, boolean> = {};
+                              EXECUTION_BOOK_ITEMS.forEach(it => {
+                                nextState[it.category] = !allCollapsed;
+                              });
+                              setCollapsedBookCategories(nextState);
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            {allCollapsed ? <ChevronsUpDown size={13} /> : <ChevronsDownUp size={13} />}
+                            {allCollapsed ? '全部展開' : '全部收合'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* 九大項次快速跳轉膠囊（點擊平滑定位；管理者亦可直接把檔案拖曳到膠囊上快速換分類） */}
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/80">
+                        {chapterEntries.map(({ item, itemFiles }) => {
+                          const hasFiles = itemFiles.length > 0;
+                          const isPillDrop = dragOverCategory === item.category;
+                          return (
+                            <button
+                              key={item.category}
+                              type="button"
+                              onClick={() => scrollToExecBookSection(item.category)}
+                              onDragOver={e => {
+                                e.preventDefault();
+                                e.dataTransfer.dropEffect = draggingFileId ? 'move' : 'copy';
+                                if (dragOverCategory !== item.category) setDragOverCategory(item.category);
+                              }}
+                              onDragLeave={e => {
+                                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                                  setDragOverCategory(prev => (prev === item.category ? null : prev));
+                                }
+                              }}
+                              onDrop={e => {
+                                e.preventDefault();
+                                setDragOverCategory(null);
+                                const movedFileId = e.dataTransfer.getData('application/x-yrpm-file-id');
+                                if (movedFileId && canManageExecutionBookFiles) {
+                                  setDraggingFileId(null);
+                                  handleMoveFileToCategory(movedFileId, item.category);
+                                }
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 border transition-all cursor-pointer ${
+                                isPillDrop
+                                  ? 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-300 scale-105'
+                                  : hasFiles
+                                  ? 'bg-white hover:bg-emerald-50 text-slate-700 border-emerald-200'
+                                  : 'bg-amber-50/80 hover:bg-amber-100/80 text-amber-900 border-amber-300 border-dashed'
+                              }`}
+                              title={`點擊跳至「${item.indexLabel}、${item.category}」（目前 ${itemFiles.length} 檔）`}
+                            >
+                              {hasFiles ? (
+                                <CheckCircle2 size={12} className={isPillDrop ? 'text-white' : 'text-emerald-600'} />
+                              ) : (
+                                <AlertCircle size={12} className={isPillDrop ? 'text-white' : 'text-amber-600'} />
+                              )}
+                              <span>
+                                {item.indexLabel}.{item.category}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${
+                                  isPillDrop
+                                    ? 'bg-white/20 text-white'
+                                    : hasFiles
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-amber-200/70 text-amber-900'
                                 }`}
                               >
-                                {isDropTarget
-                                  ? `放開滑鼠將檔案歸入「項次${item.indexLabel}：${item.category}」`
-                                  : '尚無上傳紀錄'}
-                              </div>
-                            ) : (
-                              <div className="space-y-2">
-                                {itemFiles.map((file: any) => {
-                                  const formattedTime = new Date(file.uploaded_at).toLocaleString('zh-TW', {
-                                    year: 'numeric',
-                                    month: '2-digit',
-                                    day: '2-digit',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                    second: '2-digit',
-                                    hour12: false
-                                  });
-                                  const isBeingDragged = draggingFileId === file.id;
-
-                                  return (
-                                    <div
-                                      key={file.id}
-                                      draggable={canManageExecutionBookFiles}
-                                      onDragStart={e => {
-                                        if (!canManageExecutionBookFiles) return;
-                                        e.dataTransfer.effectAllowed = 'move';
-                                        e.dataTransfer.setData('application/x-yrpm-file-id', file.id);
-                                        setDraggingFileId(file.id);
-                                      }}
-                                      onDragEnd={() => {
-                                        setDraggingFileId(null);
-                                        setDragOverCategory(null);
-                                      }}
-                                      title={
-                                        canManageExecutionBookFiles
-                                          ? '按住可拖曳此檔案至其他執行書目錄項次'
-                                          : undefined
-                                      }
-                                      className={`flex items-center justify-between gap-3 p-2.5 rounded-lg border transition-all ${
-                                        isBeingDragged
-                                          ? 'opacity-45 border-indigo-400 bg-indigo-50 scale-[0.99]'
-                                          : 'border-slate-200 bg-white hover:border-blue-300'
-                                      } ${canManageExecutionBookFiles ? 'cursor-grab active:cursor-grabbing' : ''}`}
-                                    >
-                                      <div className="flex items-start gap-2 min-w-0 flex-1">
-                                        {canManageExecutionBookFiles && (
-                                          <span
-                                            className="text-slate-400 hover:text-indigo-600 mt-0.5 shrink-0"
-                                            title="按住拖曳以更換目錄"
-                                          >
-                                            <GripVertical size={16} />
-                                          </span>
-                                        )}
-                                        <FileIcon size={18} className="text-blue-500 flex-shrink-0 mt-0.5" />
-                                        <div className="min-w-0 flex-1">
-                                          <a
-                                            href={`${file.file_path}`}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            draggable={false}
-                                            className="text-sm font-semibold text-blue-600 hover:underline break-all block"
-                                          >
-                                            {file.file_name}
-                                          </a>
-                                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-1">
-                                            <span className="inline-flex items-center gap-1 font-medium text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded whitespace-nowrap">
-                                              <User size={11} /> 上傳人：{file.uploader?.name || '未知'}
-                                            </span>
-                                            <span className="inline-flex items-center gap-1 text-slate-500 whitespace-nowrap">
-                                              <Clock size={11} /> 時間：{formattedTime}
-                                            </span>
-                                          </div>
-                                        </div>
-                                      </div>
-
-                                      <div className="flex items-center gap-1.5 shrink-0">
-                                        {canManageExecutionBookFiles && (
-                                          <select
-                                            value={item.category}
-                                            onClick={e => e.stopPropagation()}
-                                            onChange={e => handleMoveFileToCategory(file.id, e.target.value)}
-                                            title="快速切換此檔案所屬目錄"
-                                            className="text-xs border border-slate-200 hover:border-indigo-300 bg-slate-50 text-slate-600 rounded-md px-1.5 py-1 outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
-                                          >
-                                            {EXECUTION_BOOK_ITEMS.map(opt => (
-                                              <option key={opt.category} value={opt.category}>
-                                                {opt.indexLabel}、{opt.category}
-                                              </option>
-                                            ))}
-                                          </select>
-                                        )}
-                                        {perm.canDeleteRecord([file.uploaded_by]) && (
-                                          <button
-                                            onClick={() => handleDeleteFile(file.id)}
-                                            title="刪除此檔案"
-                                            className="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors flex-shrink-0"
-                                          >
-                                            <Trash2 size={15} />
-                                          </button>
-                                        )}
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-4 px-3 text-center whitespace-nowrap">
-                            <button
-                              onClick={() => openFileUploadForCategory(item.category)}
-                              className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors border border-blue-200"
-                            >
-                              <UploadCloud size={14} className="shrink-0" /> 上傳 / 更新
+                                {itemFiles.length}
+                              </span>
                             </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* 章節卡片手風琴列表（100% 滿版、零橫向捲軸） */}
+                    {visibleChapters.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/50 py-10 px-4 text-center space-y-2">
+                        <p className="text-sm font-bold text-slate-600">
+                          {execBookOnlyMissing && !kw
+                            ? '🎉 太棒了！九大執行書目錄項次皆已上傳檔案，目前沒有缺件項次。'
+                            : `找不到符合「${execBookSearch}」的執行書檔案或章節`}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExecBookSearch('');
+                            setExecBookOnlyMissing(false);
+                          }}
+                          className="text-xs font-bold text-blue-600 hover:underline cursor-pointer"
+                        >
+                          重設篩選條件
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-3 w-full min-w-0">
+                        {visibleChapters.map(({ item, itemFiles, filteredFiles, responsibleDisplay }) => {
+                          const hasFiles = itemFiles.length > 0;
+                          const isDropTarget = dragOverCategory === item.category;
+                          // 搜尋關鍵字作用中時自動展開命中的章節
+                          const isCollapsed = kw ? false : Boolean(collapsedBookCategories[item.category]);
+                          const activeDeptList = item.departments.filter(Boolean);
+                          const isZippingThis = exportingBookZipKey === item.category;
+
+                          return (
+                            <section
+                              key={item.category}
+                              id={`exec-book-sec-${item.category}`}
+                              onDragOver={e => {
+                                e.preventDefault();
+                                e.dataTransfer.dropEffect = draggingFileId ? 'move' : 'copy';
+                                if (dragOverCategory !== item.category) {
+                                  setDragOverCategory(item.category);
+                                }
+                              }}
+                              onDragLeave={e => {
+                                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                                  setDragOverCategory(prev => (prev === item.category ? null : prev));
+                                }
+                              }}
+                              onDrop={e => {
+                                e.preventDefault();
+                                setDragOverCategory(null);
+                                const movedFileId = e.dataTransfer.getData('application/x-yrpm-file-id');
+                                if (movedFileId && canManageExecutionBookFiles) {
+                                  setDraggingFileId(null);
+                                  handleMoveFileToCategory(movedFileId, item.category);
+                                  return;
+                                }
+                                if (perm.canCreate && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                                  const externalFiles = Array.from(e.dataTransfer.files);
+                                  setFileCategory(item.category);
+                                  setUploadFiles(externalFiles);
+                                  setFileSubmitError('');
+                                  setIsFileModalOpen(true);
+                                }
+                              }}
+                              className={`w-full min-w-0 rounded-xl border transition-all overflow-hidden scroll-mt-4 ${
+                                isDropTarget
+                                  ? 'border-indigo-500 ring-2 ring-indigo-400/50 bg-indigo-50/40'
+                                  : hasFiles
+                                  ? 'border-slate-200 bg-white shadow-2xs'
+                                  : 'border-slate-200/90 bg-slate-50/40'
+                              }`}
+                            >
+                              {/* 章節卡片標頭列 */}
+                              <div
+                                onClick={() =>
+                                  setCollapsedBookCategories(prev => ({
+                                    ...prev,
+                                    [item.category]: !Boolean(prev[item.category]),
+                                  }))
+                                }
+                                className={`px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 cursor-pointer select-none transition-colors ${
+                                  hasFiles
+                                    ? 'bg-slate-50/90 hover:bg-slate-100/80'
+                                    : 'bg-amber-50/40 hover:bg-amber-50/70'
+                                } ${!isCollapsed ? 'border-b border-slate-200/80' : ''}`}
+                              >
+                                {/* 左側：展開箭頭 + 項次方塊 + 項目名 + 負責部門 + 負責人 + 檔數狀態 */}
+                                <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                                  <span className="text-slate-400 shrink-0">
+                                    {isCollapsed ? <ChevronRight size={17} /> : <ChevronDown size={17} />}
+                                  </span>
+                                  <span
+                                    className={`w-7 h-7 rounded-lg text-xs font-black inline-flex items-center justify-center shrink-0 ${
+                                      hasFiles
+                                        ? 'bg-slate-800 text-white'
+                                        : 'bg-amber-100 text-amber-800 border border-amber-300'
+                                    }`}
+                                  >
+                                    {item.indexLabel}
+                                  </span>
+                                  <span className="text-sm sm:text-base font-extrabold text-slate-800">
+                                    {item.category}
+                                  </span>
+
+                                  {activeDeptList.map((dept, i) => (
+                                    <span
+                                      key={i}
+                                      className="px-2 py-0.5 bg-white text-slate-600 border border-slate-200 rounded-md text-[11px] font-bold"
+                                    >
+                                      {dept}
+                                    </span>
+                                  ))}
+
+                                  <span className="inline-flex items-center gap-1 text-xs text-slate-600 bg-white/80 px-2 py-0.5 rounded-md border border-slate-200/80">
+                                    <User size={11} className="text-slate-400 shrink-0" />
+                                    <span className="text-slate-400">負責：</span>
+                                    <strong className={hasFiles ? 'text-slate-700' : 'text-amber-700'}>
+                                      {responsibleDisplay}
+                                    </strong>
+                                  </span>
+
+                                  {hasFiles ? (
+                                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                      {kw && filteredFiles.length !== itemFiles.length
+                                        ? `符合 ${filteredFiles.length} / 共 ${itemFiles.length} 檔`
+                                        : `${itemFiles.length} 份檔案`}
+                                    </span>
+                                  ) : (
+                                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                      待補齊
+                                    </span>
+                                  )}
+
+                                  {isDropTarget && (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-600 text-white text-[11px] font-bold animate-pulse">
+                                      📥 放開移入「{item.indexLabel}、{item.category}」
+                                    </span>
+                                  )}
+                                </div>
+
+                                {/* 右側：單章節打包 ZIP ＋ 分項上傳按鈕（永遠顯示於畫面內、免拉捲軸） */}
+                                <div
+                                  className="flex flex-wrap items-center gap-2 shrink-0"
+                                  onClick={e => e.stopPropagation()}
+                                >
+                                  {hasFiles && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleExportExecutionBookZip(
+                                          item.category,
+                                          `${item.indexLabel}、${item.category}`
+                                        )
+                                      }
+                                      disabled={exportingBookZipKey !== null}
+                                      title={`打包下載「${item.indexLabel}、${item.category}」全部 ${itemFiles.length} 份檔案 (.zip)`}
+                                      className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                      <FileArchive size={13} className="text-slate-500 shrink-0" />
+                                      {isZippingThis ? '打包中...' : '打包 (.zip)'}
+                                    </button>
+                                  )}
+                                  {perm.canCreate && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openFileUploadForCategory(item.category)}
+                                      className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+                                    >
+                                      <UploadCloud size={13} className="shrink-0" />
+                                      {hasFiles ? '上傳 / 更新' : '上傳檔案'}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* 章節卡片內容區 */}
+                              {!isCollapsed && (
+                                <div className="p-3 sm:p-3.5 bg-white">
+                                  {filteredFiles.length === 0 ? (
+                                    <div
+                                      onClick={() => {
+                                        if (perm.canCreate) openFileUploadForCategory(item.category);
+                                      }}
+                                      className={`text-xs rounded-lg px-4 py-3 border border-dashed text-center transition-colors ${
+                                        isDropTarget
+                                          ? 'border-indigo-400 bg-indigo-50 text-indigo-700 font-bold'
+                                          : perm.canCreate
+                                          ? 'border-slate-200 bg-slate-50/60 hover:bg-blue-50/40 hover:border-blue-300 text-slate-400 cursor-pointer'
+                                          : 'border-slate-200 bg-slate-50/60 text-slate-400'
+                                      }`}
+                                    >
+                                      {isDropTarget
+                                        ? `放開滑鼠將檔案歸入「項次${item.indexLabel}：${item.category}」`
+                                        : perm.canCreate
+                                        ? '尚無上傳紀錄 — 點擊此處或右上角「上傳檔案」，亦可直接從電腦將檔案拖拉進此卡片'
+                                        : '尚無上傳紀錄'}
+                                    </div>
+                                  ) : (
+                                    <div
+                                      className={`grid gap-2.5 ${
+                                        filteredFiles.length > 1 ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1'
+                                      }`}
+                                    >
+                                      {filteredFiles.map((file: any, fileIdx: number) => {
+                                        const formattedTime = new Date(file.uploaded_at).toLocaleString('zh-TW', {
+                                          year: 'numeric',
+                                          month: '2-digit',
+                                          day: '2-digit',
+                                          hour: '2-digit',
+                                          minute: '2-digit',
+                                          hour12: false,
+                                        });
+                                        const isBeingDragged = draggingFileId === file.id;
+                                        const meta = getExecFileMeta(file.file_name);
+
+                                        return (
+                                          <div
+                                            key={file.id}
+                                            draggable={canManageExecutionBookFiles}
+                                            onDragStart={e => {
+                                              if (!canManageExecutionBookFiles) return;
+                                              e.dataTransfer.effectAllowed = 'move';
+                                              e.dataTransfer.setData('application/x-yrpm-file-id', file.id);
+                                              setDraggingFileId(file.id);
+                                            }}
+                                            onDragEnd={() => {
+                                              setDraggingFileId(null);
+                                              setDragOverCategory(null);
+                                            }}
+                                            className={`min-w-0 rounded-xl border p-3 flex flex-col justify-between gap-2 transition-all ${
+                                              isBeingDragged
+                                                ? 'opacity-45 border-indigo-400 bg-indigo-50 scale-[0.99]'
+                                                : 'border-slate-200 bg-white hover:border-blue-300 hover:shadow-xs'
+                                            } ${canManageExecutionBookFiles ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                                          >
+                                            {/* 上層：拖曳把手 + 檔案格式徽章 + 完整換行檔名（點擊即頁內預覽） */}
+                                            <div className="flex items-start gap-2 min-w-0">
+                                              {canManageExecutionBookFiles && (
+                                                <span
+                                                  className="text-slate-400 hover:text-indigo-600 mt-0.5 shrink-0"
+                                                  title="按住拖曳至其他章節或上方項次膠囊以更換目錄"
+                                                >
+                                                  <GripVertical size={15} />
+                                                </span>
+                                              )}
+                                              <span
+                                                className={`px-1.5 py-0.5 rounded text-[10px] font-black border shrink-0 mt-0.5 ${meta.badgeCls}`}
+                                              >
+                                                {meta.label}
+                                              </span>
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  setPreviewBookState({
+                                                    files: filteredFiles,
+                                                    index: fileIdx,
+                                                    sectionTitle: `${item.indexLabel}、${item.category}`,
+                                                  })
+                                                }
+                                                title="點擊於頁內開啟預覽視窗（支援 ◀ / ▶ 連續切換審圖）"
+                                                className="min-w-0 flex-1 text-left text-sm font-bold text-slate-800 hover:text-blue-600 break-words leading-snug cursor-pointer"
+                                              >
+                                                {file.file_name}
+                                              </button>
+                                            </div>
+
+                                            {/* 下層：左側上傳人/時間 ＋ 右側操作鈕（預覽 / 下載 / 切換目錄 / 刪除） */}
+                                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+                                              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 min-w-0">
+                                                <span className="inline-flex items-center gap-1 font-semibold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded">
+                                                  <User size={10} /> {file.uploader?.name || '未知'}
+                                                </span>
+                                                <span className="inline-flex items-center gap-1 text-slate-400">
+                                                  <Clock size={10} /> {formattedTime}
+                                                </span>
+                                              </div>
+
+                                              <div className="flex items-center gap-1 shrink-0 ml-auto">
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    setPreviewBookState({
+                                                      files: filteredFiles,
+                                                      index: fileIdx,
+                                                      sectionTitle: `${item.indexLabel}、${item.category}`,
+                                                    })
+                                                  }
+                                                  title="頁內即時預覽（支援上一份/下一份連續審閱）"
+                                                  className="px-2 py-1 rounded-md text-xs font-bold text-slate-600 hover:text-blue-700 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                                >
+                                                  <Eye size={12} /> 預覽
+                                                </button>
+
+                                                <a
+                                                  href={file.file_path}
+                                                  download={file.file_name}
+                                                  draggable={false}
+                                                  title="下載原始檔案"
+                                                  className="px-2 py-1 rounded-md text-xs font-bold text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-200 inline-flex items-center gap-1 transition-colors"
+                                                >
+                                                  <Download size={12} /> 下載
+                                                </a>
+
+                                                {canManageExecutionBookFiles && (
+                                                  <select
+                                                    value={item.category}
+                                                    onClick={e => e.stopPropagation()}
+                                                    onChange={e => handleMoveFileToCategory(file.id, e.target.value)}
+                                                    title="快速切換此檔案所屬目錄"
+                                                    className="text-[11px] border border-slate-200 hover:border-indigo-300 bg-slate-50 text-slate-600 rounded-md px-1.5 py-1 outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer max-w-[106px]"
+                                                  >
+                                                    {EXECUTION_BOOK_ITEMS.map(opt => (
+                                                      <option key={opt.category} value={opt.category}>
+                                                        {opt.indexLabel}、{opt.category}
+                                                      </option>
+                                                    ))}
+                                                  </select>
+                                                )}
+
+                                                {perm.canDeleteRecord([file.uploaded_by]) && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => handleDeleteFile(file.id)}
+                                                    title="刪除此檔案"
+                                                    className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
+                                                  >
+                                                    <Trash2 size={14} />
+                                                  </button>
+                                                )}
+                                              </div>
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </section>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>
@@ -2576,6 +3035,153 @@ const ProjectDetails = () => {
           </div>
         </div>
       )}
+
+      {/* 開案執行書：頁內即時預覽燈箱（支援 PDF / 圖片同頁檢視與 ◀ / ▶ 連續審圖） */}
+      {previewBookState && previewBookState.files[previewBookState.index] && (() => {
+        const curFile = previewBookState.files[previewBookState.index];
+        const totalInSec = previewBookState.files.length;
+        const curMeta = getExecFileMeta(curFile.file_name);
+        const uploadedTimeStr = curFile.uploaded_at
+          ? new Date(curFile.uploaded_at).toLocaleString('zh-TW', { hour12: false })
+          : '';
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-5"
+            onClick={() => setPreviewBookState(null)}
+          >
+            <div
+              className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl h-[90vh] flex flex-col overflow-hidden border border-slate-700/40"
+              onClick={e => e.stopPropagation()}
+            >
+              {/* 燈箱頂部工具列 */}
+              <div className="px-4 py-3 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span className="px-2 py-0.5 rounded-md bg-indigo-500/30 border border-indigo-400/40 text-indigo-100 text-xs font-bold shrink-0">
+                    {previewBookState.sectionTitle}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-xs font-mono shrink-0">
+                    {previewBookState.index + 1} / {totalInSec}
+                  </span>
+                  <h4 className="text-sm font-bold text-white truncate" title={curFile.file_name}>
+                    {curFile.file_name}
+                  </h4>
+                  <span className="hidden md:inline text-xs text-slate-400 shrink-0">
+                    （{curFile.uploader?.name || '未知'} · {uploadedTimeStr}）
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {totalInSec > 1 && (
+                    <div className="flex items-center gap-1 mr-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewBookState(prev =>
+                            prev
+                              ? { ...prev, index: (prev.index - 1 + prev.files.length) % prev.files.length }
+                              : null
+                          )
+                        }
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                        title="上一份檔案 (鍵盤 ←)"
+                      >
+                        <ChevronLeft size={14} /> 上一份
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewBookState(prev =>
+                            prev ? { ...prev, index: (prev.index + 1) % prev.files.length } : null
+                          )
+                        }
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                        title="下一份檔案 (鍵盤 →)"
+                      >
+                        下一份 <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  )}
+
+                  <a
+                    href={curFile.file_path}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold inline-flex items-center gap-1 transition-colors"
+                    title="於瀏覽器新分頁開啟"
+                  >
+                    <ExternalLink size={13} /> 新分頁
+                  </a>
+
+                  <a
+                    href={curFile.file_path}
+                    download={curFile.file_name}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1 transition-colors"
+                  >
+                    <Download size={13} /> 下載
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => setPreviewBookState(null)}
+                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white transition-colors cursor-pointer ml-1"
+                    title="關閉預覽 (Esc)"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              </div>
+
+              {/* 燈箱主顯示區 */}
+              <div className="flex-1 min-h-0 bg-slate-100 relative flex items-center justify-center overflow-hidden">
+                {curMeta.kind === 'pdf' ? (
+                  <iframe
+                    key={curFile.id}
+                    src={`${curFile.file_path}#toolbar=1&view=FitH`}
+                    title={curFile.file_name}
+                    className="w-full h-full border-0 bg-white"
+                  />
+                ) : curMeta.kind === 'image' ? (
+                  <div className="w-full h-full overflow-auto flex items-center justify-center p-4 bg-slate-900/95">
+                    <img
+                      key={curFile.id}
+                      src={curFile.file_path}
+                      alt={curFile.file_name}
+                      className="max-w-full max-h-full object-contain rounded-lg shadow-2xl bg-white"
+                    />
+                  </div>
+                ) : (
+                  <div className="max-w-md mx-auto bg-white rounded-2xl border border-slate-200 shadow-lg p-7 text-center space-y-4">
+                    <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-slate-100 text-slate-700 font-black text-base">
+                      {curMeta.label}
+                    </div>
+                    <div className="space-y-1">
+                      <h5 className="text-base font-extrabold text-slate-800 break-words">
+                        {curFile.file_name}
+                      </h5>
+                      <p className="text-xs text-slate-500">
+                        上傳人：{curFile.uploader?.name || '未知'} ｜ 時間：{uploadedTimeStr}
+                      </p>
+                    </div>
+                    <p className="text-xs text-slate-500 leading-relaxed">
+                      此格式（<code className="font-mono font-bold">{curMeta.label}</code>）屬於專業工程或試算表原檔，瀏覽器不支援直接內嵌渲染，請點擊下方按鈕下載開啟。
+                    </p>
+                    <div className="pt-1 flex justify-center">
+                      <a
+                        href={curFile.file_path}
+                        download={curFile.file_name}
+                        className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold inline-flex items-center gap-2 shadow-sm transition-colors"
+                      >
+                        <Download size={16} /> 立即下載此檔案
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };
