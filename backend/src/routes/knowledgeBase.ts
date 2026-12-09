@@ -1567,6 +1567,529 @@ router.get('/export-zip', authenticateToken, async (req, res) => {
   }
 });
 
+// GET /api/knowledge-base/export-inventory-excel - 匯出全設計知識庫「各模板檔案狀態與缺件盤點總表 (.xlsx)」
+router.get('/export-inventory-excel', authenticateToken, async (_req, res) => {
+  try {
+    const ExcelJS = require('exceljs');
+    const { templates, allFiles } = buildKnowledgeBaseSnapshot();
+
+    const PRODUCT_ORDER: IndependentCategoryId[] = [
+      'sport_court',
+      'ground_mount',
+      'roof_canopy',
+      'roof_flush',
+      'agri_solar',
+      'fish_outdoor',
+      'fish_indoor',
+    ];
+
+    const STAGE_MISSING_HINTS: Record<string, string> = {
+      '0.設計規範': '設計規範/檢核表',
+      '1.收方與模配': '收方柱位/模配圖',
+      '2.簽證圖': '結構簽證圖/計算書',
+      '3.拆料圖': '鋼構或支架拆料加工圖',
+      '4.機電相關圖': '台電送審/機電施工圖',
+      '5.其他補充資料': '工程預算書/施工計畫或補充資料',
+    };
+
+    const sortedTemplates = [...templates].sort((a, b) => {
+      const ia = PRODUCT_ORDER.indexOf(a.categoryId);
+      const ib = PRODUCT_ORDER.indexOf(b.categoryId);
+      if (ia !== ib) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      return (a.isBuiltIn === b.isBuiltIn ? 0 : a.isBuiltIn ? -1 : 1);
+    });
+
+    const wb = new ExcelJS.Workbook();
+    wb.creator = '元融集團 YRPM 設計知識庫';
+    wb.created = new Date();
+
+    const now = new Date();
+    const dateStamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    const timeLabel = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(
+      now.getDate()
+    ).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+    const thinBorder = {
+      top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+    };
+
+    const formatBytes = (b: number) => {
+      if (!b || b < 1024) return `${b || 0} B`;
+      const kb = b / 1024;
+      return kb < 1024 ? `${kb.toFixed(1)} KB` : `${(kb / 1024).toFixed(2)} MB`;
+    };
+
+    // =========================================================================
+    // Sheet 1：1.各模板缺件盤點總覽
+    // =========================================================================
+    const ws1 = wb.addWorksheet('1.各模板缺件盤點總覽', {
+      views: [{ state: 'frozen', xSplit: 3, ySplit: 3 }],
+    });
+
+    ws1.mergeCells('A1:P1');
+    const titleCell1 = ws1.getCell('A1');
+    titleCell1.value = '元融集團 — 設計知識庫「各產品模板檔案狀態與缺件盤點總表」';
+    titleCell1.font = { name: 'Microsoft JhengHei', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
+    titleCell1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF195670' } };
+    titleCell1.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    ws1.getRow(1).height = 30;
+
+    ws1.mergeCells('A2:P2');
+    const subCell1 = ws1.getCell('A2');
+    subCell1.value = `匯出時間：${timeLabel} ｜ 總納管模板：${sortedTemplates.length} 套 ｜ 總檔案數：${allFiles.length} 份 ｜ 紅底「❌ 缺件」代表該模板於該階段尚無任何檔案，請優先補齊`;
+    subCell1.font = { name: 'Microsoft JhengHei', size: 10, bold: true, color: { argb: 'FF1E293B' } };
+    subCell1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF7F6' } };
+    subCell1.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    ws1.getRow(2).height = 22;
+
+    const s1Headers = [
+      '序號',
+      '產品分類',
+      '案場模板名稱',
+      '完整母版說明標題',
+      '版本',
+      '屬性',
+      '3D 模型綁定',
+      '總檔案數',
+      '階段齊備率',
+      ...STANDARD_STAGE_FOLDERS,
+      '目前缺少階段與建議補齊清單',
+    ];
+
+    const headerRow1 = ws1.getRow(3);
+    s1Headers.forEach((h, idx) => {
+      const c = headerRow1.getCell(idx + 1);
+      c.value = h;
+      c.font = { name: 'Microsoft JhengHei', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2B88B3' } };
+      c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+      c.border = thinBorder;
+    });
+    headerRow1.height = 26;
+
+    const stageReadyTplCounts: Record<string, number> = {};
+    STANDARD_STAGE_FOLDERS.forEach(s => (stageReadyTplCounts[s] = 0));
+
+    sortedTemplates.forEach((tpl, idx) => {
+      const tplFiles = allFiles.filter(f => f.categoryId === tpl.categoryId && f.templateId === tpl.id);
+      const stageCounts: Record<string, number> = {};
+      const missingStages: string[] = [];
+      let readyStageCount = 0;
+
+      for (const stage of STANDARD_STAGE_FOLDERS) {
+        const cnt = tplFiles.filter(f => f.folderKey === stage).length;
+        stageCounts[stage] = cnt;
+        if (cnt > 0) {
+          readyStageCount++;
+          stageReadyTplCounts[stage]++;
+        } else {
+          missingStages.push(`${stage}(${STAGE_MISSING_HINTS[stage]})`);
+        }
+      }
+
+      const pct = Math.round((readyStageCount / STANDARD_STAGE_FOLDERS.length) * 100);
+      const row = ws1.addRow([
+        idx + 1,
+        CATEGORY_DISPLAY_LABELS[tpl.categoryId] || tpl.categoryId,
+        tpl.shortName || tpl.name,
+        tpl.name,
+        tpl.version || 'v1.0',
+        tpl.isBuiltIn ? '標準母版' : '自訂擴充',
+        tpl.scene3DPreset ? '✅ 專屬3D模型' : '⚠️ 預設參數3D',
+        tplFiles.length,
+        `${readyStageCount} / 6 (${pct}%)`,
+        ...STANDARD_STAGE_FOLDERS.map(s =>
+          stageCounts[s] > 0 ? `✅ 已建 (${stageCounts[s]}檔)` : '❌ 缺件 (0檔)'
+        ),
+        missingStages.length === 0 ? '🎉 六大階段皆已齊備' : `缺 ${missingStages.length} 階段：${missingStages.join('、')}`,
+      ]);
+      row.height = 24;
+
+      row.eachCell((cell: any, colNum: number) => {
+        cell.font = { name: 'Microsoft JhengHei', size: 9.5, color: { argb: 'FF1E293B' } };
+        cell.border = thinBorder;
+        cell.alignment = {
+          vertical: 'middle',
+          horizontal: colNum === 3 || colNum === 4 || colNum === 16 ? 'left' : 'center',
+          wrapText: colNum === 4 || colNum === 16,
+        };
+      });
+
+      row.getCell(3).font = { name: 'Microsoft JhengHei', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+
+      // 齊備率顏色
+      const pctCell = row.getCell(9);
+      if (readyStageCount === 6) {
+        pctCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+        pctCell.font = { name: 'Microsoft JhengHei', size: 9.5, bold: true, color: { argb: 'FF166534' } };
+      } else if (readyStageCount >= 3) {
+        pctCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+        pctCell.font = { name: 'Microsoft JhengHei', size: 9.5, bold: true, color: { argb: 'FF92400E' } };
+      } else {
+        pctCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+        pctCell.font = { name: 'Microsoft JhengHei', size: 9.5, bold: true, color: { argb: 'FFB91C1C' } };
+      }
+
+      // 0~5 各階段紅/綠色塊
+      STANDARD_STAGE_FOLDERS.forEach((s, sIdx) => {
+        const c = row.getCell(10 + sIdx);
+        if (stageCounts[s] > 0) {
+          c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
+          c.font = { name: 'Microsoft JhengHei', size: 9.5, bold: true, color: { argb: 'FF047857' } };
+        } else {
+          c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+          c.font = { name: 'Microsoft JhengHei', size: 9.5, bold: true, color: { argb: 'FFDC2626' } };
+        }
+      });
+
+      const summaryCell = row.getCell(16);
+      if (missingStages.length === 0) {
+        summaryCell.font = { name: 'Microsoft JhengHei', size: 9.5, bold: true, color: { argb: 'FF15803D' } };
+      } else {
+        summaryCell.font = { name: 'Microsoft JhengHei', size: 9.5, bold: true, color: { argb: 'FFB91C1C' } };
+      }
+    });
+
+    // 底部統計列
+    const totalTplFiles = sortedTemplates.reduce(
+      (acc, t) => acc + allFiles.filter(f => f.categoryId === t.categoryId && f.templateId === t.id).length,
+      0
+    );
+    const footerRow1 = ws1.addRow([
+      '',
+      '全庫合計 / 階段涵蓋率',
+      `共 ${sortedTemplates.length} 套模板`,
+      '',
+      '',
+      '',
+      '',
+      totalTplFiles,
+      '',
+      ...STANDARD_STAGE_FOLDERS.map(
+        s => `已建 ${stageReadyTplCounts[s]}/${sortedTemplates.length} 套`
+      ),
+      `尚有缺件模板：${
+        sortedTemplates.filter(t => {
+          const fsList = allFiles.filter(f => f.categoryId === t.categoryId && f.templateId === t.id);
+          return STANDARD_STAGE_FOLDERS.some(s => !fsList.some(f => f.folderKey === s));
+        }).length
+      } 套`,
+    ]);
+    footerRow1.height = 24;
+    footerRow1.eachCell((c: any) => {
+      c.font = { name: 'Microsoft JhengHei', size: 9.5, bold: true, color: { argb: 'FF195670' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+      c.border = thinBorder;
+      c.alignment = { vertical: 'middle', horizontal: 'center' };
+    });
+
+    ws1.autoFilter = {
+      from: { row: 3, column: 1 },
+      to: { row: 3 + sortedTemplates.length, column: 16 },
+    };
+
+    ws1.columns = [
+      { width: 7 },
+      { width: 20 },
+      { width: 18 },
+      { width: 38 },
+      { width: 8 },
+      { width: 11 },
+      { width: 15 },
+      { width: 11 },
+      { width: 15 },
+      { width: 15 },
+      { width: 15 },
+      { width: 15 },
+      { width: 15 },
+      { width: 15 },
+      { width: 16 },
+      { width: 54 },
+    ];
+
+    // =========================================================================
+    // Sheet 2：2.核心必備圖說細項檢核（防呆抓出缺 DWG / 缺計算書 / 缺模配等細項）
+    // =========================================================================
+    const CORE_CHECKS: Array<{
+      label: string;
+      match: (files: KnowledgeFileItem[]) => KnowledgeFileItem | undefined;
+    }> = [
+      {
+        label: '0-1 設計規範/說明書',
+        match: fsList =>
+          fsList.find(f => f.folderKey === '0.設計規範' || /規範|說明書|檢核/.test(f.name)),
+      },
+      {
+        label: '1-1 收方/柱位/地形圖',
+        match: fsList => fsList.find(f => /收方|柱位|地形|現況/.test(f.name)),
+      },
+      {
+        label: '1-2 模組配置排佈圖',
+        match: fsList => fsList.find(f => /模配|模組配置|排佈/.test(f.name)),
+      },
+      {
+        label: '2-1 結構技師簽證圖',
+        match: fsList => fsList.find(f => /簽證/.test(f.name)),
+      },
+      {
+        label: '2-2 結構計算書',
+        match: fsList => fsList.find(f => /結構計算|計算書/.test(f.name)),
+      },
+      {
+        label: '3-1 鋼構/支架拆料加工圖',
+        match: fsList =>
+          fsList.find(f => f.folderKey === '3.拆料圖' || /拆料|加工|安裝|爬梯|支架/.test(f.name)),
+      },
+      {
+        label: '4-1 台電送審/審訖/單線圖',
+        match: fsList => fsList.find(f => /台電|送審|審訖|單線/.test(f.name)),
+      },
+      {
+        label: '4-2 機電施工/線槽/盤體圖',
+        match: fsList =>
+          fsList.find(f => /機電|施工圖|串併|線槽|電錶|變電/.test(f.name)),
+      },
+      {
+        label: '5-1 工程預算書/BOM(.xlsx)',
+        match: fsList =>
+          fsList.find(
+            f =>
+              (f.ext === 'XLSX' || f.ext === 'XLS') &&
+              (f.folderKey === '5.其他補充資料' || /預算|BOM|材料|請購/.test(f.name))
+          ),
+      },
+      {
+        label: '原生 CAD 圖檔 (.dwg)',
+        match: fsList => fsList.find(f => f.ext === 'DWG'),
+      },
+    ];
+
+    const ws2 = wb.addWorksheet('2.核心必備圖說細項檢核', {
+      views: [{ state: 'frozen', xSplit: 3, ySplit: 3 }],
+    });
+
+    const totalCols2 = 4 + CORE_CHECKS.length;
+    ws2.mergeCells(1, 1, 1, totalCols2);
+    const titleCell2 = ws2.getCell('A1');
+    titleCell2.value = '元融集團 — 各案場模板「10 大核心工程交付物」細項檢核表（含 CAD .dwg 原圖與計算書檢核）';
+    titleCell2.font = { name: 'Microsoft JhengHei', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+    titleCell2.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF195670' } };
+    titleCell2.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    ws2.getRow(1).height = 28;
+
+    ws2.mergeCells(2, 1, 2, totalCols2);
+    const subCell2 = ws2.getCell('A2');
+    subCell2.value = '說明：即使階段資料夾內已有部分檔案，本表仍會進一步檢查是否具備「結構計算書」、「模配圖」、「原生 .dwg 圖檔」等關鍵細項，方便維護人員精準補件。';
+    subCell2.font = { name: 'Microsoft JhengHei', size: 9.5, bold: true, color: { argb: 'FF334155' } };
+    subCell2.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF7F6' } };
+    subCell2.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    ws2.getRow(2).height = 22;
+
+    const s2Headers = ['序號', '產品分類', '案場模板名稱', ...CORE_CHECKS.map(c => c.label), '缺少之核心細項清單'];
+    const headerRow2 = ws2.getRow(3);
+    s2Headers.forEach((h, idx) => {
+      const c = headerRow2.getCell(idx + 1);
+      c.value = h;
+      c.font = { name: 'Microsoft JhengHei', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF439694' } };
+      c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+      c.border = thinBorder;
+    });
+    headerRow2.height = 28;
+
+    sortedTemplates.forEach((tpl, idx) => {
+      const tplFiles = allFiles.filter(f => f.categoryId === tpl.categoryId && f.templateId === tpl.id);
+      const missingItems: string[] = [];
+      const checkResults = CORE_CHECKS.map(chk => {
+        const hit = chk.match(tplFiles);
+        if (!hit) {
+          missingItems.push(chk.label);
+          return { ok: false, text: '❌ 待補' };
+        }
+        return { ok: true, text: `✅ 已有 (${hit.ext})` };
+      });
+
+      const r = ws2.addRow([
+        idx + 1,
+        CATEGORY_DISPLAY_LABELS[tpl.categoryId] || tpl.categoryId,
+        tpl.shortName || tpl.name,
+        ...checkResults.map(cr => cr.text),
+        missingItems.length === 0 ? '🎉 10 項核心圖說全齊' : `待補 ${missingItems.length} 項：${missingItems.join('、')}`,
+      ]);
+      r.height = 23;
+      r.eachCell((cell: any, colNum: number) => {
+        cell.font = { name: 'Microsoft JhengHei', size: 9.5, color: { argb: 'FF1E293B' } };
+        cell.border = thinBorder;
+        cell.alignment = {
+          vertical: 'middle',
+          horizontal: colNum === 3 || colNum === totalCols2 ? 'left' : 'center',
+          wrapText: colNum === totalCols2,
+        };
+      });
+      r.getCell(3).font = { name: 'Microsoft JhengHei', size: 10, bold: true };
+
+      checkResults.forEach((cr, cIdx) => {
+        const cell = r.getCell(4 + cIdx);
+        if (cr.ok) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
+          cell.font = { name: 'Microsoft JhengHei', size: 9, bold: true, color: { argb: 'FF047857' } };
+        } else {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+          cell.font = { name: 'Microsoft JhengHei', size: 9, bold: true, color: { argb: 'FFDC2626' } };
+        }
+      });
+
+      const lastC = r.getCell(totalCols2);
+      lastC.font = {
+        name: 'Microsoft JhengHei',
+        size: 9.5,
+        bold: true,
+        color: { argb: missingItems.length === 0 ? 'FF15803D' : 'FFB91C1C' },
+      };
+    });
+
+    ws2.autoFilter = {
+      from: { row: 3, column: 1 },
+      to: { row: 3 + sortedTemplates.length, column: totalCols2 },
+    };
+
+    ws2.columns = [
+      { width: 7 },
+      { width: 20 },
+      { width: 18 },
+      ...CORE_CHECKS.map(() => ({ width: 17 })),
+      { width: 56 },
+    ];
+
+    // =========================================================================
+    // Sheet 3：3.全庫檔案清冊明細（含所有模板檔案與土木/鋼構/機電專業檔案）
+    // =========================================================================
+    const ws3 = wb.addWorksheet('3.全庫檔案清冊明細', {
+      views: [{ state: 'frozen', xSplit: 0, ySplit: 2 }],
+    });
+
+    ws3.mergeCells('A1:K1');
+    const titleCell3 = ws3.getCell('A1');
+    titleCell3.value = `元融集團 — 設計知識庫全庫檔案清冊明細（共 ${allFiles.length} 份檔案｜匯出時間：${timeLabel}）`;
+    titleCell3.font = { name: 'Microsoft JhengHei', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+    titleCell3.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF195670' } };
+    titleCell3.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    ws3.getRow(1).height = 28;
+
+    const s3Headers = [
+      '序號',
+      '產品分類',
+      '案場模板 / 工程專業',
+      '階段資料夾',
+      '內層子資料夾',
+      '檔案名稱',
+      '格式',
+      '檔案大小',
+      '檔案來源',
+      '最後更新日期',
+      '備註說明',
+    ];
+    const headerRow3 = ws3.getRow(2);
+    s3Headers.forEach((h, idx) => {
+      const c = headerRow3.getCell(idx + 1);
+      c.value = h;
+      c.font = { name: 'Microsoft JhengHei', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } };
+      c.alignment = { vertical: 'middle', horizontal: 'center' };
+      c.border = thinBorder;
+    });
+    headerRow3.height = 24;
+
+    const DISC_LABELS: Record<string, string> = {
+      CIVIL: '工程專業｜土木與基礎工程',
+      STEEL: '工程專業｜鋼構與支架工程',
+      MEP: '工程專業｜機電與台電併網工程',
+    };
+
+    const sortedAllFiles = [...allFiles].sort((a, b) => {
+      const prodA = a.parentProductId || a.categoryId;
+      const prodB = b.parentProductId || b.categoryId;
+      const ia = PRODUCT_ORDER.indexOf(prodA);
+      const ib = PRODUCT_ORDER.indexOf(prodB);
+      if (ia !== ib) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      const ta = a.templateName || DISC_LABELS[a.categoryId] || '';
+      const tb = b.templateName || DISC_LABELS[b.categoryId] || '';
+      if (ta !== tb) return ta.localeCompare(tb, 'zh-Hant');
+      if (a.folderKey !== b.folderKey) return a.folderKey.localeCompare(b.folderKey, 'zh-Hant');
+      return a.name.localeCompare(b.name, 'zh-Hant');
+    });
+
+    sortedAllFiles.forEach((f, idx) => {
+      const isDisc = f.categoryId === 'CIVIL' || f.categoryId === 'STEEL' || f.categoryId === 'MEP';
+      const prodKey = isDisc ? f.parentProductId || 'sport_court' : f.categoryId;
+      const d = f.updatedAt ? new Date(f.updatedAt) : null;
+      const dateStr =
+        d && !Number.isNaN(d.getTime())
+          ? `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`
+          : '-';
+
+      const r = ws3.addRow([
+        idx + 1,
+        CATEGORY_DISPLAY_LABELS[prodKey] || prodKey,
+        isDisc ? DISC_LABELS[f.categoryId] : f.templateName || '-',
+        f.folderKey,
+        f.subFolder || '-',
+        f.name,
+        f.ext,
+        formatBytes(f.sizeBytes),
+        f.isCustomUpload ? '自訂上傳' : '內建母版',
+        dateStr,
+        f.note || '',
+      ]);
+      r.height = 21;
+      r.eachCell((cell: any, colNum: number) => {
+        cell.font = { name: 'Microsoft JhengHei', size: 9, color: { argb: 'FF1E293B' } };
+        cell.border = thinBorder;
+        cell.alignment = {
+          vertical: 'middle',
+          horizontal: [3, 6, 11].includes(colNum) ? 'left' : 'center',
+        };
+      });
+    });
+
+    ws3.autoFilter = {
+      from: { row: 2, column: 1 },
+      to: { row: 2 + sortedAllFiles.length, column: 11 },
+    };
+
+    ws3.columns = [
+      { width: 7 },
+      { width: 20 },
+      { width: 24 },
+      { width: 16 },
+      { width: 16 },
+      { width: 44 },
+      { width: 9 },
+      { width: 12 },
+      { width: 11 },
+      { width: 14 },
+      { width: 46 },
+    ];
+
+    const buffer = await wb.xlsx.writeBuffer();
+    const fileName = `元融設計知識庫_模板檔案狀態盤點總表_${dateStamp}.xlsx`;
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`);
+    res.send(Buffer.from(buffer));
+  } catch (error) {
+    console.error('Failed to export knowledge base inventory excel:', error);
+    res.status(500).json({ error: '匯出設計知識庫盤點總表失敗' });
+  }
+});
+
 // 輔助：解析 ZIP 內部或資料夾上傳之相對路徑，自動拆出「外層模板名、0~5 標準階段、內層子資料夾、檔名」
 const parseTemplatePackEntryPath = (
   rawEntryPath: string

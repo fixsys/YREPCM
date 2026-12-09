@@ -37,6 +37,7 @@ import {
   SlidersHorizontal,
   Folder,
   FileText,
+  FileSpreadsheet,
 } from 'lucide-react';
 
 export type IndependentCategoryId = ProductTypeId | EngineeringDisciplineId;
@@ -181,6 +182,7 @@ const DesignKnowledgeBase: React.FC = () => {
   const [viewMode, setViewMode] = useState<'list' | 'grid' | '3d'>('list');
   const [is3DDrawerOpen, setIs3DDrawerOpen] = useState(false);
   const [exportingZipKey, setExportingZipKey] = useState<string | null>(null);
+  const [exportingInventoryExcel, setExportingInventoryExcel] = useState(false);
   const [collapsedProductGroups, setCollapsedProductGroups] = useState<Record<string, boolean>>({});
   const [collapsedStages, setCollapsedStages] = useState<Record<string, boolean>>({});
 
@@ -381,6 +383,36 @@ const DesignKnowledgeBase: React.FC = () => {
     document.body.appendChild(link);
     link.click();
     link.remove();
+  };
+
+  // 匯出全設計知識庫「各模板檔案狀態與缺件盤點總表 (.xlsx)」
+  const handleExportInventoryExcel = async () => {
+    setExportingInventoryExcel(true);
+    try {
+      const res = await axios.get('/api/knowledge-base/export-inventory-excel', {
+        responseType: 'blob',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const blob = new Blob([res.data], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const blobUrl = URL.createObjectURL(blob);
+      const now = new Date();
+      const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
+        now.getDate()
+      ).padStart(2, '0')}`;
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.setAttribute('download', `元融設計知識庫_模板檔案狀態盤點總表_${stamp}.xlsx`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch (err: any) {
+      alert(err?.response?.data?.error || '匯出盤點總表 Excel 失敗');
+    } finally {
+      setExportingInventoryExcel(false);
+    }
   };
 
   // 打包下載模板 ZIP
@@ -688,10 +720,22 @@ const DesignKnowledgeBase: React.FC = () => {
         </div>
 
         <div className="p-4 space-y-5 overflow-y-auto flex-1">
-          {/* 1. 六大太陽能產品分類樹（預設展開列出所有案場母版列表） */}
+          {/* 1. 六大太陽能產品分類樹（預設展開列出所有案場母版列表 + 右側匯出盤點總表 Excel 按鈕） */}
           <div>
-            <div className="px-2 mb-2 text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">
-              六大產品與案場列表
+            <div className="px-2 mb-2.5 flex items-center justify-between gap-1.5">
+              <span className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider truncate">
+                六大產品與案場列表
+              </span>
+              <button
+                type="button"
+                disabled={exportingInventoryExcel}
+                onClick={handleExportInventoryExcel}
+                title="匯出全系統各模板檔案狀態與缺件盤點總表 (.xlsx)"
+                className="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+              >
+                <FileSpreadsheet size={12} className="shrink-0" />
+                <span>{exportingInventoryExcel ? '匯出中...' : '總表 Excel'}</span>
+              </button>
             </div>
             <div className="space-y-1.5">
               {TOP_SOLAR_PRODUCT_GROUPS.map(grp => {
